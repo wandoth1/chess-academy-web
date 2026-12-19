@@ -1,6 +1,7 @@
 import { Chess } from './vendor/chess.js'
-import { sanEs, sides, standard, endings, lookup } from './game.js'
+import { sanEs, sides, standard, endings, lookup, traceLine } from './game.js'
 import { boardAnswer } from './chat-board.js'
+import { reviewAnswer } from './chat-reflection.js'
 import { candidate, previousMove, describeChoice, unpackMove, simplify } from './chat-moves.js'
 import { threatAfter } from './tutor.js'
 
@@ -17,7 +18,7 @@ function starters(c) {
   if(c.mode==='progress') return ['¿Cómo voy?','¿Qué practico hoy?','¿Cómo subo de nivel?']
   if(c.mode==='puzzles'&&!c.complete) return ['¿Cuál es el objetivo?',askHint,'¿Qué significa el tema?']
   if(c.mode==='learn'&&!c.complete) return c.fen===standard ? opening : ['¿Qué debo buscar?',askHint,'¿Qué significa esta idea?']
-  if(c.over||c.terminal) return ['¿Cómo terminó?',last,'¿Qué pude hacer mejor?']
+  if(c.over||c.terminal) return ['¿Cómo terminó?',histQuestion,'¿Qué pude hacer mejor?']
   if(c.moves.length) return [last,rival,best]
   return c.fen===standard ? opening : ['¿Hay amenazas?',best,'¿Qué puedo capturar?']
 }
@@ -34,7 +35,7 @@ function welcome(c) {
 
 export function panelChat(c,thread,busy) {
   const follow=thread && thread.fen===c.fen && thread.previous
-  const suggestions=follow?.suggestions ?? (follow?.choice && !c.locked ?
+  const suggestions=follow?.suggestions ?? (follow?.choice && !c.locked && !c.over && !c.terminal ?
     ['¿Y después?',follow.choice.prefix?histQuestion:'¿Es buena esa jugada?','¿Hay amenazas?'] : starters(c))
   return {messages:thread?.messages.length ? thread.messages : [coach(welcome(c))],suggestions,busy}
 }
@@ -119,6 +120,20 @@ function gameQuestion(q,c,prev) {
   const lastMove=previousMove(c)
   const now={fen:c.fen,historyKeys:c.historyKeys}
   const why=/^(?:y )?(?:por ?que|explica(?:me)?(?: mejor)?|no (?:lo )?entiendo|no se|no lo se|cuentame mas|puedes explicarmelo|que significa eso)$/.test(q)
+  if(c.mode==='play' && c.fen===standard && c.color==='w') {
+    if(prev?.topic==='opening-plan' && (why||/^(?:y )?(?:si )?(?:juega |juegan )?(?:cc6|como sigo|despues|que sigue|como lo defiende)$/.test(q))) {
+      const {b}=traceLine(c,['e2e4','e7e5','g1f3','b8c6','f1c4'])
+      if(b.attackers('e5','b').includes('c6') && b.attackers('f7','w').includes('c4'))
+        return {text:'En el ejemplo, 2…Cc6 defiende el peón de e5. Con 3.Ac4 sigues apuntando a f7 y ya has despejado el camino entre el rey y la torre de h1. Antes de enrocar, comprueba la respuesta de las negras.',
+          suggestions:['¿Cómo funciona el enroque?','¿Por qué e4?']}
+    }
+    if(/\b(?:plan|sin ideas|en blanco|otra forma|practicar|entrenar|primera jugada|alternativa|apertura)\b/.test(q) && !/[a-h][1-8]|[0o]-[0o]/.test(q)) {
+      const {b}=traceLine(c,['e2e4','e7e5','g1f3'])
+      if(b.attackers('e5','w').includes('f3') && b.attackers('d4','w').includes('f3'))
+        return {topic:'opening-plan',text:'Prueba un reto en la próxima partida. Deja la dama en casa mientras sacas un caballo y un alfil. Por ejemplo, tras 1.e4 e5, con 2.Cf3 atacas el peón de e5 y controlas d4. Ya tienes un plan aunque tu rival proteja f7.',
+          suggestions:['¿Y si juega Cc6?','¿Por qué e4?','¿Cómo se mueve el caballo?']}
+    }
+  }
   if(prev?.topic==='pastor') {
     if(/^(?:como se defiende|como lo evito|y si g6|g6)$/.test(q)) return {
       text:'En el ejemplo, 3...g6 interpone el peón entre h5 y f7 y ataca a la dama. Si la dama retrocede a f3, vuelve a amenazar f7. Ahora 4...Cf6 sí corta su línea.',topic:'pastor'}
@@ -210,6 +225,8 @@ export function answerQuestion(question,c,previous) {
   const prev=previous && previous.fen===c.fen?previous.previous:null
   if(!q) return {text:'Escribe una pregunta sobre la posición.'}
   if(c.mode==='progress') return progressAnswer(q,c)
+  const review=reviewAnswer(q,c,prev)
+  if(review) return {...review,assistance:!c.finished&&!c.over}
   const generic=rules(q)
   if(generic) return generic
   if(c.locked && /\b(?:pista|pistas|ayuda|solucion|otra pista)\b/.test(q) && !/\b(?:sin|no)\b/.test(q)) return {hint:true}

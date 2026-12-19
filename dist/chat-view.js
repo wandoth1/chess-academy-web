@@ -27,6 +27,53 @@ function message({role,text,label}) {
   return item
 }
 
+// Keep controls mounted while the controller looks for installed local models.
+function providerControls(icon) {
+  const toggle=byId('chat-ai'), mode=byId('chat-mode'), action=byId('chat-ai-action')
+  const providers=byId('chat-providers'), models=byId('chat-model')
+  const [gemma,basic]=providers.children
+  const status=byId('chat-ai-state'), guided=byId('chat-guided')
+  const names={'gemma3:1b':'Gemma 3 · 1B','gemma3:4b':'Gemma 3 · 4B'}
+  let choices=''
+  toggle.insertAdjacentHTML('beforeend',icon('chevron'))
+  byId('chat-return').insertAdjacentHTML('afterbegin',icon('chat'))
+  return s=>{
+    const ai=s.chat.ai
+    const play=s.mode==='play'
+    const enabled=ai.provider==='ollama'
+    const active=enabled&&play&&ai.eligible
+    const selected=names[ai.model]??'Gemma 3'
+    mode.textContent=ai.checking?'Buscando Gemma…':active?selected:play?'Básico':'Guiado'
+    action.hidden=ai.checking||active
+    action.textContent=enabled?'Gemma en Jugar':'Activar Gemma'
+    toggle.title=mode.textContent+' · Opciones de IA'
+    toggle.classList.toggle('ai-enabled',active)
+    guided.hidden=play
+    providers.setAttribute('aria-busy',String(ai.checking))
+    gemma.hidden=active
+    gemma.textContent=ai.checking?'Buscando Gemma…':play?'Activar Gemma':
+      enabled?'Ir a Jugar con Gemma':'Ir a Jugar y activar Gemma'
+    gemma.setAttribute('aria-disabled',String(ai.checking||s.chat.busy))
+    basic.hidden=!enabled&&!ai.checking
+    basic.setAttribute('aria-disabled',String(s.chat.busy))
+    const values=JSON.stringify(ai.models)
+    if(values!==choices) {
+      choices=values
+      models.replaceChildren(...ai.models.map(name=>{
+        const opt=element('option',name)
+        opt.value=name
+        return opt
+      }))
+    }
+    byId('chat-model-row').hidden=!enabled||ai.models.length<2
+    models.disabled=ai.checking||s.chat.busy
+    if(models.value!==ai.model) models.value=ai.model
+    const note=ai.notice||(ai.checking?'Consultando Ollama…':enabled?selected+' en Jugar.':'Modo básico con Stockfish.')
+    if(status.textContent!==note) status.textContent=note
+    return active
+  }
+}
+
 export function createChat({send,icon,coachOptions}) {
   const trigger=document.querySelector('[data-ui="coach"]')
   const root=byId('chat'), panel=byId('panel')
@@ -36,7 +83,8 @@ export function createChat({send,icon,coachOptions}) {
   const menu=byId('chat-menu'), options=byId('chat-options')
   const guide=byId('chat-context')
   const touch=matchMedia('(pointer:coarse)')
-  let state,activity,previous=[],suggested='',waiting=false,answeredNotice
+  const showProvider=providerControls(icon)
+  let state,activity,previous=[],suggested='',waiting=false,answeredNotice,requestedProvider
   const drafts=new Map()
   byId('chat-close').innerHTML=icon('close')
   menu.innerHTML=icon('more')
@@ -68,6 +116,8 @@ export function createChat({send,icon,coachOptions}) {
   }
   function conversation(chat,reset) {
     const {messages,suggestions}=chat
+    const model=chat.ai.provider==='ollama' && chat.ai.eligible
+    busy.lastChild.textContent=model?'Gemma está pensando en la CPU…':'Preparando la respuesta…'
     // Keep existing live-region nodes, even as the controller retires old
     // exchanges. Screen readers should hear only the new turns.
     const ids=messages.map(({role,label,text})=>JSON.stringify([role,label,text]))
@@ -125,7 +175,9 @@ export function createChat({send,icon,coachOptions}) {
       drafts.delete(key)
       if(!options.hidden) setOptions(false)
     }
-    const [glyph,text]=context(s)
+    const active=showProvider(s)
+    const [glyph,goal]=context(s)
+    const text=active?goal+' · La IA puede equivocarse.':goal
     if(guide.dataset.icon!==glyph) {
       guide.dataset.icon=glyph
       guide.innerHTML=icon(glyph)+'<span></span>'
@@ -143,6 +195,18 @@ export function createChat({send,icon,coachOptions}) {
     if(opening) { composer(); lastMessage() }
     activity=key
     if(!options.hidden) coachOptions()
+    if(requestedProvider && !s.chat.ai.checking) {
+      const success=s.chat.ai.provider===requestedProvider
+      requestedProvider=null
+      if(!options.hidden) {
+        if(success) {
+          setOptions(false)
+          composer()
+          fitContext()
+          field.focus({preventScroll:true})
+        } else byId('chat-ai-state').scrollIntoView({block:'nearest'})
+      }
+    }
   }
   function focusChat() {
     // Do not open the virtual keyboard over the position until the student taps the field.
@@ -153,6 +217,10 @@ export function createChat({send,icon,coachOptions}) {
     byId('chat-thread').hidden=show
     options.hidden=!show
     menu.setAttribute('aria-expanded',String(show))
+    byId('chat-ai').setAttribute('aria-expanded',String(show))
+    menu.innerHTML=icon(show?'chat':'more')
+    menu.title=show?'Cerrar opciones del entrenador':'Opciones del entrenador'
+    menu.setAttribute('aria-label',menu.title)
     if(show) {
       coachOptions()
       options.scrollTop=0
@@ -191,13 +259,29 @@ export function createChat({send,icon,coachOptions}) {
     send('ask',text.trim())
   }
   byId('chat-close').addEventListener('click',toggle)
-  menu.addEventListener('click',()=>{
+  function toggleOptions() {
     setOptions(options.hidden)
     if(options.hidden) focusChat()
+  }
+  menu.addEventListener('click',toggleOptions)
+  byId('chat-ai').addEventListener('click',toggleOptions)
+  byId('chat-model').addEventListener('change',event=>{
+    if(!event.target.disabled) send('chatModel',event.target.value)
   })
   options.addEventListener('click',event=>{
     const button=event.target.closest('button')
-    if(!button||button.disabled) return
+    if(!button||button.disabled||button.getAttribute('aria-disabled')==='true') return
+    if(button.dataset.chatAi) {
+      if(button.dataset.chatAi==='ollama' && state.mode!=='play') {
+        send('mode','play')
+        if(state.mode!=='play') return
+        setOptions(true)
+        root.scrollIntoView({block:'nearest',inline:'nearest'})
+        if(state.chat.ai.provider==='ollama') return escape()
+      }
+      requestedProvider=button.dataset.chatAi
+      return send('chatAI',requestedProvider)
+    }
     if(button.id==='chat-return') return escape()
     if(button.id==='chat-clear') {
       field.value=''

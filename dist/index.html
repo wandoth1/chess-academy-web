@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; connect-src 'self' http://127.0.0.1:11434; object-src 'none'; base-uri 'none'; form-action 'none'">
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f3">
@@ -52,11 +52,34 @@
       <aside id="chat" class="panel" aria-labelledby="chat-title" hidden>
         <div class="chat-head">
           <div class="chat-badge"><img src="./knight.svg" alt="" width="32" height="32"></div>
-          <div class="chat-heading"><h2 id="chat-title">Entrenador</h2><small>Local · Stockfish</small></div>
+          <div class="chat-heading">
+            <h2 id="chat-title">Entrenador</h2>
+            <button type="button" id="chat-ai" aria-controls="chat-options" aria-expanded="false">
+              <span id="chat-mode">Básico</span><span id="chat-ai-action">Activar Gemma</span>
+            </button>
+          </div>
           <button type="button" class="tool" id="chat-menu" aria-label="Opciones del entrenador" title="Opciones del entrenador" aria-controls="chat-options" aria-expanded="false"></button>
           <button type="button" class="tool" id="chat-close" aria-label="Cerrar entrenador" title="Cerrar entrenador (Esc)"></button>
         </div>
-        <div id="chat-options" class="explain" hidden></div>
+        <div id="chat-options" class="explain" hidden>
+          <button type="button" id="chat-return" class="inline">Volver al chat</button>
+          <section id="chat-ai-settings" aria-labelledby="chat-ai-title">
+            <h3 id="chat-ai-title">Gemma 3 con Ollama</h3>
+            <p id="chat-guided" hidden>Gemma solo responde en Jugar. En esta sección mantienes la ayuda guiada.</p>
+            <p id="chat-ai-device">Usa la CPU y la RAM de tu equipo, sin gráfica ni descargas. Necesitas <b>gemma3:1b</b> o <b>gemma3:4b</b> instalado. El de 1B consume menos RAM.</p>
+            <small id="chat-ai-privacy">Al activar, autorizas el acceso local a Ollama en 127.0.0.1:11434. Gemma solo recibe datos del tablero, tu pregunta y los últimos mensajes. Puede equivocarse.</small>
+            <div id="chat-model-row" hidden>
+              <label for="chat-model">Modelo de Ollama</label>
+              <select id="chat-model"></select>
+            </div>
+            <div id="chat-providers" role="group" aria-labelledby="chat-ai-title">
+              <button type="button" data-chat-ai="ollama" aria-describedby="chat-ai-device chat-ai-privacy">Activar Gemma</button>
+              <button type="button" data-chat-ai="basic" hidden>Volver al modo básico</button>
+            </div>
+            <p id="chat-ai-state" role="status" aria-atomic="true" tabindex="-1"></p>
+          </section>
+          <div id="chat-tools" class="explain"></div>
+        </div>
         <div id="chat-thread">
           <div id="chat-context"><span></span></div>
           <div id="chat-scroll" tabindex="0" role="region" aria-label="Conversación">

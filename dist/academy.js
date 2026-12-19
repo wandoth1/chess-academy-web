@@ -8,7 +8,8 @@ import {today,dailyPlan,startingPool,previousPosition,material,evaluation} from 
 import {Chess} from './vendor/chess.js'
 import {answerQuestion,panelChat} from './dialogue.js'
 import {explainChoice} from './chat-engine.js'
-import {clarify} from './chat-language.js'
+import {coachingPrompt,checkedReply} from './chat-language.js'
+import {connectModel,generateReply} from './chat-model.js'
 
 export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,initialNotice=null,
   recovery,blocked=false}) {
@@ -31,6 +32,34 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   const active=()=>mode==='puzzles'?puzzle:mode==='play'?(preview??play):lesson
   // Conversations belong to their board. They never enter a save or a WebMCP response.
   const conversations=new WeakMap()
+  const basic=()=>({provider:'basic',model:'',models:[],checking:false,notice:''})
+  let ai=basic(),connection=null,shared=new WeakSet()
+  async function configureChat(provider,model) {
+    if(!['basic','ollama'].includes(provider)||model&&!ai.models.includes(model)) return
+    connection?.abort()
+    connection=null
+    if(job?.kind==='chat') stop()
+    shared=new WeakSet()
+    if(model) {
+      ai={...ai,model,notice:''}
+      return show()
+    }
+    ai=basic()
+    if(provider==='basic') return show()
+    const attempt=connection=new AbortController()
+    ai.checking=true
+    show()
+    try {
+      const result=await connectModel(provider,attempt.signal)
+      if(connection!==attempt) return
+      ai={...basic(),provider,...result}
+    } catch(error) {
+      if(connection!==attempt) return
+      ai={...basic(),notice:error.message||'No se pudo conectar con Gemma.'}
+    }
+    connection=null
+    show()
+  }
   const conversationKey=()=>mode==='progress'?profile:active()
   const needsCheck=()=>mode==='puzzles' && puzzle.card && !challengeNotes.has(puzzle.card)
   const canMove=()=>!restoring && !preview && job?.kind!=='assess' && !needsCheck() && mode!=='progress' && !active().promotion && (mode==='play'
@@ -48,6 +77,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const chat=panelChat({mode,fen:active().b.fen(),moves:active().moves,terminal,
       locked:mode!=='play'&&!active().complete,complete:active().complete,title:lesson.item.title},
       conversations.get(conversationKey()),job?.kind==='chat')
+    chat.ai={...ai,eligible:mode==='play'}
     render({
       mode,notice,chat,mcp:available,version:version(),fen:active().b.fen(),
       plan:plan(),doingPlan,
@@ -539,6 +569,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(typeof input!=='string'||!input.trim()||job?.kind==='chat') return
     const question=input.trim().slice(0,500)
     const c=chatContext(),key=conversationKey(),last=c.frames?.at(-1)
+    const useAI=c.mode==='play' && ai.provider==='ollama'
     const thread=conversations.get(key)??{messages:panelChat(c).messages}
     conversations.set(key,thread)
     const label=last?.es?'Tras '+last.es:undefined
@@ -546,7 +577,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     thread.messages.push(request)
     // Keep at most twenty exchanges, plus the welcome message.
     if(thread.messages.length>40) thread.messages.splice(1,2)
-    const respond=text=>thread.messages.push({role:'coach',text})
+    const respond=(text,label)=>thread.messages.push({role:'coach',text,...(label?{label}:{})})
+    if(ai.checking) {
+      respond('Estoy comprobando si Gemma está disponible. Espera un momento y vuelve a preguntar.')
+      show()
+      return
+    }
     if(job || needsCheck() || active().promotion) {
       respond('Hay una acción pendiente en el tablero. Termínala antes de preguntar por esta posición.')
       show()
@@ -559,14 +595,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         answer={text:'Esa explicación revelaría la jugada del ejercicio. '+lesson.item.steps[lesson.step].prompt+
           ' Puedes pedirme una pista para avanzar paso a paso.',suggestions:['Dame una pista','¿Cuál es el objetivo?']}
       }
-      if(answer.unresolved && !c.locked) {
-        const meaning=await clarify(question,signal)
-        current()
-        if(meaning) {
-          answer=answerQuestion(meaning,c,thread)
-          answer.text='Entiendo tu pregunta como «'+meaning+'».\n'+answer.text
-        }
-      }
+      if(useAI && !c.finished) answer.assistance=true
       const confirm=async text=>{
         const approved=await io?.confirm?.(text)
         current()
@@ -595,15 +624,37 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         // Never paint a hypothetical reply or an old suggestion on a different board.
         if(!answer.hypothetical && answer.calculate.fen===c.fen) answer.squares=result.squares
       }
+      let generated=null,problem=''
+      if(useAI) {
+        const history=thread.messages.filter(m=>shared.has(m))
+        try {
+          const ground=coachingPrompt(c,question,history,answer)
+          if(ground.hintsOnly) {
+            answer.text='Mira qué cambió con la última jugada y qué pieza te gustaría mejorar.'
+            answer.squares=[]
+          }
+          const raw=await generateReply({provider:ai.provider,model:ai.model,
+            system:ground.system,prompt:ground.prompt,format:ground.format,signal})
+          generated=checkedReply(raw,ground)
+          if(!generated) problem='He descartado la respuesta de Gemma porque no pude comprobarla.'
+        } catch {
+          problem='Gemma no ha podido responder. Comprueba la conexión local en las opciones del entrenador.'
+        }
+      }
       current()
-      if(answer.assistance && !play.helped) {play.helped=true;saveMatch();revision++}
+      if(answer.assistance && !play.helped && (generated||!answer.unresolved)) {play.helped=true;saveMatch();revision++}
       if(answer.squares?.length && mode!=='progress') {
         key.marks=answer.squares.slice(0,8)
         revision++
       }
       thread.previous=answer
       thread.fen=c.fen
-      respond(answer.text)
+      if(generated) {
+        respond(generated,'Gemma · IA local')
+        shared.add(request)
+        shared.add(thread.messages.at(-1))
+      } else if(problem) respond(problem+(answer.unresolved?'':'\n\n'+answer.text),'Modo básico')
+      else respond(answer.text)
     }).catch(()=>{
       if(thread.messages.at(-1)===request) {
         respond('No he podido comprobar esa idea. Prueba a escribir la jugada con su origen y su destino.')
@@ -629,6 +680,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function dispatch(action,value) {
     if(restoring) return
+    if(action==='chatAI') return configureChat(value)
+    if(action==='chatModel' && ai.provider==='ollama' && ai.models.includes(value))
+      return configureChat('ollama',value)
     if(action==='ask') return ask(value)
     if(action==='clearChat'||action==='cancelChat') {
       if(job?.kind==='chat') stop()

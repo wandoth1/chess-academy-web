@@ -511,9 +511,7 @@ function coachOptions() {
   const enabled=play?!state.play.browsing&&!state.play.thinking&&!state.play.over&&!state.play.failed:
     state.mode==='learn'?state.lesson.complete:state.puzzle.complete
   const actions=!progress&&enabled&&!state.terminal&&!state.analyzing&&!state.comparing&&!state.play.reviewing
-  update('chat-options',`<button id="chat-return" class="inline">${icon('chat')}Volver al chat</button>
-    <h3>En este dispositivo</h3>
-    <p>El entrenador responde con las reglas de la academia y usa Stockfish para analizar jugadas.</p>
+  update('chat-tools',`<h3>Herramientas de estudio</h3>
     ${play?'<small>Revisa hasta 18 decisiones de tu partida y encuentra hasta tres posiciones para volver a intentar.</small>':''}
     <div class="study-actions">
       ${actions?linkButton('analyze','Analizar','search','inline')+uiButton('lab','Probar variante','star','inline'):''}

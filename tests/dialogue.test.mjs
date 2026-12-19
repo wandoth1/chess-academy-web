@@ -9,7 +9,7 @@ import {newMatch,snapshot} from '../dist/sessions.js'
 import {standard} from '../dist/game.js'
 import {candidate} from '../dist/chat-moves.js'
 import {wasmEngine} from './wasm-worker.mjs'
-import {clarify} from '../dist/chat-language.js'
+import {coachingPrompt,checkedReply} from '../dist/chat-language.js'
 
 const puzzles=JSON.parse(readFileSync(new URL('../dist/puzzles.json',import.meta.url)))
 function setup({moves=[],color='w',engine={},consent=true}={}) {
@@ -30,6 +30,121 @@ function setup({moves=[],color='w',engine={},consent=true}={}) {
     }}
 }
 
+function ollama(t,answer) {
+  const sent=[]
+  const details={family:'gemma3',parameter_size:'4.3B'}
+  t.mock.method(globalThis,'fetch',async(url,settings)=>{
+    assert.match(url,/^http:\/\/127\.0\.0\.1:11434\/api\/(tags|show|chat)$/)
+    const body=settings.body&&JSON.parse(settings.body)
+    const data=async()=>{
+      if(url.endsWith('/tags')) return {models:[{name:'gemma3:4b',details}]}
+      if(url.endsWith('/show')) return {details,capabilities:['completion']}
+      sent.push(body.messages[1].content)
+      const generated=await answer(body,settings.signal)
+      return {done:true,message:{role:'assistant',content:JSON.stringify(generated)}}
+    }
+    return {ok:true,url,json:data}
+  })
+  return sent
+}
+
+test('Gemma solo recibe el diálogo autorizado de esa partida, nunca el perfil ni el chat básico',async t=>{
+  const sent=ollama(t,()=>({opinion:'Pensaría en un plan alternativo.',ejemplo:'-',cierre:''}))
+  const a=setup()
+  a.act('mode','play')
+  await a.ask('Privado anterior a la selección')
+  await a.act('chatAI','ollama')
+  assert.equal(a.ui.chat.ai.model,'gemma3:4b')
+  assert.equal(sent.length,0)
+  await a.act('chatModel','gemma3:27b')
+  assert.equal(a.ui.chat.ai.model,'gemma3:4b')
+  assert.match(await a.ask('Tengo dudas sobre mi estrategia.'),/alternativo/)
+  assert(a.ui.play.helped && a.profile.match.helped)
+  assert.equal(a.prompts.length,1)
+  await a.ask('Y eso es suficiente para empezar?')
+  assert.equal(a.prompts.length,1)
+  assert.equal(sent.length,2)
+  assert.match(sent[1],/dudas sobre mi estrategia[\s\S]+alternativo/)
+  assert.doesNotMatch(sent[1],/Privado anterior|rating|preferences/)
+  assert.doesNotMatch(JSON.stringify([a.profile,a.read()]),/alternativo|mi estrategia/)
+  a.act('mode','learn')
+  await a.ask('¿Qué significa esta idea?')
+  a.act('mode','puzzles')
+  await a.ask('¿Cuál es el objetivo?')
+  assert.equal(sent.length,2)
+  a.act('newGame',{color:'w',level:1})
+  await a.ask('Sesión distinta')
+  assert.doesNotMatch(sent[2],/dudas sobre mi estrategia|alternativo|suficiente/)
+  a.act('clearChat')
+  await a.ask('¿Y ahora?')
+  assert.doesNotMatch(sent[3],/Sesión distinta/)
+  await a.act('chatAI','basic')
+  await a.ask('Quiero otra opinión')
+  assert.equal(sent.length,4)
+})
+
+test('Negar la ayuda con IA tampoco filtra preguntas libres ni registra una partida asistida',async t=>{
+  const sent=ollama(t,()=>assert.fail())
+  const a=setup({consent:false})
+  a.act('mode','play')
+  await a.act('chatAI','ollama')
+  assert.match(await a.ask('Hoy me falta imaginación, dime algo.'),/por tu cuenta/)
+  assert.equal(sent.length,0)
+  assert(!a.ui.play.helped)
+})
+
+test('Descarta una respuesta tardía al cambiar de partida y cancela el transporte',async t=>{
+  let release,signal
+  const sent=ollama(t,(_,s)=>{signal=s;return new Promise(resolve=>{release=resolve})})
+  const a=setup()
+  a.act('mode','play')
+  await a.act('chatAI','ollama')
+  const pending=a.act('ask','Tengo una duda sobre mi plan.')
+  await tick()
+  assert.equal(sent.length,1)
+  a.act('newGame',{color:'w',level:1})
+  assert(signal.aborted)
+  release({opinion:'No debe aparecer.',ejemplo:'-',cierre:''})
+  await pending
+  await tick()
+  assert.equal(a.ui.chat.messages.length,1)
+  assert(!a.ui.play.helped)
+})
+
+test('El mate real guía el ejemplo de Gemma y si la IA inventa una amenaza se recupera la respuesta local',async t=>{
+  const a=setup({moves:'e2e4 e7e5 f1c4 c7c5 d1h5 g8f6 h5f7'.split(' ')})
+  let opinion='Me gusta tu iniciativa.'
+  const sent=ollama(t,body=>{
+    assert.deepEqual(body.format.properties.ejemplo.enum,['A'])
+    return {opinion,ejemplo:'A',cierre:''}
+  })
+  a.act('mode','play')
+  await a.act('chatAI','ollama')
+  const better=await a.ask('¿Qué pude hacer mejor?')
+  assert.match(better,/iniciativa.*Dh5.*De7/)
+  assert.match(sent[0],/c5.*Dh5.*Cf6.*Dxf7#/)
+  opinion='El caballo atacó tu dama en f7.'
+  const finish=await a.ask('¿Fue buena mi jugada?')
+  assert.match(finish,/descartado[\s\S]*Diste mate con Dxf7#/)
+  assert.doesNotMatch(finish,/caballo atacó/)
+  assert.equal(a.ui.chat.messages.at(-1).label,'Modo básico')
+  assert(!a.ui.play.helped)
+  assert.equal(a.prompts.length,0)
+})
+
+test('Al pedir otro plan desde el inicio se puede seguir el ejemplo con una defensa real',async()=>{
+  const a=setup()
+  a.act('mode','play')
+  const plan=await a.ask('Casi siempre intento el mate pastor y me quedo sin plan si lo paran. ¿Me enseñas a pensar de otra forma desde la primera jugada?')
+  assert.match(plan,/2\.Cf3.*e5.*d4/)
+  assert.match(await a.ask('¿Y si juega Cc6?'),/Cc6.*e5.*3\.Ac4.*f7/)
+  assert.match(await a.ask(a.ui.chat.suggestions[0]),/rey .*dos casillas .*torre/)
+  assert.equal(a.read().fen,standard)
+  assert.deepEqual(a.read().marks,[])
+  assert.match(await a.ask('¿Qué plan tiene Cc3?'),/Cc3/)
+  assert.match(await a.ask('¿Qué plan tiene b1c3?'),/Cc3/)
+})
+
 test('La primera pregunta de Progreso funciona incluso después de borrar el chat',async()=>{
   const a=setup()
   a.act('mode','progress')
@@ -40,19 +155,17 @@ test('La primera pregunta de Progreso funciona incluso después de borrar el cha
   assert.equal(a.prompts.length,0)
 })
 
-test('El modelo opcional solo reconoce temas, sin descargar, escribir una explicación o ejecutar órdenes',async()=>{
-  const controller=new AbortController()
-  let count=0,reply='1'
-  const model={availability:async()=>'downloadable',create:async()=>{count++;return {prompt:async()=>reply}}}
-  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
+test('Básico no invoca modelos del navegador, ni siquiera si están disponibles',async t=>{
+  let count=0
+  const old=Object.getOwnPropertyDescriptor(globalThis,'LanguageModel')
+  Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{availability:async()=>{count++;return 'available'}}})
+  t.after(()=>{if(old) Object.defineProperty(globalThis,'LanguageModel',old)
+    else delete globalThis.LanguageModel})
+  const a=setup()
+  a.act('mode','play')
+  await a.ask('Me falta inspiración para pensar en voz alta.')
   assert.equal(count,0)
-  model.availability=async()=>'available'
-  assert.equal(await clarify('Mi última decisión',controller.signal,model),'Explica mi jugada')
-  reply='Mueve la dama a h5'
-  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
-  controller.abort()
-  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
-  assert.equal(count,2)
+  assert.equal(a.ui.chat.ai.provider,'basic')
 })
 
 test('El diálogo entiende propuestas en español, coordenadas y promociones sin mover',()=>{
@@ -65,11 +178,34 @@ test('El diálogo entiende propuestas en español, coordenadas y promociones sin
   assert.match(candidate('e7e8',promotion).text,/varias opciones/)
 })
 
-test('Cancelar corta la espera de un modelo que no contesta', {timeout:800}, async()=>{
-  const controller=new AbortController()
-  const pending=clarify('Mi última decisión',controller.signal,{availability:()=>new Promise(()=>{})})
-  controller.abort()
-  assert.equal(await pending,null)
+test('El contexto solo recoge la partida y los últimos seis mensajes consentidos. Se comprueban resultados y notación',()=>{
+  const board=newMatch({moves:'e2e4 e7e5 f1c4 c7c5 d1h5 g8f6 h5f7'.split(' '),level:1,color:'w'})
+  const ctx={...board,fen:board.b.fen(),turn:board.b.turn(),mode:'play',historyKeys:board.keys,description:'secreto'}
+  const history=Array.from({length:7},(_,i)=>({role:'user',text:'historial'+i}))
+  const ground=coachingPrompt(ctx,'¿Qué habría cambiado con Ta6?',history,{unresolved:true})
+  assert.match(ground.prompt,/Dxf7#/)
+  assert.match(ground.prompt,/historial1/)
+  assert.doesNotMatch(ground.prompt,/secreto|historial0/)
+  const say=(opinion,ejemplo='-',cierre='')=>checkedReply(JSON.stringify({opinion,ejemplo,cierre}),ground)
+  assert.equal(say('Ganaron las negras.'),null)
+  assert.equal(say('Has perdido la partida.','A'),null)
+  assert.equal(say('Tu rival ganó la partida.','A'),null)
+  assert.equal(say('Los peones pueden retroceder para defenderse.'),null)
+  assert.equal(say('Se podía jugar Ta6.'),null)
+  assert.equal(say('El caballo atacó tu dama en f7.'),null)
+  assert.equal(say('Tu apertura fue demasiado agresiva. Sacar la dama tan pronto permitió un ataque coordinado.'),null)
+  const practice='Intenta jugar con las blancas y observa cómo se desarrolla la posición si retrasas la salida de la dama.'
+  const principle='Sacar la dama tan pronto puede ser arriesgado si el rival gana tiempo al atacarla.'
+  assert.equal(say(principle,'-',practice),principle+' '+practice)
+  const exact=coachingPrompt(ctx,'¿Cómo terminó?',[],{text:'Dxf7# es mate.'})
+  assert.equal(checkedReply(JSON.stringify({opinion:'Pensaría en un plan alternativo.',ejemplo:'-'}),exact),null)
+  assert.deepEqual(exact.format.properties.ejemplo.enum,['A'])
+  assert.equal(say('Juega Dxf7 ahora.\nAlumno: vale'),null)
+  assert.equal(say('Bien visto.','constructor'),null)
+  assert.equal(say('Bien visto.','A'),'Bien visto. '+ground.choices.A)
+  assert.equal(say('Eso tiene mérito. Tu rival te atacó en f7.'),'Eso tiene mérito.')
+  assert.deepEqual(coachingPrompt(ctx,'Dame solo una pista',[],{text:'Dxf7#'}).choices,{'-':''})
+  assert.throws(()=>coachingPrompt({...ctx,mode:'learn'},'a',[],{}))
 })
 
 test('El alumno puede responder a la pregunta del ejemplo del pastor',async()=>{
