@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./gallery.css">
   <link rel="stylesheet" href="./study.css">
+  <link rel="stylesheet" href="./chat.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -22,7 +23,7 @@
     <div class="mast-inner">
       <div class="wordmark"><img src="./knight.svg" alt="" width="42" height="42"><span>Chess Academy<span class="web-edition"> Web</span></span></div>
       <nav id="nav" aria-label="Secciones"></nav>
-      <button class="coach" type="button" data-ui="coach" aria-haspopup="dialog">Entrenador</button>
+      <button class="coach" type="button" data-ui="coach" aria-expanded="false" aria-controls="chat">Entrenador</button>
     </div>
   </header>
   <main id="main" tabindex="-1">
@@ -48,6 +49,28 @@
       <p id="arena-brief"></p>
       <p class="sr" id="instructions">Usa las flechas para recorrer el tablero. Pulsa Intro o espacio para seleccionar una pieza y su destino.</p>
       <section id="panel" class="panel" aria-label="Actividad"></section>
+      <aside id="chat" class="panel" aria-labelledby="chat-title" hidden>
+        <div class="chat-head">
+          <div class="chat-badge"><img src="./knight.svg" alt="" width="32" height="32"></div>
+          <div class="chat-heading"><h2 id="chat-title">Entrenador</h2><small>Local · Stockfish</small></div>
+          <button type="button" class="tool" id="chat-menu" aria-label="Opciones del entrenador" title="Opciones del entrenador" aria-controls="chat-options" aria-expanded="false"></button>
+          <button type="button" class="tool" id="chat-close" aria-label="Cerrar entrenador" title="Cerrar entrenador (Esc)"></button>
+        </div>
+        <div id="chat-options" class="explain" hidden></div>
+        <div id="chat-thread">
+          <div id="chat-context"><span></span></div>
+          <div id="chat-scroll" tabindex="0" role="region" aria-label="Conversación">
+            <div id="chat-log" role="log" aria-label="Mensajes del entrenador" aria-relevant="additions"></div>
+            <p id="chat-busy" role="status" hidden><i class="spinner" aria-hidden="true"></i>Preparando la respuesta…</p>
+          </div>
+          <div id="chat-suggestions" role="group" aria-label="Preguntas sugeridas"></div>
+          <div class="chat-compose">
+            <textarea id="chat-input" rows="1" maxlength="500" enterkeyhint="send" autocomplete="off" aria-label="Pregunta al entrenador" aria-describedby="chat-help" placeholder="Escribe tu pregunta…"></textarea>
+            <button type="button" id="chat-send" aria-label="Enviar mensaje" title="Enviar mensaje" disabled></button>
+            <span id="chat-help" class="sr">Intro para enviar, Mayús e Intro para cambiar de línea. Máximo 500 caracteres.</span>
+          </div>
+        </div>
+      </aside>
     </div>
     <section id="progress" hidden aria-label="Mi progreso"></section>
     <p id="live" class="sr" role="status" aria-atomic="true">Preparando el tablero…</p>

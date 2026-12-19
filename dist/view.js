@@ -4,14 +4,15 @@ import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
+import {createChat} from './chat-view.js'
 
-// The controller owns all game state. Only focus and transient dialogs live here.
+// The controller owns all game state. The view handles focus, dialogs and the chat panel.
 const byId = id => document.getElementById(id)
 const board = byId('board')
 const modal = byId('modal')
 const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'Progreso'}
 const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
-let state, send, cursor='e2', lastMode, cancelDrag
+let state, send, cursor='e2', lastMode, cancelDrag, chat
 const icons = {
   settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   flat:'M4 4h16v16H4zM4 12h16M12 4v16',
@@ -43,6 +44,11 @@ const icons = {
   info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-1v5m0-9v.3',
   level:'M5 18v-3m6 3v-8m6 8V5',
   chevron:'M6 9l6 6 6-6',
+  chat:'M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5ZM8 10h8m-8 4h5',
+  more:'M5 12h.01M12 12h.01M19 12h.01',
+  send:'M21 3 3 10l7.5 3.5L14 21zM10.5 13.5 21 3',
+  stop:'M6 6h12v12H6z',
+  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
 }
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -497,7 +503,7 @@ export function applyPreferences(values) {
   applySettings()
   chooseView(values.view)
 }
-function coach() {
+function coachOptions() {
   const status=state.mcp?'WebMCP está disponible en este navegador.':'Este navegador no tiene activas las herramientas de WebMCP.'
   const progress=state.mode==='progress'
   const example=progress?'Revisa mis estadísticas y sugiéreme una sesión de diez minutos para practicar lo que más me cuesta.':'Mira mi posición. Guíame con una pregunta cada vez, sin revelar la solución. Comprueba las jugadas antes de explicar la idea.'
@@ -505,22 +511,23 @@ function coach() {
   const enabled=play?!state.play.browsing&&!state.play.thinking&&!state.play.over&&!state.play.failed:
     state.mode==='learn'?state.lesson.complete:state.puzzle.complete
   const actions=!progress&&enabled&&!state.terminal&&!state.analyzing&&!state.comparing&&!state.play.reviewing
-  showDialog('coach','Entrenador',`<div class="explain">
-    <h3>Entrena en tu dispositivo</h3>
-    <p>${play?'Revisa hasta 18 decisiones de tu partida. Stockfish busca hasta tres posiciones para volver a intentar.':
-      progress?'Vuelve a las posiciones de tus partidas para practicar.':'Pide pistas graduales. Al terminar podrás probar otras jugadas con Stockfish.'}</p>
+  update('chat-options',`<button id="chat-return" class="inline">${icon('chat')}Volver al chat</button>
+    <h3>En este dispositivo</h3>
+    <p>El entrenador responde con las reglas de la academia y usa Stockfish para analizar jugadas.</p>
+    ${play?'<small>Revisa hasta 18 decisiones de tu partida y encuentra hasta tres posiciones para volver a intentar.</small>':''}
     <div class="study-actions">
       ${actions?linkButton('analyze','Analizar','search','inline')+uiButton('lab','Probar variante','star','inline'):''}
       ${play&&!state.play.browsing&&!state.play.thinking&&!state.play.reviewing&&!state.analyzing&&state.play.history.length>(state.play.color==='b'?1:0)?
         linkButton('reviewGame','Revisar partida','search','inline'):''}
       ${uiButton('challenges','Mis retos','target','inline')}
+      <button id="chat-clear" class="inline">${icon('trash')}Borrar conversación</button>
     </div>
-    <h3>Con tu ChatGPT</h3>
-    <p>${status} También puedes copiar el contexto y pegarlo en tu chat.</p>
+    <h3>Usar ChatGPT aparte</h3>
+    <p>${status} También puedes copiar el contexto y pegarlo en tu chat de ChatGPT.</p>
     <small>La IA puede equivocarse. Se pide permiso para dar pistas, mover o analizar una partida en curso.</small>
     <blockquote>«${example}»</blockquote>
-    ${linkButton('copy',progress?'Copiar estadísticas':'Copiar posición','copy','primary')}
-    <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a></div>`)
+    ${linkButton('copy',progress?'Copiar estadísticas':'Copiar posición','copy')}
+    <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>`)
 }
 function closeDialog() {
   const promotion=modal.dataset.dialog==='promote'
@@ -529,7 +536,8 @@ function closeDialog() {
 }
 function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
-  document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
+  document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('chat'))
+  chat=createChat({send:(action,value)=>send(action,value),icon,coachOptions})
   buildBoard()
   cancelDrag=dragPieces(board,{read:()=>({version:state.version,board:state.board,gallery:use3d}),send:(a,v)=>send(a,v)})
   byId('reset-camera').innerHTML=icon('camera')
@@ -537,7 +545,9 @@ function initialize() {
   document.addEventListener('pointerdown',unlock)
   document.addEventListener('keydown',unlock)
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape' && !modal.open && document.body.classList.contains('expanded')) expand(false)
+    if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+    if(document.body.classList.contains('expanded')) expand(false)
+    else chat.escape()
   })
   board.addEventListener('focusin',e=>scene?.focus(e.target.dataset.square))
   board.addEventListener('focusout',()=>scene?.focus(null))
@@ -576,7 +586,7 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
+      ({library,coach:chat.toggle,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
       send('lesson',Number(data.index))
@@ -657,6 +667,7 @@ export function render(s,dispatch) {
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }
   setLayout()
+  chat.update(s)
   const msg=s.mode==='progress'?s.notice?.text||'Mi progreso':byId('arena-brief').textContent
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

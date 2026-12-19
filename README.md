@@ -42,11 +42,17 @@ La interfaz usa R, D, T, A y C para rey, dama, torre, alfil y caballo. El PGN y 
 
 ## Entrenador
 
+Pulsa **Entrenador** para conversar junto al tablero. El chat lee la posición visible y el historial de ese tablero. Escribe «¿Quién defiende f7?», «¿Y por qué?», «¿Qué hizo mi rival?» o «¿Y si juego Cf3?». También entiende coordenadas como `g1f3`. Pulsa Intro para enviar o Mayús+Intro para cambiar de línea. El chat nunca ejecuta las jugadas que propones.
+
+Las respuestas locales combinan el reconocimiento de preguntas en español con comprobaciones de las reglas y, para comparar jugadas, Stockfish. El vocabulario es limitado. Si el navegador ya tiene un modelo de idioma local compatible en español, puede ayudar a identificar el tema de una pregunta que no se entendió. Solo se acepta un tema de una lista cerrada. La academia no descarga ese modelo ni usa sus palabras como explicación ajedrecística.
+
+El chat pide permiso antes de prestar ayuda específica en una partida sin asistencia. Al aceptarla, la partida queda marcada como asistida. En los ejercicios abiertos, pedir una pista por chat requiere confirmación y sigue las mismas reglas de puntuación que el botón de pista. El historial de conversación permanece en memoria durante esa actividad y se puede borrar desde las opciones del entrenador. No se guarda en el perfil, las copias ni el PGN.
+
 - **Analizar** explica una recomendación a partir de jugadas legales. La valoración en peones de la posición se expresa desde el punto de vista de las blancas. Las comparaciones identifican el bando al que se refiere cada puntuación. El motor calcula durante un tiempo limitado y sus estimaciones pueden cambiar.
 - **Probar variante** abre otro tablero para explorar hasta 12 jugadas sin alterar la partida. En lecciones y ejercicios, el análisis se habilita una vez completada la actividad. Analizar una partida en curso, pedir al chat que juegue o deshacer jugadas deja constancia de la ayuda en la partida.
 - **Revisar partida** busca mates en una omitidos con las reglas del tablero. Examina además hasta 18 decisiones con Stockfish y vuelve a verificar las mejoras más claras. Propone hasta tres retos por revisión, dando prioridad al mate inmediato. Las búsquedas tienen límites de nodos y tiempo, por lo que pueden pasar por alto oportunidades. Una partida puede no generar ninguno. Se conservan hasta 30 en **Mis retos**. Al volver a abrir un reto guardado en una sesión anterior, el motor comprueba de nuevo la posición antes de dar pistas o proponer una mejora. Los retos no alteran el nivel interno. El calendario se conserva si cambia la respuesta recomendada. **Comparar jugadas** y **Reconstruir la jugada** parten de la jugada de la partida, incluso si fallaste el primer reintento.
 
-En un navegador compatible, abre la web y pide a ChatGPT que te guíe con tu cuenta. En otros navegadores, usa **Entrenador → Copiar posición** y pega el contexto en tu conversación. La disponibilidad, los permisos y los límites del chat dependen del entorno de cada alumno. La academia no realiza llamadas a una API de modelos.
+Para usar ChatGPT por separado, abre la academia en un navegador compatible con WebMCP y pídele a ChatGPT que te guíe con tu cuenta. También puedes usar **Entrenador → Opciones → Copiar posición**. La academia no envía tus preguntas a ChatGPT ni llama a una API de IA de pago.
 
 > Mira mi posición y ayúdame a encontrar la amenaza. Hazme una pregunta cada vez y comprueba la variante antes de explicarla.
 

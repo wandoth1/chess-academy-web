@@ -1,0 +1,202 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {setImmediate as tick} from 'node:timers/promises'
+import {academy} from '../dist/academy.js'
+import {lessons} from '../dist/lessons.js'
+import {fresh} from '../dist/profile.js'
+import {newMatch,snapshot} from '../dist/sessions.js'
+import {standard} from '../dist/game.js'
+import {candidate} from '../dist/chat-moves.js'
+import {wasmEngine} from './wasm-worker.mjs'
+import {clarify} from '../dist/chat-language.js'
+
+const puzzles=JSON.parse(readFileSync(new URL('../dist/puzzles.json',import.meta.url)))
+function setup({moves=[],color='w',engine={},consent=true}={}) {
+  let view
+  const prompts=[]
+  const profile=fresh()
+  profile.match=snapshot(newMatch({color,level:3,moves}))
+  const app=academy({lessons,puzzles,profile,engine,render(s){view=s},
+    io:{confirm(message){prompts.push(message);return consent}}})
+  return {act:app.dispatch,profile,prompts,read:app.bridge.read,get ui(){return view},
+    async ask(text) {
+      await app.dispatch('ask',text)
+      assert.equal(view.chat.busy,false)
+      const result=view.chat.messages.at(-1)
+      assert.equal(result.role,'coach')
+      assert(result.text?.length)
+      return result.text
+    }}
+}
+
+test('La primera pregunta de Progreso funciona incluso después de borrar el chat',async()=>{
+  const a=setup()
+  a.act('mode','progress')
+  assert.match(await a.ask('¿Cómo voy?'),/34 lecciones/)
+  a.act('clearChat')
+  assert.match(await a.ask('¿Qué practico hoy?'),/Empieza/)
+  assert.match(await a.ask('¿Cómo subo de nivel?'),/800/)
+  assert.equal(a.prompts.length,0)
+})
+
+test('El modelo opcional solo reconoce temas, sin descargar, escribir una explicación o ejecutar órdenes',async()=>{
+  const controller=new AbortController()
+  let count=0,reply='1'
+  const model={availability:async()=>'downloadable',create:async()=>{count++;return {prompt:async()=>reply}}}
+  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
+  assert.equal(count,0)
+  model.availability=async()=>'available'
+  assert.equal(await clarify('Mi última decisión',controller.signal,model),'Explica mi jugada')
+  reply='Mueve la dama a h5'
+  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
+  controller.abort()
+  assert.equal(await clarify('Mi última decisión',controller.signal,model),null)
+  assert.equal(count,2)
+})
+
+test('El diálogo entiende propuestas en español, coordenadas y promociones sin mover',()=>{
+  for(const s of ['¿Y si juego Cf3?', 'muevo el caballo a f3','g1f3','g1 a f3','Nf3'])
+    assert.equal(candidate(s,standard).move,'g1f3',s)
+  assert.equal(candidate('¿quién defiende f7?',standard),null)
+  assert.match(candidate('e2e5',standard).text,/legales/)
+  const promotion='k7/4P3/8/8/8/8/8/4K3 w - - 0 1'
+  assert.equal(candidate('e8=T',promotion).move,'e7e8r')
+  assert.match(candidate('e7e8',promotion).text,/varias opciones/)
+})
+
+test('Cancelar corta la espera de un modelo que no contesta', {timeout:800}, async()=>{
+  const controller=new AbortController()
+  const pending=clarify('Mi última decisión',controller.signal,{availability:()=>new Promise(()=>{})})
+  controller.abort()
+  assert.equal(await pending,null)
+})
+
+test('El alumno puede responder a la pregunta del ejemplo del pastor',async()=>{
+  const a=setup()
+  assert.match(await a.ask('¿Qué es el mate del pastor?'),/Dxf7#/)
+  assert.match(await a.ask('El alfil de c4'),/c4.*protege.*dama/)
+  assert.match(await a.ask('¿Cómo se defiende?'),/g6.*f7/)
+  assert.equal(a.read().fen,standard)
+})
+
+test('El alumno puede responder a la pregunta inicial y seguir hablando de f7',async()=>{
+  const a=setup()
+  assert.match(await a.ask('La dama y el alfil'),/d1.*f1/)
+  assert.match(await a.ask('f7'),/c4.*h5/)
+  assert.match(await a.ask('¿Quién defiende f7?'),/rey de e8/)
+  assert.deepEqual(a.ui.board.marks,['f7','e8'])
+  assert.match(await a.ask('¿Y por qué es débil?'),/único defensor de f7/)
+  assert.match(await a.ask('¿Y en e4?'),/vacía/)
+  assert.match(await a.ask('¿Por qué e4?'),/d5 y f5/)
+  assert.equal(a.read().fen,standard)
+  assert.equal(a.prompts.length,0)
+  a.act('clearChat')
+  assert.equal(a.ui.chat.messages.length,1)
+  assert(!JSON.stringify(a.profile).includes('débil'))
+})
+
+test('Las preguntas de la lección de f7 explican el intento rechazado, no una partida anterior',async()=>{
+  const a=setup()
+  a.act('lesson',lessons.findIndex(l=>l.id==='defensa-pastor'))
+  a.act('square','g8')
+  a.act('square','f6')
+  assert.match(await a.ask('¿Por qué?'),/Cf6.*Dxf7#/)
+  a.act('square','g7')
+  a.act('square','g6')
+  assert.match(await a.ask('Explica mi jugada'),/g6.*h5/)
+  assert.match(await a.ask('¿Qué hizo mi rival?'),/Df3/)
+  a.act('nextLesson')
+  assert.equal(a.ui.chat.messages.length,1)
+})
+
+test('El chat no desvela las soluciones de lecciones como una lista de capturas, mates o defensas',async()=>{
+  const a=setup()
+  for(const [id,q,solution] of [['defensa-pastor','¿Cómo evito el mate del pastor?','g6'],
+    ['pastor','¿Hay mate en una?','Dxf7'],['clavada','¿Quién defiende d5?','Txd5']]) {
+    a.act('lesson',lessons.findIndex(l=>l.id===id))
+    const answer=await a.ask(q)
+    assert(!answer.includes(solution),answer)
+    assert.equal(a.ui.lesson.hints,0)
+    assert.deepEqual(a.ui.board.marks,[])
+  }
+})
+
+test('Un ejercicio en curso no filtra la solución ni gasta pistas al preguntar',async()=>{
+  const engine={search(){assert.fail('El ejercicio no debe analizarse')}}
+  for (const consent of [false,true]) {
+    const a=setup({consent,engine})
+    a.act('mode','puzzles')
+    const before=a.read()
+    assert.match(await a.ask('¿Qué jugada me recomienda Stockfish?'),/pista/)
+    assert.equal(a.ui.puzzle.hints,0)
+    await a.ask('Dame una pista')
+    assert.equal(a.prompts.length,1)
+    assert.equal(a.ui.puzzle.assisted,consent)
+    assert.equal(a.ui.puzzle.hints,consent?1:0)
+    assert.equal(a.read().fen,before.fen)
+  }
+})
+
+test('Rechazar el permiso del chat conserva la partida limpia y no invoca el motor',async()=>{
+  let count=0
+  const a=setup({consent:false,engine:{search(){count++}}})
+  a.act('mode','play')
+  await a.ask('¿Cómo se mueve el caballo?')
+  await a.ask('Explica mi jugada')
+  assert.equal(a.prompts.length,0)
+  assert.match(await a.ask('¿Qué me recomiendas?'),/por tu cuenta/)
+  assert.equal(count,0)
+  assert.equal(a.prompts.length,1)
+  assert(!a.ui.play.helped)
+  assert.deepEqual(a.ui.board.marks,[])
+})
+
+test('La jugada del alumno se recupera antes de la réplica real y se contrasta con Stockfish',async t=>{
+  const {engine}=wasmEngine(t)
+  const a=setup({moves:['e2e4','e7e5'],engine})
+  a.act('mode','play')
+  const root=a.read().fen
+  assert.match(await a.ask('Explica mi jugada'),/Jugaste e4/)
+  assert.match(await a.ask('¿Y después?'),/partida siguió con e5/)
+  assert.match(await a.ask('¿Fue buena mi jugada?'),/e4/)
+  assert.equal(a.prompts.length,1)
+  assert(a.ui.play.helped && a.profile.match.helped)
+  assert.equal(a.read().fen,root)
+  const answer=await a.ask('¿Y si juego Cf3?')
+  assert.match(answer,/g1 a f3/)
+  assert.equal(a.read().fen,root)
+  await a.ask('¿Y después?')
+  assert.equal(a.read().fen,root)
+  a.act('jump',1)
+  assert.match(await a.ask('¿Qué hizo mi rival?'),/Todavía no veo/)
+})
+
+test('Se puede estudiar por qué acabó la partida y la defensa que faltó sin alterar el resultado',async()=>{
+  const a=setup({moves:['f2f3','e7e5','g2g4','d8h4']})
+  a.act('mode','play')
+  assert.match(await a.ask('¿Por qué perdí?'),/mate/i)
+  assert.match(await a.ask('¿Qué pude hacer mejor?'),/Dh4#/)
+  assert.equal(a.prompts.length,0)
+  assert.equal(a.ui.play.helped,false)
+  assert.equal(a.ui.play.over,true)
+})
+
+test('Cancelar, borrar o cambiar de actividad descarta una respuesta tardía',async()=>{
+  for(const action of ['cancelChat','clearChat','mode','newGame']) {
+    let finish
+    const a=setup({engine:{search(){return new Promise(resolve=>{finish=resolve})}}})
+    a.act('mode','play')
+    const pending=a.act('ask','¿Cuál es la mejor jugada?')
+    await tick()
+    assert(a.ui.chat.busy)
+    assert.equal(typeof finish,'function')
+    a.act(action,action==='mode'?'learn':{color:'w',level:2})
+    finish({bestmove:'e2e4',pv:['e2e4'],score:null})
+    await pending
+    assert(!a.ui.chat.busy)
+    assert(!a.ui.play.helped)
+    assert.equal(a.ui.chat.messages.length,action==='cancelChat'?3:1)
+    assert(!JSON.stringify(a.ui.chat.messages).includes('Stockfish propone'))
+  }
+})
