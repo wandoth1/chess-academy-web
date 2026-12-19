@@ -122,7 +122,7 @@ function gameQuestion(q,c,prev) {
   if(prev?.topic==='pastor') {
     if(/^(?:como se defiende|como lo evito|y si g6|g6)$/.test(q)) return {
       text:'En el ejemplo, 3...g6 interpone el peón entre h5 y f7 y ataca a la dama. Si la dama retrocede a f3, vuelve a amenazar f7. Ahora 4...Cf6 sí corta su línea.',topic:'pastor'}
-    if(why||/cf6|^(?:creo que |es )?(?:el |la |un |una )?(?:alfil|rey|caballo|dama|peon|torre|c4|cual|que pieza|quien|no se)\b/.test(q))
+    if(why||/^(?:por que falla cf6|cf6|cual la protege|cual|que pieza|quien|no se|c4|(?:creo que |es )?(?:el |la |un |una )?(?:alfil|rey|caballo|dama|torre|peon)(?: (?:de |en )?c4)?)$/.test(q))
       return {text:'En esa variante el alfil de c4 protege a la dama por la diagonal c4–d5–e6–f7. El rey no puede tomarla. Con 3...Cf6 el caballo ataca h5, pero deja abierta la diagonal h5–g6–f7 y la dama da mate antes de que puedan capturarla.',
         topic:'pastor',suggestions:['¿Cómo se defiende?','¿Quién defiende f7?']}
   }

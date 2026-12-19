@@ -80,6 +80,17 @@ test('El alumno puede responder a la pregunta del ejemplo del pastor',async()=>{
   assert.equal(a.read().fen,standard)
 })
 
+test('Preguntar por la posición real tras un ejemplo no atribuye al tablero la defensa de otra variante',async()=>{
+  const a=setup()
+  await a.ask('¿Cómo evito el mate pastor?')
+  await a.ask('El alfil de c4')
+  const answer=await a.ask('¿Quién defiende f7?')
+  assert.match(answer,/rey de e8/)
+  assert.doesNotMatch(answer,/alfil de c4/)
+  assert.deepEqual(a.ui.board.marks,['f7','e8'])
+  assert.equal(a.read().fen,standard)
+})
+
 test('El alumno puede responder a la pregunta inicial y seguir hablando de f7',async()=>{
   const a=setup()
   assert.match(await a.ask('La dama y el alfil'),/d1.*f1/)
