@@ -101,17 +101,23 @@ export class Engine {
           if (aborted()) return;
           const position = 'position fen ' + start + (history.length ? ' moves ' + history.join(' ') : '');
           const time = Math.max(1, Math.min(60000, Math.round(ms)));
-          let info;
+          let info, searched = 0;
           searching = true;
           const limit = nodes ? ' nodes ' + nodes : '';
           const go = 'go' + limit + ' movetime ' + time + (searchmove ? ' searchmoves ' + searchmove : '');
           const bestmove = await this.#exchange([position, go], line => {
-            if (line.startsWith('info depth ')) info = readInfo(line) || info;
+            if (line.startsWith('info depth ')) {
+              // A final search bound still records work completed. Never use
+              // its score in place of the most recent exact principal line.
+              const count = line.match(/\bnodes (\d+)\b/);
+              if (count) searched = Math.max(searched, Number(count[1]));
+              info = readInfo(line) || info;
+            }
             return line.match(/^bestmove (\S+)/)?.[1];
           }, time + 15000);
           if (aborted()) return;
           if (searchmove && bestmove !== searchmove) throw new Error('Comparación del motor inválida.');
-          resolve(checkedResult(board, bestmove, info));
+          resolve({...checkedResult(board, bestmove, info), nodes: searched});
         } catch (error) {
           reject(error);
         } finally {

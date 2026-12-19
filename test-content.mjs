@@ -1,6 +1,7 @@
 // node test-content.mjs [--deep]
 // El modo profundo comprueba también todos los mates forzados en dos de cada turno del alumno.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Chess } from './dist/vendor/chess.js';
 import { lessons } from './dist/lessons.js';
@@ -53,6 +54,57 @@ assert.deepEqual(lessons.slice(beginners.length).map(l => l.id), [
   'doble-jaque', 'promocion', 'mate-dama', 'mate-torre', 'oposicion', 'subpromocion'
 ]);
 assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length);
+
+// Registro editorial. Incluye la posición, cada respuesta, las pistas y los textos.
+// Un cambio exige volver a contrastar esa lección y renovar solo su huella.
+// No demuestra que una frase sea cierta. Para eso están las pruebas de tablero,
+// la evaluación del motor y la revisión del significado.
+const lessonRevisions = {
+  'primera-jugada': 'f95661b75519b3d3f7986227057368d2275479e5e19830eeee4fc71ca5250864',
+  'primera-captura': '2aa3980c6c207e07aee646c57913a0353ead698882956b1ee01a8d7eafa0a208',
+  'torre': 'be851281344980b46acef06923c10941df53583c32ff251b77f8eb037389a523',
+  'alfil': '959428f218998e48d768ec00ac6191c6878c59ac8fdaeb7a4c1d36fd76a10ecc',
+  'dama': 'c04da15277c3ccb683f0b0633f8e502c6dd25986b69dee46e1d09f7f60962838',
+  'caballo': '165208413e92aa339b0c7335ecec81386b9b37df94ed1b2a5f89aa703ebef468',
+  'rey': 'ce5a428883005248fe6b818692a54db06020198c6e93b4e453afe3db7f386f40',
+  'primer-jaque': '74a6aa579516c8d33d11727592f11a8b9ac7a3a152a0721b0453ccdec8d758ab',
+  'evitar-jaque': 'b397a2843dbeca1d8dfaa55a31eca4e3e344022214f3762574f706602f6eb056',
+  'primer-mate': 'b2ba9dda74da4267cb4ecd143fa947fe0f613c4570cbca46be74a95c1db0105e',
+  'valor-piezas': '33461d68a32bc51f785c7576f78f8ae1bff834bc3f26873a7294c34c637c557d',
+  'sin-defensa': 'b72b45626f282dc5447a472db34fdf16a04935dcc66f2daedbe38ddc2d5153cf',
+  'intercambios': '030fa7a8d4564d93d0f1fc9593538972784fe5920a65dd7a14fb68a95a6b18e4',
+  'prevenir-mate': 'c51c5ca36c2ce618563a825f776905c37c22b380d5e545399ec4c65dc537daf7',
+  'pastor': 'e16be1488447dab0a46d139e0f7ee9475c3d5217ff52176d368a7d69e35d0b2e',
+  'defensa-pastor': '17d27439c3d1787a8a7d469f9656fb2db573f5c319530244438645d1179bd640',
+  'italiana': '58efcd6f97699e021c657170891c8ffc7a48129ae5513c1d205e3dad6dd57a4f',
+  'enroque-corto': '37a4aca5d4c97d2886ba9e1c2848159d2d99feb27f15c133c7dd4cf9b143de75',
+  'enroque-largo': '46319f9b8f1a56e2051f0e9229743c8f01336a23af5b13745534c12af84d00f5',
+  'captura-peon': '44e348664081ed8efdcee1961830c58c06db88d571a307d1834b46c9ef635638',
+  'al-paso': 'a36d6788a4a1c44f5b7b3188d96fbd4b7a59b74fc3f69eed0398489e4c6b3f57',
+  'bloqueo': 'ca987762b1f0ca034f1127f9f971f796da7362106487563f64da5dbf51f4ce06',
+  'pasillo': '8811cd49b5d2db46dc1e40ef910b14d7d2297143362c96b6d9805601ca54cf6c',
+  'doble': 'ed2359e71340eb3b224107b1f079bb10fc04b5db7c0d7ea64845f15a372fe699',
+  'clavada': 'cc570cf044e3c3240078e62402fe47f031318aafb23fa239efa378364f162710',
+  'enfilada': 'f9aa7e45f4d166d1669687bb00ff720a025b411cc575967b255b4735ba357b2b',
+  'descubierta': '278afc399e7f1b39565be8e74ad15b734d6f858e7328fd81628b5e4eb4715f64',
+  'mate-coz': '37c9813f7c28ad60c312ed8fcbfbd7f54e9ac1300aac87f4777e46c0ceb2f106',
+  'doble-jaque': 'e483c273fffef9c7c71a7e6f6207b95fa9c767ff47d7d3bbef19c28029d343ed',
+  'promocion': 'f7be23bf64fe35a9f881620c1dd2b9d0eb8f128090ed3045b144cd359144720b',
+  'mate-dama': 'a33a9e245c14a5fe109b2238ddaaae3b58cfd548023a516d1e0103efbe6dad45',
+  'mate-torre': 'b0510031923a98194aa9a492b031beb3ddaa5aee9b972468e99d605e42b2fc85',
+  'oposicion': 'a15d3fc06317af17020b2ba8f41d69ada754c534977b2e4c9b5f6cc159221d20',
+  'subpromocion': 'a56bc1263622e9b95d18e718acb3c0752cd7cc96d4c0b9608dc27205b7e9754e',
+};
+function checkRevision(lesson) {
+  const hash = createHash('sha256').update(JSON.stringify(lesson)).digest('hex');
+  assert.equal(hash, lessonRevisions[lesson.id], 'Revisión pendiente de la lección ' + lesson.id);
+}
+for (const lesson of lessons) {
+  checkRevision(lesson);
+  const changed = structuredClone(lesson);
+  changed.steps.at(-1).explanation += ' El rey puede quedar en jaque.';
+  assert.throws(() => checkRevision(changed), assert.AssertionError, lesson.id);
+}
 
 function checkText(lesson) {
   const {id, title, section, description, level, summary, steps} = lesson;
@@ -195,8 +247,22 @@ function checkPreparation(g, lesson, index, solutions) {
       assert.equal(lesson.steps[0].reply,'g8f7');
     } else {
       assert.deepEqual(codes(captures.filter(m=>m.piece==='n' && values[m.captured]===values.n)),solutions);
-      assert(examine(g,'Nxb5',b=>examine(b,'cxb5',c=>
-        balance(c)===0 && pawns(c,'w')===3 && pawns(c,'b')===3 && c.board().flat().filter(Boolean).length===8)));
+      examine(g,'Nxb5',b=>examine(b,'cxb5',c=>{
+        assert.equal(balance(c),0);
+        assert.equal(pawns(c,'w'),3);
+        assert.equal(pawns(c,'b'),3);
+        assert.equal(c.board().flat().filter(Boolean).length,8);
+        // Con el peón blanco en f2 la cuenta también cuadra, pero b5 queda
+        // pasado. Comprobamos la estructura tras la recaptura y un bloqueo
+        // legal de ejemplo, sin inferir de ello la valoración del final.
+        assert.deepEqual(c.get('b5'),{color:'b',type:'p'});
+        const ahead = c.findPiece({color:'w',type:'p'}).filter(sq =>
+          'abc'.includes(sq[0]) && Number(sq[1])<5);
+        assert.deepEqual(ahead,['b2'],'El peón negro de b5 debe tener delante al blanco de b2');
+        examine(c,'b4',blocked=>{
+          assert.deepEqual(blocked.moves({square:'b5'}),[]);
+        });
+      }));
     }
   } else if (id==='prevenir-mate') {
     assert(examine(g,'a3',b=>b.moves().includes('Re1#')));

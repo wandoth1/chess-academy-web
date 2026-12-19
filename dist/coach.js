@@ -103,20 +103,26 @@ function evaluator(engine, root, {gameId,signal}, ms) {
   const budget = time => ({ms:time,nodes:time*200})
   return async function search(searchmove) {
     signal?.throwIfAborted()
+    let limit = budget(ms)
     let result = await engine.search(start, {
-      moves:history, level:20, ...budget(ms), gameId, signal, searchmove
+      moves:history, level:20, ...limit, gameId, signal, searchmove
     })
     signal?.throwIfAborted()
     // At the time limit the final move can differ from the last scored PV.
     // Ask for that exact move once, never borrow another line's evaluation.
     if(result.bestmove && !result.score) {
+      limit = budget(Math.max(ms,180))
       result=await engine.search(start,{
-        moves:history,level:20,...budget(Math.max(ms,180)),gameId,signal,searchmove:searchmove??result.bestmove
+        moves:history,level:20,...limit,gameId,signal,searchmove:searchmove??result.bestmove
       })
       signal?.throwIfAborted()
     }
     const line = structuredAnalysis(fen,result)
     if (searchmove && line.bestmove !== searchmove) throw Error('El motor no analizó la jugada solicitada.')
+    // Stockfish may hit the wall clock well before its requested node count.
+    // Other engine adapters can provide a completed depth without a node count.
+    line.budgetComplete = result.nodes === undefined ? line.depth>=12 :
+      Number.isSafeInteger(result.nodes) && result.nodes>=limit.nodes
     return line
   }
 }
@@ -146,8 +152,9 @@ export async function compareMoves(engine, {fen,played,answer,original,personal=
   if (!pair) throw Error('No hay una comparación disponible.')
   const {better,actual} = pair
   const explanation = (personal
-    ? 'En la partida jugaste '+sanEs(actual.bestSan)+'. Una línea posible era '+lineText(actual)+
-      '. Con la solución del reto, el motor propone '+lineText(better)+'. '
+    ? 'En la partida jugaste '+sanEs(actual.bestSan)+'. '+
+      (actual.pv.length>1 ? 'Una línea posible era '+lineText(actual)+'. ' : '')+
+      'Con la solución del reto, el motor propone '+lineText(better)+'. '
     : 'Con la jugada del ejercicio, una línea posible es '+lineText(better)+
       '. Con tu alternativa, el motor propone '+lineText(actual)+'. ')+evaluations(better,actual)
   return {explanation}
@@ -174,7 +181,10 @@ async function classify(engine, {fen,played,answer,original,gameId,signal}, ms) 
   const search = evaluator(engine,{fen},{gameId,signal},ms)
   const rated = async move => {
     const r = await search(move)
-    return r.depth>=8 ? r.score : null
+    // A forced mate can end a search early. A shallow centipawn estimate
+    // cannot establish equivalence, even if the two quick scores agree.
+    const mate = r.score?.type==='mate' && r.depth>=14
+    return r.depth>=8 && (r.budgetComplete || mate) ? r.score : null
   }
   const candidate = await rated(played)
   if (!candidate) return 'unclear'
@@ -250,7 +260,8 @@ function missedMate({fen,played,ply,answer}) {
 async function decisions(fen,moves,color,signal) {
   const b = new Chess(fen)
   const candidates = [], mates = []
-  const seen = new Set()
+  const seen = new Set(), twice = new Set()
+  const positionKey = fen => fen.split(' ').slice(0,4).join(' ')
   // Keep the reversible tail for repetition detection without replaying the
   // opening for each search after an irreversible move.
   let start = fen, from = 0, lastYield = performance.now()
@@ -261,21 +272,29 @@ async function decisions(fen,moves,color,signal) {
     }
     signal?.throwIfAborted()
     const position = b.fen()
-    const key = position.split(' ').slice(0,4).join(' ')
+    const key = positionKey(position)
     const m = play(b,moves[i])
     // Avoid training on a draw claim that cannot be recovered from a FEN.
     const half = Number(position.split(' ')[4])
+    if (m.color===color && seen.has(key)) twice.add(key)
     if (m.color === color && !seen.has(key) && half<100 && !m.san.endsWith('#')) {
       seen.add(key)
       const root = {fen:position,played:m.lan,ply:i+1,start,history:moves.slice(from,i)}
       const mate = missedMate(root)
       if (mate) mates.push(mate)
       else if (half<99 && !b.isThreefoldRepetition()) {
-        root.urgent = b.moves().some(san=>san.endsWith('#'))
-        candidates.push(root)
+        // The opponent may claim by announcing a reply that reaches a
+        // position for the third time, even if it wasn't actually played.
+        const replies = twice.size ? b.moves({verbose:true}) : null
+        if (!replies?.some(m=>twice.has(positionKey(m.after)))) {
+          root.urgent = replies ? replies.some(m=>m.san.endsWith('#')) : b.moves().some(san=>san.endsWith('#'))
+          candidates.push(root)
+        }
       }
     }
     if (m.piece==='p' || m.captured) {
+      seen.clear()
+      twice.clear()
       start = b.fen()
       from = i+1
     }
@@ -297,6 +316,28 @@ function impact({better,actual}, minimum=100) {
   const a = value(better.score), b = value(actual.score)
   if (a < -250 || b > 250 || a-b < minimum) return 0
   return a-b
+}
+
+// Keep favorable positions out of the ordinary error filter. A separate,
+// low-priority lesson requires both a large evaluation gap and a concrete
+// capture of the moved rook or queen, with no immediate material recovery.
+function priority(root,pair,phase='confirm') {
+  const initial = phase==='screen'
+  const ordinary = impact(pair,initial?75:100)
+  if (ordinary) return ordinary
+  const {better,actual} = pair
+  if (actual.score?.type!=='cp' || better.score?.type!=='cp' || actual.score.value<=250 ||
+      !actual.budgetComplete || !better.budgetComplete || actual.pv.length<2) return 0
+  const minimum = initial ? 200 : phase==='reopen' ? 250 : 300
+  if (better.score.value-actual.score.value < minimum) return 0
+  const b = new Chess(root.fen)
+  const m = play(b,actual.pv[0])
+  if (m.captured || !['r','q'].includes(m.piece)) return 0
+  const capture = play(b,actual.pv[1])
+  if (capture.to!==m.to || capture.captured!==m.piece) return 0
+  const recovery = b.moves({verbose:true}).some(v=>
+    v.promotion || v.san.endsWith('#') || (v.captured && (v.to===m.to || ['r','q'].includes(v.captured))))
+  return recovery ? 0 : 1
 }
 
 function challenge(root, {better,actual}) {
@@ -327,9 +368,9 @@ export async function verifyChallenge(engine,{fen,played,answer,ply},{gameId,sig
   // Give the saved move a fair comparison first. The unconstrained best move
   // can change between searches without invalidating the lesson or review.
   const saved = answer && answer!==played && await compare(engine,root,options,350,answer)
-  if (saved && impact(saved)) return challenge(root,saved)
+  if (saved && priority(root,saved,'reopen')) return challenge(root,saved)
   const pair = await compare(engine,root,options,350)
-  if (!pair || !impact(pair)) return null
+  if (!pair || !priority(root,pair)) return null
   if (saved && impact(saved,50) && !impact({better:pair.better,actual:saved.better},51)) {
     return challenge(root,saved)
   }
@@ -346,7 +387,7 @@ export async function reviewGame(engine, {moves,color,gameId,signal,onProgress,f
   onProgress?.(mates.length,total)
   for (const [i,root] of roots.entries()) {
     const pair = await compare(engine,root,options,90)
-    const loss = pair && impact(pair,75)
+    const loss = pair && priority(root,pair,'screen')
     if (loss) ranked.push({loss,root})
     if (i+1 < roots.length) onProgress?.(mates.length+i+1,total)
   }
@@ -354,7 +395,7 @@ export async function reviewGame(engine, {moves,color,gameId,signal,onProgress,f
   const challenges = mates
   for (const {root} of ranked.sort((a,b)=>b.loss-a.loss).slice(0,3-mates.length)) {
     const pair = await compare(engine,root,options,350)
-    if (pair && impact(pair)) challenges.push(challenge(root,pair))
+    if (pair && priority(root,pair)) challenges.push(challenge(root,pair))
   }
   signal?.throwIfAborted()
   onProgress?.(total,total)

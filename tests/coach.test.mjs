@@ -201,6 +201,7 @@ test('A-02. Reabrir mantiene una respuesta válida y compara la jugada de la par
   assert.equal(checked.punishment[0],'a2a3')
   const {explanation}=await compareMoves(engine,{...item,personal:true})
   assert.match(explanation,/En la partida jugaste a3/)
+  assert.doesNotMatch(explanation,/Una línea posible era a3\./)
   assert.match(explanation,/Con la solución del reto/)
   assert.doesNotMatch(explanation,/tu alternativa/i)
   const invalid = await verifyChallenge(measured({e2e4:70,g1f3:-150,a2a3:-170}),item)
@@ -259,4 +260,76 @@ test('Stockfish WASM real. Alternativas de desarrollo y momento correcto de la c
   const fen='r1b1k2r/pppp2pp/5P2/2b5/1qB5/8/PPPN1QPP/R1B2RK1 b kq - 0 11'
   const early=await assessMove(engine,{fen,played:'g7f6',answer:'c5f2'})
   assert.equal(early.verdict,'worse')
+})
+
+test('fHi8K con el 12 % de los nodos queda sin puntuar aunque la búsqueda alcance profundidad 8',async t=>{
+  const engine=nodeBudgetEngine(t)
+  let observed=false
+  const slow={async search(fen,options) {
+    const result=await engine.search(fen,{...options,nodes:Math.round(options.nodes*0.12)})
+    if (options.searchmove==='g7f6') {
+      observed=true
+      assert.ok(result.nodes>0 && result.nodes<options.nodes)
+      assert.ok(result.depth>=8)
+    }
+    return result
+  }}
+  const fen='r1b1k2r/pppp2pp/5P2/2b5/1qB5/8/PPPN1QPP/R1B2RK1 b kq - 0 11'
+  const result=await assessMove(slow,{fen,played:'g7f6',answer:'c5f2'})
+  assert.ok(observed)
+  assert.equal(result.verdict,'unclear')
+})
+
+test('Stockfish WASM real. Perder una torre sin recaptura merece un reto aunque se conserve ventaja',async t=>{
+  const engine=nodeBudgetEngine(t)
+  const fen='1r4k1/5ppp/8/8/8/2Q5/5PPP/R5K1 w - - 0 1'
+  const [card]=await reviewGame(engine,{fen,moves:['a1a8','b8a8'],color:'w'})
+  assert.equal(card.kind,'improvement')
+  assert.deepEqual(card.punishment.slice(0,2),['a1a8','b8a8'])
+  assert.match(card.explanation,/Txa8/)
+  assert.doesNotMatch(card.explanation,/pierdes la partida|derrota/)
+  const reopened=await verifyChallenge(engine,card,{gameId:'new-session'})
+  assert.equal(reopened.answer,card.answer)
+})
+
+test('Una caída de valoración sin captura confirmada o con recaptura inmediata no basta si se sigue ganando',async()=>{
+  const engine={async search(fen,{searchmove,nodes}) {
+    const bestmove=searchmove??(fen.includes('2Q5/8/8/8')?'c6c7':'c3c7')
+    return {bestmove,depth:16,nodes,pv:searchmove?['a1a8','b8a8']:[bestmove],
+      score:{type:'cp',value:searchmove?350:750}}
+  }}
+  const fen='1r4k1/5ppp/2Q5/8/8/8/5PPP/R5K1 w - - 0 1'
+  const b=new Chess(fen)
+  b.move('a1a8'); b.move('b8a8')
+  assert.ok(b.moves().some(san=>san.startsWith('Qxa8')))
+  assert.deepEqual(await reviewGame(engine,{fen,moves:['a1a8','b8a8'],color:'w'}),[])
+  const lost='1r4k1/5ppp/8/8/8/2Q5/5PPP/R5K1 w - - 0 1'
+  const unconfirmed={async search(fen,opts) {
+    const r=await engine.search(fen,opts)
+    if (opts.searchmove && opts.ms>100) r.pv=['a1a8','b8f8']
+    return r
+  }}
+  assert.deepEqual(await reviewGame(unconfirmed,{fen:lost,moves:['a1a8','b8a8'],color:'w'}),[])
+})
+
+test('No se guarda como reto una jugada que permite al rival reclamar la tercera repetición',async()=>{
+  const fen='8/8/8/k7/3B4/P2B1P2/P1N2P1P/R2K3R w - - 19 38'
+  const moves=['h1g1','a5a4','g1h1','a4a5','d3e4','a5a6']
+  const b=new Chess(fen)
+  for (const move of moves) b.move(move)
+  const before=b.fen()
+  assert.equal(before,'8/8/k7/8/3BB3/P4P2/P1N2P1P/R2K3R w - - 25 41')
+  b.move('e4d3')
+  assert.ok(!b.isThreefoldRepetition())
+  b.move('a6a5')
+  assert.ok(b.isThreefoldRepetition())
+  // Isolate the draw-history filter from differences in search time.
+  const engine={async search(fen,{searchmove}) {
+    const bestmove=searchmove??'h2h3'
+    return {bestmove,pv:[bestmove],score:{type:'cp',value:bestmove==='e4d3'?0:400}}
+  }}
+  const game=await reviewGame(engine,{fen,moves:[...moves,'e4d3'],color:'w'})
+  assert.deepEqual(game,[])
+  const isolated=await reviewGame(engine,{fen:before,moves:['e4d3'],color:'w'})
+  assert.equal(isolated.length,1)
 })

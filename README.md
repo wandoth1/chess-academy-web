@@ -18,7 +18,10 @@ Abre [la vista previa local](http://127.0.0.1:4179/). Escribe `stop` y pulsa Int
 
 - `npm test` comprueba las reglas, el contenido, el control de la partida, el guardado, el entrenamiento, los tableros, Stockfish WASM y la interfaz WebMCP con un navegador simulado.
 - `npm run test:perft` compara chess.js con Stockfish en diez posiciones y coteja las listas completas de movimientos legales en los 2.442 turnos del alumno.
-- `npm run test:deep` busca mates forzados en dos contra todas las defensas, comprueba los mates alternativos e incluye la comparación anterior.
+- `npm run test:lessons` contrasta las respuestas de las 34 lecciones con Stockfish local, incluidas las alternativas. Compara desde la perspectiva del alumno. Avisa si una respuesta convierte una posición equilibrada en una inferior o si la valoración cae mucho en una posición disputada. En «Cuenta el intercambio» exige que ambos pasos se mantengan cerca de la igualdad.
+- `npm run test:deep` busca mates forzados en dos contra todas las defensas, comprueba los mates alternativos e incluye las dos comparaciones anteriores.
+
+Al modificar una lección, reproduce cada paso en el tablero y comprueba también las defensas, las pistas y la conclusión. Añade una prueba de la afirmación que cambió y ejecuta `npm run test:lessons`. Tras revisar la lección, actualiza solo su entrada en `lessonRevisions` de `test-content.mjs` con el SHA-256 de `JSON.stringify(lesson)` en UTF-8. La huella señala cambios pendientes de revisión. La veracidad del texto sigue requiriendo criterio ajedrecístico y las evaluaciones del motor son aproximadas.
 - `npm run prepare:offline` regenera la lista de recursos y la versión de la caché tras cambiar `dist/`. Ejecuta `npm run check:offline` antes de distribuir el sitio.
 - `node prepare-puzzles.mjs RUTA_AL_ARCHIVO` importa un fichero de ejercicios Lichess CC0 en el formato original de Chess Academy. El sitio incluye los datos ya convertidos.
 

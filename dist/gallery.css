@@ -48,9 +48,12 @@ body:has(#scene.orbiting) { -webkit-user-select:none; user-select:none }
 #gallery.inspecting .drag-help { font-size:0 }
 #gallery.inspecting .drag-help::before { content:"Vista de exposición"; font-size:.875rem }
 .camera-controls .tool { height:2.75rem; width:2.75rem; flex:none }
+:is(:root:has(> body.gallery-mode), body.gallery-mode) { background-color:#09161c }
+/* Mantener el margen final de Progreso dentro del fondo sin sumar espacio al de main. */
+body.gallery-mode:has(#progress:not([hidden])) { display:flow-root }
 body.gallery-mode {
   min-height:100svh;
-  background:radial-gradient(ellipse at 22% 25%,#163840,transparent 61%),#09161c;
+  background-image:radial-gradient(ellipse at 22% 25%,#163840,transparent 61%);
   background-attachment:fixed;
   color:#edf6f1;
 }

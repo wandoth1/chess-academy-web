@@ -18,6 +18,7 @@
   --muted: #53665e;
   --line: #dce4dd;
   --paper: #f6f7f3;
+  --sans: "DM Sans", "Segoe UI", sans-serif;
   --serif: Fraunces, Georgia, serif;
   --header: clamp(4.5rem,9svh,5.25rem);
   --margin: clamp(1.25rem,4.4svh,4rem);
@@ -25,7 +26,7 @@
   --side: clamp(22rem,32vw,28.5rem);
   --size: max(25rem,min(46rem,100svh - var(--header) - 2 * var(--margin) - 3.75rem,100vw - var(--space) - var(--side) - 6rem));
   --width: calc(var(--size) + var(--side) + var(--space));
-  font: 100%/1.5 "DM Sans", "Segoe UI", sans-serif;
+  font: 100%/1.5 var(--sans);
   background: var(--paper);
   color: var(--ink);
   color-scheme: light;

@@ -159,7 +159,7 @@ export const lessons = [
   {
     id: 'intercambios', title: 'Cuenta el intercambio', section: 'Antes de practicar', level: 'Básico',
     description: 'Recapturar es tomar la pieza que acaba de capturar una tuya. Compara el valor de las piezas que salen del tablero en cada cambio.',
-    fen: '6k1/5rpp/2p5/1b6/2BN4/8/5PPP/6K1 w - - 0 25',
+    fen: '6k1/5rpp/2p5/1b6/2BN4/8/1P4PP/6K1 w - - 0 25',
     steps: [{
       prompt: 'Captura con tu alfil la pieza que vale más que él, aunque el rey pueda recapturar.',
       hint: 'El alfil de c4 alcanza un alfil y una torre. ¿Qué cambio mejora más tu balance de material?',
@@ -169,9 +169,9 @@ export const lessons = [
       prompt: 'Ahora captura con el caballo la pieza que vale aproximadamente lo mismo que él.',
       hint: 'El caballo alcanza el peón de c6 y el alfil de b5. ¿Cuál de los dos vale unos 3 puntos?',
       answer: 'd4b5',
-      explanation: 'Si el peón de c6 recaptura en b5, el cambio será de caballo por alfil. Ambos valen unos 3 puntos y quedarán tres peones por bando.'
+      explanation: 'Si el peón de c6 recaptura en b5, quedarán tres peones por bando. El peón negro de b5 no será un peón pasado porque tendrá delante al blanco de b2.'
     }],
-    summary: 'Un intercambio favorable puede servir para recuperar material cuando vas por detrás. Aquí el primer cambio igualó la cuenta aproximada.'
+    summary: 'El caballo y el alfil valen unos 3 puntos cada uno. Antes de cambiarlos, mira también cómo quedarán los peones.'
   },
   {
     id: 'prevenir-mate', title: 'Anticípate al mate', section: 'Antes de practicar', level: 'Básico',
