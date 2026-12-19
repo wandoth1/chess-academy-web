@@ -3,6 +3,136 @@
 // Las alternativas solo se aceptan al final de una lección, sin forzar otra continuación.
 export const lessons = [
   {
+    id: 'primera-jugada', title: 'Tu primera jugada', section: 'Desde cero', level: 'Inicial',
+    description: 'Las blancas empiezan. Cada casilla tiene un nombre formado por la letra de su columna y el número de su fila.',
+    fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    steps: [{
+      prompt: 'Pulsa el peón blanco de e2 y después la casilla e4.',
+      hint: 'Busca la columna e y la fila 2. Ese peón está delante del rey, la pieza con la cruz.',
+      answer: 'e2e4',
+      explanation: 'El peón avanzó dos casillas porque estaba en su posición inicial y tanto e3 como e4 estaban libres. Ahora les toca a las negras.'
+    }],
+    summary: 'El peón avanza una casilla de frente a una casilla vacía. En su primer movimiento también puede avanzar dos si el camino está libre.'
+  },
+  {
+    id: 'primera-captura', title: 'Tu primera captura', section: 'Desde cero', level: 'Inicial',
+    description: 'Las negras respondieron con su peón de d7 a d5. Para capturar, tu peón avanza una casilla en diagonal.',
+    fen: 'rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
+    steps: [{
+      prompt: 'Pulsa tu peón de e4 y captura el peón negro de d5.',
+      hint: 'La casilla d5 está una fila más cerca del lado negro y una columna al lado de tu peón.',
+      answer: 'e4d5',
+      explanation: 'Tu peón ocupa d5 y el peón negro sale del tablero. La dama negra de d8 tiene el camino libre para capturar ahora tu peón.'
+    }],
+    summary: 'Un peón captura en diagonal y avanza de frente cuando no captura. Los peones nunca retroceden.'
+  },
+  {
+    id: 'torre', title: 'La torre en línea recta', section: 'Desde cero', level: 'Inicial',
+    description: 'La torre se mueve por filas o columnas. Puede recorrer varias casillas de una vez si nada le corta el paso.',
+    fen: 'k7/8/3n2p1/8/8/8/3R3P/6K1 w - - 0 32',
+    steps: [{
+      prompt: 'Mueve la torre de d2 por su columna y captura el caballo negro.',
+      hint: 'Sigue la columna d hasta la pieza negra con cabeza de caballo en d6.',
+      answer: 'd2d6', reply: 'a8b8',
+      explanation: 'Tu torre llega a d6 y el caballo sale del tablero. Las negras responden moviendo el rey a b8.'
+    }, {
+      prompt: 'Ahora captura el peón negro con esa misma torre.',
+      hint: 'Sigue la fila 6 desde d6 hasta g6.',
+      answer: 'd6g6',
+      explanation: 'La torre ha cambiado de dirección en su segundo turno. En cada jugada ha seguido una sola línea recta.'
+    }],
+    summary: 'La torre no puede saltar sobre una pieza. Si la primera pieza del camino es rival, la torre puede capturarla si su rey queda a salvo.'
+  },
+  {
+    id: 'alfil', title: 'El alfil en diagonal', section: 'Desde cero', level: 'Inicial',
+    description: 'El alfil recorre diagonales sin saltar piezas. Todas las casillas de una diagonal tienen el mismo color.',
+    fen: '7k/8/8/6r1/8/p3P3/8/2B1K3 w - - 0 34',
+    steps: [{
+      prompt: 'Captura la única pieza negra que el alfil de c1 puede alcanzar.',
+      hint: 'El peón blanco de e3 bloquea el camino hacia g5. Prueba la diagonal que pasa por b2.',
+      answer: 'c1a3',
+      explanation: 'El alfil pasa por b2 y captura en a3. Tu propio peón le impedía llegar a la torre de g5.'
+    }],
+    summary: 'Un alfil permanece toda la partida en casillas del mismo color que su casilla de origen.'
+  },
+  {
+    id: 'dama', title: 'Los caminos de la dama', section: 'Desde cero', level: 'Inicial',
+    description: 'La dama combina los movimientos de la torre y del alfil. Elige una fila, una columna o una diagonal para cada jugada.',
+    fen: '8/k7/2r5/8/8/5p2/2Q5/7K w - - 0 36',
+    steps: [{
+      prompt: 'Usa la dama de c2 para capturar la torre de c6.',
+      hint: 'Las dos piezas comparten la columna c. Mueve la dama como si fuera una torre.',
+      answer: 'c2c6', reply: 'a7b8',
+      explanation: 'La dama ha recorrido la columna c. Las negras llevan su rey a b8.'
+    }, {
+      prompt: 'Ahora captura el peón negro moviendo la dama como un alfil.',
+      hint: 'Desde c6, sigue en diagonal por d5 y e4 hasta f3.',
+      answer: 'c6f3',
+      explanation: 'La dama captura en f3. Ha seguido una diagonal sin cambiar de dirección ni saltar piezas.'
+    }],
+    summary: 'La dama puede ir en ocho direcciones desde el centro si tiene el camino libre.'
+  },
+  {
+    id: 'caballo', title: 'El salto del caballo', section: 'Desde cero', level: 'Inicial',
+    description: 'El caballo salta en forma de L. Su destino está dos casillas en una dirección y una hacia un lado.',
+    fen: 'rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3',
+    steps: [{
+      prompt: 'Salta con un caballo blanco para atacar la dama de d5.',
+      hint: 'Desde b1, salta dos filas y una columna hasta c3. No importa que haya peones delante.',
+      answer: 'b1c3',
+      explanation: 'El caballo ha saltado a c3. Desde ahí amenaza con otro salto hasta d5 si la dama sigue en esa casilla.'
+    }],
+    summary: 'El caballo puede saltar sobre piezas de ambos colores. Solo captura la pieza rival de la casilla donde aterriza.'
+  },
+  {
+    id: 'rey', title: 'Un paso seguro del rey', section: 'Desde cero', level: 'Inicial',
+    description: 'En una jugada normal el rey se mueve una casilla en cualquier dirección. Tiene prohibido entrar en una casilla atacada.',
+    fen: '7k/8/3p4/4p3/4K3/3p4/8/8 w - - 0 42',
+    steps: [{
+      prompt: 'Captura con tu rey de e4 el peón vecino que no está protegido.',
+      hint: 'El peón de d6 protege e5 en diagonal. Mira el otro peón junto al rey, en d3.',
+      answer: 'e4d3',
+      explanation: 'El rey captura en d3 sin quedar bajo ataque. Capturar en e5 habría sido ilegal porque el peón de d6 ataca esa casilla.'
+    }],
+    summary: 'Antes de mover el rey, comprueba los ataques de todas las piezas contrarias, incluido el otro rey.'
+  },
+  {
+    id: 'primer-jaque', title: 'Da tu primer jaque', section: 'Desde cero', level: 'Inicial',
+    description: 'Cuando una pieza ataca al rey rival, decimos que da jaque. El rival debe sacar a su rey de ese peligro en su turno.',
+    fen: '4k3/8/8/8/8/8/8/R5K1 w - - 0 48',
+    steps: [{
+      prompt: 'Da jaque con la torre de a1. Hay dos soluciones.',
+      hint: 'Lleva la torre a la fila 8 o a la columna e para apuntar al rey de e8.',
+      answer: 'a1a8', alternatives: ['a1e1'],
+      explanation: 'La torre puede dar jaque desde a8 por la fila o desde e1 por la columna. En ambos casos el rey tiene casillas para escapar.'
+    }],
+    summary: 'El signo + al final de una jugada indica jaque. Dar jaque no basta para ganar si el rival puede defenderse.'
+  },
+  {
+    id: 'evitar-jaque', title: 'Pon a salvo a tu rey', section: 'Desde cero', level: 'Inicial',
+    description: 'La torre negra de e8 ataca a tu rey en e1. Estás en jaque y tienes que resolverlo ahora.',
+    fen: '4r1k1/8/8/8/8/8/3P1P2/4K3 w - - 0 40',
+    steps: [{
+      prompt: 'Mueve tu rey blanco a una de las dos casillas seguras.',
+      hint: 'Tus peones ocupan d2 y f2. La torre ataca e2. Mira a ambos lados del rey en la primera fila.',
+      answer: 'e1d1', alternatives: ['e1f1'],
+      explanation: 'Tanto d1 como f1 están libres y fuera de la columna atacada. No hay otra pieza negra que controle esas casillas.'
+    }],
+    summary: 'Mover al rey es una forma de resolver un jaque. A veces también puedes capturar al atacante o bloquear su ataque.'
+  },
+  {
+    id: 'primer-mate', title: 'Tu primer jaque mate', section: 'Desde cero', level: 'Inicial',
+    description: 'Si el rey está en jaque y ninguna jugada legal lo salva, es jaque mate. La partida termina y gana quien da el mate.',
+    fen: '8/8/8/8/5K1k/8/8/R7 w - - 0 50',
+    steps: [{
+      prompt: 'Da mate en una jugada. Tu rey ya impide que el rey negro se aleje del borde.',
+      hint: 'Desde a1, lleva la torre hasta la columna h para dar jaque al rey de h4.',
+      answer: 'a1h1',
+      explanation: 'El rey negro seguiría en jaque en h3 o h5. Tu rey de f4 cubre g3, g4 y g5. Las negras tampoco pueden bloquear el jaque ni capturar la torre.'
+    }],
+    summary: 'El signo # indica jaque mate. La partida termina con el rey aún en el tablero.'
+  },
+  {
     id: 'pastor', title: 'El mate del pastor', section: 'Primeros pasos', level: 'Inicial',
     description: 'La dama y el alfil apuntan a la misma casilla. Juntos pueden cerrar la partida en la cuarta jugada.',
     fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
@@ -133,19 +263,19 @@ export const lessons = [
   {
     id: 'doble', title: 'El ataque doble', section: 'Táctica', level: 'Básico',
     description: 'Un caballo puede atacar dos piezas a la vez. Si una es el rey, el rival debe atender el jaque.',
-    fen: 'q3k3/5ppp/8/3N4/8/8/5PPP/6K1 w - - 0 26',
+    fen: '4k3/5ppp/q7/3N4/8/8/5PPP/6K1 w - - 0 26',
     steps: [{
       prompt: 'Da jaque con el caballo y ataca también la dama.',
-      hint: 'El caballo puede dar dos jaques. Solo desde una de esas casillas ataca a8.',
+      hint: 'El caballo puede dar dos jaques. Solo desde una de esas casillas ataca también a la dama de a6.',
       answer: 'd5c7', reply: 'e8d7',
-      explanation: 'En c7 el caballo ataca e8 y a8. El rey se aparta a d7. También podía elegir otras salidas.'
+      explanation: 'En c7 el caballo ataca al rey de e8 y a la dama de a6. El rey elige d7, una de sus cuatro salidas.'
     }, {
       prompt: 'Captura la dama que ha quedado a tu alcance.',
-      hint: 'Desde c7, salta dos columnas hacia la columna a y una fila hacia la octava.',
-      answer: 'c7a8',
-      explanation: 'El caballo llega a a8 y se lleva la dama. El rey negro, en d7, queda demasiado lejos para recapturar.'
+      hint: 'Desde c7, salta dos columnas hacia la columna a y una fila hacia la sexta.',
+      answer: 'c7a6',
+      explanation: 'El caballo captura la dama en a6. Tras cualquier respuesta negra puede saltar a b4 sin quedar atacado allí.'
     }],
-    summary: 'Para encontrar un doble de caballo, busca una casilla de salto que ataque dos objetivos valiosos.'
+    summary: 'Busca un salto que ataque dos objetivos valiosos. Antes de capturar uno, comprueba si el caballo tendrá una salida segura.'
   },
   {
     id: 'clavada', title: 'La clavada absoluta', section: 'Táctica', level: 'Básico',

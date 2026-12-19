@@ -1,4 +1,4 @@
-#stage { grid-area:board; position:relative; min-width:0; aspect-ratio:1 }
+#stage { grid-area:board; position:relative; width:100%; min-width:0; aspect-ratio:1 }
 .switch-view { display:flex; background:#e8eee8; border:1px solid #dce5dc; padding:3px; border-radius:.8rem; gap:.1rem; margin-right:.4rem }
 .switch-view button { padding:.44rem .7rem; font-size:.9rem; gap:.32rem; color:#4b6258; border-radius:.6rem }
 .switch-view button:hover { color:#102d23 }
@@ -30,8 +30,11 @@
 #scene {
   width:100%; height:100%; min-width:0; min-height:0;
   display:block; cursor:grab; touch-action:none; user-select:none;
+  -webkit-user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none;
   filter:drop-shadow(0 1px 2px #010c11bb) drop-shadow(0 8px 11px #020507b5)
 }
+#gallery, #gallery * { -webkit-user-select:none; user-select:none }
+body:has(#scene.orbiting) { -webkit-user-select:none; user-select:none }
 #scene.over-square { cursor:pointer }
 #scene.orbiting { cursor:grabbing }
 .camera-controls {
@@ -87,35 +90,94 @@ body.gallery-mode {
   .gallery-mode nav { background:#0a191e; color:#edf6f1 }
   #gallery { border-radius:.8rem }
 }
-@media (max-width:500px) {
+/* Materials tint the studio, leaving controls and legal move colors stable. */
+.gallery-mode[data-finish=walnut] {
+  background:radial-gradient(ellipse at 32% 28%,#4c352d,transparent 58%),#1c1818
+}
+.gallery-mode[data-finish=walnut] #gallery {
+  background:radial-gradient(ellipse at 47% 25%,#8c5032,#40261e 57%,#1d1415)
+}
+.gallery-mode[data-finish=walnut] #gallery::before {
+  background:linear-gradient(125deg,#ffd69d15,transparent 36%),
+    radial-gradient(ellipse at 50% 80%,#150e0e,transparent 64%)
+}
+.gallery-mode[data-finish=walnut] .atmosphere { filter:sepia(.9) }
+.gallery-mode[data-finish=walnut] .camera-controls,
+.gallery-mode[data-finish=walnut] .drag-help { color:#ffe4c5 }
+.gallery-mode[data-finish=walnut] #tilt { accent-color:#ffbe72 }
+.gallery-mode[data-finish=alabaster] {
+  background:radial-gradient(ellipse at 22% 25%,#293954,transparent 61%),#121927
+}
+.gallery-mode[data-finish=alabaster] #gallery {
+  background:radial-gradient(ellipse at 54% 26%,#506783,#202d46 58%,#0d1323)
+}
+.gallery-mode[data-finish=alabaster] #gallery::before {
+  background:linear-gradient(112deg,transparent 12%,#dee5ff15 27%,transparent 35%),
+    radial-gradient(ellipse at 50% 86%,#090f1d,transparent 62%)
+}
+.gallery-mode[data-finish=alabaster] #tilt { accent-color:#cfe0ff }
+
+/* Fit the controls to the board, including when a display is zoomed. */
+.tools { container-type:inline-size; gap:.3rem }
+.controls { flex:0 0 auto }
+#stage { container-type:inline-size }
+@container (max-width:31rem) {
   .switch-view { margin-right:.1rem }
   .switch-view button { padding:.45rem .6rem }
-  .switch-view .icon { display:none }
-  .tools { gap:.15rem }
+  .switch-view .icon,.drag-help { display:none }
   .turn,.controls { gap:.25rem }
-  .tools .tool { width:2.1rem }
+  .tools .tool { width:2.2rem }
 }
-@media (max-width:365px) {
-  .tools .turn,.tools .section { font-size:.85rem }
+@container (max-width:25rem) {
+  .tools .turn,.tools .section { font-size:.875rem; line-height:1.15; min-width:0 }
   .tools .section svg,.tools .disk { display:none }
+  .controls { gap:.08rem }
   .switch-view button { padding:.42rem .45rem }
   .camera-controls { gap:.25rem }
+}
+@container (max-width:20rem) {
+  .tools .tool { width:2rem }
+  .switch-view button { padding:.42rem .38rem }
+  .controls { gap:0 }
+}
+@container (max-width:17rem) {
+  .controls { flex-basis:60%; flex-wrap:wrap; justify-content:flex-end }
+  .tools .turn,.tools .section { overflow-wrap:anywhere }
+  .camera-controls { padding-inline:.25rem }
 }
 body.expanded { overflow:hidden }
 #arena-brief { display:none }
 .expanded #arena-brief {
   display:block; grid-area:brief; text-align:center; font-size:1rem;
-  line-height:1.35; padding:.45rem; max-height:5rem; overflow:auto;
+  line-height:1.35; padding:.45rem; height:min(5rem,20dvh); overflow:auto;
+  overflow-wrap:anywhere; scrollbar-width:thin
 }
 .expanded :is(.mast,#meta,#panel) { display:none }
 .expanded #main { margin:0; width:100% }
 .expanded #work {
   position:fixed; inset:0; z-index:5; margin:auto;
-  width:min(100%,125dvh); height:100dvh;
+  width:min(100%,117dvh); height:100dvh;
   display:grid; grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr) auto;
-  grid-template-areas:"tools" "board" "brief"; padding: .3rem .4rem max(.3rem,env(safe-area-inset-bottom));
+  grid-template-areas:"tools" "board" "brief";
+  padding:max(.3rem,env(safe-area-inset-top)) max(.4rem,env(safe-area-inset-right))
+    max(.3rem,env(safe-area-inset-bottom)) max(.4rem,env(safe-area-inset-left));
   gap:.25rem
 }
-.expanded #stage { aspect-ratio:auto; align-self:stretch }
-.expanded #board { aspect-ratio:auto; height:100% }
+.expanded #stage { aspect-ratio:auto; align-self:stretch; min-height:0; container-type:size }
+.expanded:not(.gallery-mode) #board {
+  position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:min(100cqw,100cqh); aspect-ratio:1
+}
 .expanded #gallery { border-radius:.6rem }
+.expanded #expand { background:#174c3e; color:white }
+.expanded.gallery-mode #expand { background:#a0f4dc; color:#102e27 }
+.expanded #expand:hover { background:#29654f; color:white }
+@media (min-width:40rem) and (max-height:34rem) and (orientation:landscape) {
+  .expanded #work {
+    width:min(100%,212dvh); grid-template-columns:minmax(0,1fr) minmax(16rem,42%);
+    grid-template-areas:"board tools" "board brief";
+    grid-template-rows:auto minmax(0,1fr); gap:.8rem
+  }
+  .expanded #tools { flex-direction:column; gap:.75rem; align-items:flex-start }
+  .expanded #arena-brief { height:auto; max-height:100%; text-align:left }
+}

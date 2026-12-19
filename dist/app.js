@@ -24,21 +24,36 @@ async function start() {
   const response=await fetch('./puzzles.json')
   if (!response.ok) throw Error('No se pudieron cargar los ejercicios.')
   const puzzles=await response.json()
-  let profile=fresh(),store,initialNotice
+  let profile=fresh(),store,initialNotice,recovery,blocked=false
   try {
     store=await connect()
     const saved=await store.read()
-    if (saved!==undefined) profile=decode(saved,lessons,puzzles)
+    if(saved!==undefined) {
+      try {
+        const report={}
+        profile=decode(saved,lessons,puzzles,Date.now(),report)
+        if(report.retired || report.damaged) {
+          recovery=saved
+          initialNotice={type:'info',text:'Se ha recuperado el progreso compatible. Puedes descargar el archivo anterior en Progreso.'}
+        }
+      } catch {
+        // Keep the original until the student explicitly restores a valid copy.
+        recovery=saved
+        blocked=true
+        initialNotice={type:'error',text:'No se pudo leer el progreso. El original sigue disponible en Progreso.'}
+      }
+    }
   } catch {
     store=null
     initialNotice={type:'error',text:'No se pudo abrir el progreso local. Puedes practicar y guardar una copia en Progreso.'}
   }
   const engine=new Engine()
-  const app=academy({lessons,puzzles,profile,store,engine,render,io,initialNotice})
+  const app=academy({lessons,puzzles,profile,store,engine,render,io,initialNotice,recovery,blocked})
   registerTutor(app.bridge)
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) app.show()
   })
+  setInterval(()=>{ if(!document.hidden) app.updateTime() },30000)
   window.addEventListener('pagehide',e=>{ if (!e.persisted) engine.dispose() })
 }
 start().catch(e=>{

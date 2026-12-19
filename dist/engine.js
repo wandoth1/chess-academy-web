@@ -35,13 +35,14 @@ function checkedResult(board, bestmove, info) {
 
 export class Engine {
   #worker = null;
+  #game = null;
   #reject = null;
   #tail = Promise.resolve();
   #lifetime = new AbortController();
 
   // Only one UCI exchange can own the worker. After 'stop', drain 'bestmove'
   // before the next request, even though the caller has already been released.
-  async search(fen, {level = 20, ms = 500, moves = [], signal} = {}) {
+  async search(fen, {level = 20, ms = 500, moves = [], signal, gameId, searchmove} = {}) {
     if (typeof fen !== 'string' || !Array.isArray(moves)
       || !Number.isFinite(level) || !Number.isFinite(ms)) {
       throw new TypeError('Parámetros de búsqueda inválidos.');
@@ -51,10 +52,18 @@ export class Engine {
     const aborted = () => lifetime.aborted || signal?.aborted;
     if (aborted()) throw cancelled();
     return new Promise((resolve, reject) => {
-      let searching = false;
+      let ownsWorker = false, searching = false, drainTimer;
       const cancel = () => {
         reject(cancelled());
-        if (searching) this.#worker?.postMessage('stop');
+        if (ownsWorker && this.#reject && !drainTimer) {
+          // Also guard the uci and isready handshakes. A queued cancellation
+          // must never interrupt the exchange belonging to another search.
+          const exchange = this.#reject;
+          drainTimer = setTimeout(() => {
+            if (exchange && this.#reject === exchange) this.#drop(cancelled());
+          }, 1500);
+          if (searching) this.#worker?.postMessage('stop');
+        }
       };
       lifetime.addEventListener('abort', cancel, {once: true});
       signal?.addEventListener('abort', cancel, {once: true});
@@ -68,31 +77,44 @@ export class Engine {
             if (aborted()) return;
             applyMove(board, history[i]);
           }
-          if (!board.moves().length) {
+          const legal = board.moves({verbose: true});
+          if (searchmove !== undefined && !legal.some(m => m.lan === searchmove)) {
+            throw new Error('Jugada de comparación inválida.');
+          }
+          if (!legal.length) {
             resolve({bestmove: null, depth: 0, pv: [], score: null});
             return;
           }
+          ownsWorker = true;
           if (!this.#worker) await this.#start();
           if (aborted()) return;
           const skill = Math.max(0, Math.min(20, Math.round(level)));
+          // Consecutive searches in one game share the transposition table.
+          const game = gameId ?? start;
           await this.#exchange([
+            ...(this.#game === game ? [] : ['ucinewgame']),
             'setoption name Skill Level value ' + skill,
-            'ucinewgame', 'isready'
+            'isready'
           ], line => line === 'readyok', 15000);
+          this.#game = game;
           if (aborted()) return;
           const position = 'position fen ' + start + (history.length ? ' moves ' + history.join(' ') : '');
           const time = Math.max(1, Math.min(60000, Math.round(ms)));
           let info;
           searching = true;
-          const bestmove = await this.#exchange([position, 'go movetime ' + time], line => {
+          const go = 'go movetime ' + time + (searchmove ? ' searchmoves ' + searchmove : '');
+          const bestmove = await this.#exchange([position, go], line => {
             if (line.startsWith('info depth ')) info = readInfo(line) || info;
             return line.match(/^bestmove (\S+)/)?.[1];
           }, time + 15000);
-          if (!aborted()) resolve(checkedResult(board, bestmove, info));
+          if (aborted()) return;
+          if (searchmove && bestmove !== searchmove) throw new Error('Comparación del motor inválida.');
+          resolve(checkedResult(board, bestmove, info));
         } catch (error) {
           reject(error);
         } finally {
-          searching = false;
+          ownsWorker = searching = false;
+          clearTimeout(drainTimer);
           lifetime.removeEventListener('abort', cancel);
           signal?.removeEventListener('abort', cancel);
         }
@@ -112,17 +134,23 @@ export class Engine {
   #exchange(commands, accept, timeout) {
     return new Promise((resolve, reject) => {
       const worker = this.#worker;
-      const timer = setTimeout(() => this.#drop(new Error('Stockfish no responde.')), timeout);
+      if (!worker) return reject(new Error('Stockfish no está disponible.'));
+      const active = () => this.#worker === worker && this.#reject === fail;
+      const timer = setTimeout(() => {
+        if (active()) this.#drop(new Error('Stockfish no responde.'));
+      }, timeout);
       const finish = () => {
         clearTimeout(timer);
         this.#reject = null;
         worker.onmessage = null;
       };
-      this.#reject = error => {
+      const fail = error => {
         finish();
         reject(error);
       };
+      this.#reject = fail;
       worker.onmessage = event => {
+        if (!active()) return;
         for (const row of String(event.data).split('\n')) {
           const result = accept(row.trim());
           if (result) {
@@ -144,6 +172,7 @@ export class Engine {
     this.#reject?.(error);
     this.#worker?.terminate();
     this.#worker = null;
+    this.#game = null;
   }
 
   dispose() {

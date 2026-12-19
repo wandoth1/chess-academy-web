@@ -47,8 +47,9 @@ function mapFrom(ctx) {
   map.anisotropy=4
   return map
 }
-function marble() {
-  const size=1024,tile=size/8
+function surfaceMap(finish,low) {
+  const wood=finish==='walnut'
+  const size=low?512:1024,tile=size/8
   const ctx=canvas(size),pixels=ctx.createImageData(size,size)
   const random=rng(1234)
   const table=Float32Array.from({length:65536},()=>random()-.5)
@@ -60,17 +61,28 @@ function marble() {
     return (1-v)*(table[top]*(1-u)+table[(top+1)&65535]*u)+
       v*(table[(top+256)&65535]*(1-u)+table[(top+257)&65535]*u)
   }
-  const base=[[188,182,156],[22,76,74]]
+  const base=wood?[[220,176,119],[105,56,35]]:
+    finish==='alabaster'?[[211,215,216],[57,70,94]]:[[191,186,162],[20,75,73]]
   for (let y=0;y<size;y++) {
     for(let x=0;x<size;x++) {
-      const dark=((x>>7)+(y>>7))%2
-      const offset=31*(x>>7)+19*(y>>7)
-      const u=x*.012+offset,v=y*.015-offset
-      const cloud=noise(u,v)+.48*noise(u*3.1,v*3.1)+.19*noise(u*9,v*9)
-      const vein=Math.abs(noise(u*.62+cloud*.3,v*.7+u*.88+cloud*.4))
+      const col=Math.floor(x/tile),row=Math.floor(y/tile)
+      const dark=(col+row)%2
+      const offset=31*col+19*row
+      const u=x/tile*1.54+offset,v=y/tile*1.92-offset
       const edgeX=x%tile,edgeY=y%tile
-      const bevel=edgeX===0||edgeY===0?14:edgeX===127||edgeY===127?-23:0
-      const f=cloud*(dark?24:13)+Math.max(0,1-vein*38)*(dark?17:-14)+4*(random()-.5)+bevel
+      const bevel=edgeX===0||edgeY===0?12:edgeX===tile-1||edgeY===tile-1?-18:0
+      let f=4*(random()-.5)+bevel
+      if(wood) {
+        // Quarter-sawn strips, alternating the direction of the cut.
+        const along=dark?u:v,across=dark?v:u
+        const grain=across+.13*noise(across*2,along*.6)+.02*noise(across*7,along*2)
+        f+=18*noise(grain*8,along*.46)+11*noise(grain*27,along*1.8)
+        f+=3*Math.sin(grain*61)+2*Math.sin(grain*113)
+      } else {
+        const cloud=noise(u,v)+.48*noise(u*3.1,v*3.1)+.19*noise(u*9,v*9)
+        const vein=Math.abs(noise(u*.62+cloud*.3,v*.7+u*.88+cloud*.4))
+        f+=cloud*(dark?24:13)+Math.max(0,1-vein*38)*(dark?17:-14)
+      }
       const i=(y*size+x)*4
       for(let j=0;j<3;j++) pixels.data[i+j]=base[dark][j]+f
       pixels.data[i+3]=255
@@ -82,16 +94,16 @@ function marble() {
 function contactMap() {
   const ctx=canvas(128)
   const light=ctx.createRadialGradient(64,64,0,64,64,64)
-  for(const [stop,alpha] of [[0,.95],[.42,.84],[.53,.39],[.7,.1],[1,0]]) light.addColorStop(stop,'rgba(8,12,17,'+alpha+')')
+  for(const [stop,alpha] of [[0,.74],[.42,.54],[.53,.24],[.7,.07],[1,0]]) light.addColorStop(stop,'rgba(8,12,17,'+alpha+')')
   ctx.fillStyle=light;ctx.fillRect(0,0,128,128)
   return mapFrom(ctx)
 }
-function underlight() {
+function underlight(color) {
   const c=canvas(512)
   // Soft bounce from the recessed light strip onto the surface under the board.
-  c.strokeStyle='#52fdd6'
+  c.strokeStyle=color
   c.lineWidth=5
-  c.shadowColor='#12dec7'
+  c.shadowColor=color
   c.shadowOffsetX=512
   c.shadowBlur=30
   c.strokeRect(-480,32,448,448)
@@ -116,24 +128,60 @@ export function atmosphere() {
   c.canvas.setAttribute('aria-hidden','true')
   return c.canvas
 }
-function coordinates(flipped) {
-  const c=canvas(2048),center=1024,step=2048/8.7
-  c.textAlign='center';c.textBaseline='middle'
-  c.fillStyle='#ffdc95'
-  c.font='bold 45px Georgia, serif'
-  for(let i=0;i<8;i++) {
-    const v=(i-3.5)*step+center
-    for(const d of [-1,1]) {
-      c.fillText('abcdefgh'[flipped?7-i:i],v,center+d*step*4.156)
-      c.fillText(String(flipped?i+1:8-i),center+d*step*4.156,v)
-    }
+// Four strips sharing a single two-row glyph atlas instead of a transparent
+// 2048-square canvas. Only the two text rows change when rotating the board.
+function coordinates() {
+  const c=canvas(1536,112)
+  const map=mapFrom(c)
+  const pos=[],uv=[],indices=[]
+  function label(x,z,i,j) {
+    const k=pos.length/3,dx=.144,dz=.145
+    pos.push(x-dx,0,z-dz,x+dx,0,z-dz,x-dx,0,z+dz,x+dx,0,z+dz)
+    indices.push(k,k+2,k+1,k+1,k+2,k+3)
+    const center=(i+.5)/8,half=28/1536
+    const v=1-j*.5
+    uv.push(center-half,v,center+half,v,center-half,v-.5,center+half,v-.5)
   }
-  return mapFrom(c)
+  for(let i=0;i<8;i++) for(const d of [-1,1]) {
+    label(i-3.5,d*4.156,i,0)
+    label(d*4.156,i-3.5,i,1)
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.setIndex(indices)
+  let current
+  function redraw(flipped) {
+    if(flipped===current) return
+    current=flipped
+    c.clearRect(0,0,c.canvas.width,c.canvas.height)
+    c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#ffedbf'
+    c.strokeStyle='#181811'
+    c.lineWidth=4
+    c.font='bold 46px Arial, sans-serif'
+    for(let i=0;i<8;i++) {
+      const x=(i+.5)*192
+      for(const [text,y] of [['abcdefgh'[flipped?7-i:i],25],[String(flipped?i+1:8-i),86]]) {
+        c.strokeText(text,x,y)
+        c.fillText(text,x,y)
+      }
+    }
+    map.needsUpdate=true
+  }
+  redraw(false)
+  return {geo,map,redraw}
 }
-export function createTable(scene) {
-  const brass=new T.MeshStandardMaterial({color:0xe9ba67,metalness:.78,roughness:.27})
-  const ebony=new T.MeshStandardMaterial({color:0x081b22,metalness:.55,roughness:.37})
-  const glass=new T.MeshBasicMaterial({color:0x58ffe5,toneMapped:false})
+const palettes={
+  classic:{light:'#58ffe5',frame:0x081b22,edge:0xe9ba67},
+  walnut:{light:'#ffc278',frame:0x341e18,edge:0xd9a364},
+  alabaster:{light:'#bfddff',frame:0x172039,edge:0xb1c3de}
+}
+export function createTable(scene,finish='classic',low=false) {
+  const palette=palettes[finish]
+  const brass=new T.MeshStandardMaterial({color:palette.edge,metalness:.78,roughness:.27})
+  const ebony=new T.MeshStandardMaterial({color:palette.frame,metalness:.55,roughness:.37})
+  const glass=new T.MeshBasicMaterial({color:palette.light,toneMapped:false})
   function mesh(geo,mat,y=0) {
     const obj=new T.Mesh(geo,mat)
     obj.position.y=y
@@ -148,11 +196,11 @@ export function createTable(scene) {
     s.lineTo(-a,r-a);s.quadraticCurveTo(-a,-a,r-a,-a)
     s.lineTo(a-r,-a);s.quadraticCurveTo(a,-a,a,r-a)
     s.lineTo(a,a-r);s.quadraticCurveTo(a,a,a-r,a)
-    const geo=new T.ExtrudeGeometry(s,{depth:height,bevelSize:bevel,bevelThickness:bevel,bevelSegments:3})
+    const geo=new T.ExtrudeGeometry(s,{depth:height,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2,curveSegments:5})
     return mesh(geo.rotateX(-Math.PI/2),mat,y-height)
   }
   const bounce=mesh(new T.PlaneGeometry(10.03,10.03).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
-    map:underlight(),transparent:true,opacity:.48,toneMapped:false,depthWrite:false
+    map:underlight(palette.light),transparent:true,opacity:.38,toneMapped:false,depthWrite:false
   }),-.453)
   bounce.renderOrder=-2
   layer(8.52,.135,-.288,ebony,.035)
@@ -164,20 +212,41 @@ export function createTable(scene) {
   layer(8.53,.009,-.018,ebony,.011)
   layer(8.086,.008,-.009,brass,.005)
   const surface=mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),
-    new T.MeshStandardMaterial({map:marble(),roughness:.49,metalness:.11,envMapIntensity:.28}))
+    new T.MeshStandardMaterial({map:surfaceMap(finish,low),roughness:finish==='walnut'?.61:.49,metalness:finish==='walnut'?.03:.11,envMapIntensity:.28}))
   surface.receiveShadow=true
-  const signs=mesh(new T.PlaneGeometry(8.7,8.7).rotateX(-Math.PI/2),
-    new T.MeshBasicMaterial({map:coordinates(false),transparent:true,depthWrite:false,toneMapped:false}),.003)
+  const labels=coordinates()
+  mesh(labels.geo,new T.MeshBasicMaterial({map:labels.map,transparent:true,depthWrite:false,toneMapped:false}),.003)
   const shadowMat=new T.MeshBasicMaterial({map:contactMap(),transparent:true,depthWrite:false,toneMapped:false})
   const contactPlane=new T.PlaneGeometry(1.34,1.34).rotateX(-Math.PI/2)
-  let flipped=false
+  const contacts=new T.InstancedMesh(contactPlane,shadowMat,32)
+  contacts.count=0
+  contacts.frustumCulled=false
+  scene.add(contacts)
+  const matrix=new T.Matrix4()
   return {
-    contact:()=>mesh(contactPlane,shadowMat,.008),
-    setSide(side) {
-      if(side===flipped) return
-      flipped=side
-      signs.material.map.dispose()
-      signs.material.map=coordinates(side)
+    setSide:labels.redraw,
+    clear(){contacts.count=0},
+    contact(x,z,scale) {
+      matrix.makeScale(scale,1,scale).setPosition(x,.008,z)
+      contacts.setMatrixAt(contacts.count++,matrix)
+      contacts.instanceMatrix.needsUpdate=true
+    },
+    configure(next,compact) {
+      if(next===finish && low===compact) return
+      const p=palettes[next]
+      if(next!==finish) {
+        brass.color.setHex(p.edge)
+        ebony.color.setHex(p.frame)
+        glass.color.set(p.light)
+        bounce.material.map.dispose()
+        bounce.material.map=underlight(p.light)
+      }
+      finish=next
+      low=compact
+      surface.material.map.dispose()
+      surface.material.map=surfaceMap(finish,low)
+      surface.material.roughness=finish==='walnut'?.61:.49
+      surface.material.metalness=finish==='walnut'?.03:.11
     }
   }
 }
@@ -211,6 +280,11 @@ export function markers(scene) {
   let index=0
   return {
     reset(){index=0;for(const m of items)m.visible=false},
+    dispose() {
+      for(const plane of items) scene.remove(plane)
+      for(const mat of materials.values()){mat.map.dispose();mat.dispose()}
+      geo.dispose()
+    },
     put(kind,x,z) {
       if(!materials.has(kind)) materials.set(kind,new T.MeshBasicMaterial({
         map:overlayMap(kind),toneMapped:false,transparent:true,depthWrite:false

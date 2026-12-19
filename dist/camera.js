@@ -1,7 +1,8 @@
 import * as T from './vendor/three.module.min.js'
 
 export const files='abcdefgh'
-export const startAngle=56
+// In the promotion lesson a steeper default keeps e7 clear of the king on e6.
+export const startAngle=64
 export const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 export function center(square,flipped) {
   const d=flipped?-1:1
@@ -14,20 +15,18 @@ export function squareAt(x,z,flipped) {
 }
 export function resolveSquare(board,spot,hits) {
   const ground=spot?squareAt(spot.x,spot.z,board.flipped):null
-  // The center of a legal square must stay tappable below an overhanging piece.
-  if(ground && (board.targets.includes(ground) || board.pieces[ground]?.[0]===board.turn)) {
-    const [x,z]=center(ground,board.flipped)
-    if(Math.hypot(x-spot.x,z-spot.z)<.26) return ground
-  }
-  if(hits[0] && hits[0]===board.selected) return hits[0]
-  if(board.targets.includes(hits[0])) return hits[0]
-  if(board.targets.includes(ground)) return ground
-  return hits.find(sq=>board.targets.includes(sq)) || hits[0] || ground
+  // Never send a click through a visible, playable piece into an empty
+  // destination behind it. An enemy piece we cannot take (e.g. the knight
+  // on f6 in Scholar's mate) may still overhang a legal capture.
+  const playable=hits.find(sq=>board.pieces[sq]?.[0]===board.turn || board.targets.includes(sq))
+  if(playable) return playable
+  if(ground && (board.targets.includes(ground) || board.pieces[ground]?.[0]===board.turn)) return ground
+  return hits[0] || ground
 }
 export function positionCamera(camera,aspect,azimuth,elevation) {
   const pitch=T.MathUtils.degToRad(elevation)
   const orbit=T.MathUtils.degToRad(azimuth)
-  const distance=26
+  const distance=32
   camera.position.set(distance*Math.cos(pitch)*Math.sin(orbit),distance*Math.sin(pitch),
     distance*Math.cos(pitch)*Math.cos(orbit))
   camera.lookAt(0,.35,0)

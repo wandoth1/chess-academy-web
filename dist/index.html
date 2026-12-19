@@ -11,6 +11,7 @@
   <link rel="preload" href="./fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./gallery.css">
+  <link rel="stylesheet" href="./study.css">
   <script type="module" src="./app.js"></script>
 </head>
 <body>
@@ -23,6 +24,7 @@
     </div>
   </header>
   <main id="main" tabindex="-1">
+    <div id="storage-alert" role="status" hidden></div>
     <noscript>Activa JavaScript para jugar y acceder a las lecciones.</noscript>
     <div id="work" hidden>
       <div id="tools" class="tools"></div>
@@ -34,9 +36,8 @@
           <div class="camera-controls">
             <span class="drag-help">Arrastra para girar</span>
             <label for="tilt">Inclinación</label>
-            <input id="tilt" type="range" min="32" max="78" value="56">
+            <input id="tilt" type="range" min="32" max="78" value="64">
             <button type="button" class="tool" id="reset-camera" aria-label="Restablecer cámara" title="Restablecer cámara"></button>
-            <button type="button" class="tool" id="expand" aria-label="Ampliar tablero" title="Ampliar tablero" aria-pressed="false"></button>
           </div>
         </div>
         <div role="status" id="scene-status" hidden></div>

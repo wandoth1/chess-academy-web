@@ -16,7 +16,9 @@ const server=createServer(async (req,res)=>{
     res.end(bytes)
   } catch {res.writeHead(404);res.end('No encontrado')}
 })
-server.listen(4179,'127.0.0.1',()=>console.log('Local http://127.0.0.1:4179/'))
+const port=Number(process.argv[2]??4179)
+if (!Number.isInteger(port)||port<1024||port>65535) throw Error('Puerto local no válido')
+server.listen(port,'127.0.0.1',()=>console.log('Local http://127.0.0.1:'+port+'/'))
 process.stdin.on('data',data=>{
   if (data.toString().trim()==='stop') {process.stdin.pause();server.close()}
 })

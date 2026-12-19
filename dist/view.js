@@ -1,3 +1,8 @@
+import {animateBoard,tileAt} from './visuals.js'
+import {rivals} from './sessions.js'
+import {laboratory} from './lab.js'
+import {enableAudio,moveSound} from './sound.js'
+
 // The controller owns all game state. Only focus and transient dialogs live here.
 const byId = id => document.getElementById(id)
 const board = byId('board')
@@ -6,6 +11,7 @@ const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'P
 const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
 let state, send, cursor='e2', lastMode
 const icons = {
+  settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   flat:'M4 4h16v16H4zM4 12h16M12 4v16',
   cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
   camera:'M8 5l1-2h6l1 2h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -71,6 +77,23 @@ function update(id,html) {
 const squares=[]
 const pref='chess-academy-web.view'
 let use3d=false,scene=null,loading=false,messageTimer
+let finish='classic',quality='auto',audioOn=false
+const finishes={classic:'Clásico',walnut:'Nogal',alabaster:'Alabastro'}
+const qualities={auto:'Automática',low:'Ahorro',high:'Alta'}
+try {
+  const values=JSON.parse(localStorage.getItem('chess-academy-web.settings'))
+  if(values){
+    if(Object.hasOwn(finishes,values.finish)) finish=values.finish
+    if(Object.hasOwn(qualities,values.quality)) quality=values.quality
+    audioOn=values.audio===true
+  }
+} catch {}
+function renderToolbar(control,status) {
+  const settings='<button class="tool" data-ui="settings" title="Aspecto y sonido" aria-label="Aspecto y sonido" aria-haspopup="dialog">'+icon('settings')+'</button>'
+  const enlarge='<button type="button" class="tool" id="expand" data-ui="expand"></button>'
+  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip','Girar tablero')+settings+enlarge+'</div>')
+  expand(document.body.classList.contains('expanded'))
+}
 function message(text,timeout=0) {
   clearTimeout(messageTimer)
   const el=byId('scene-status')
@@ -81,6 +104,7 @@ function message(text,timeout=0) {
 function expand(value) {
   document.body.classList.toggle('expanded',value)
   const el=byId('expand')
+  if(!el) return
   el.innerHTML=icon(value?'collapse':'expand')
   el.title=value?'Reducir tablero':'Ampliar tablero'
   el.setAttribute('aria-label',el.title)
@@ -88,24 +112,27 @@ function expand(value) {
 }
 function setLayout() {
   const visible=use3d && !!scene && state.mode!=='progress'
-  if(!visible && document.body.classList.contains('expanded')) expand(false)
+  if(state.mode==='progress' && document.body.classList.contains('expanded')) expand(false)
   document.body.classList.toggle('gallery-mode',visible)
   byId('gallery').hidden=!visible
   for(const btn of document.querySelectorAll('[data-view]')) {
     btn.setAttribute('aria-pressed',String(btn.dataset.view===(use3d?'3d':'2d')))
   }
-  scene?.update(state.board,visible)
+  document.body.dataset.finish=finish
+  animateBoard(board,state.board,!visible&&state.mode!=='progress')
+  scene?.update(state.board,visible,{finish,quality})
 }
 function failure(error) {
   console.warn('Tablero 3D',error)
+  const lost=!!scene
   scene?.dispose()
   scene=null
   const canvas=byId('scene')
   canvas.replaceWith(canvas.cloneNode(false))
   use3d=false
-  try {localStorage.removeItem(pref)} catch {}
+  if(!lost) try {localStorage.removeItem(pref)} catch {}
   setLayout()
-  message('No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.',7500)
+  message(lost?'Se ha interrumpido la vista 3D. Puedes seguir jugando en 2D o volver a activar el 3D.':'No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.',7500)
 }
 async function chooseView(next) {
   use3d=next==='3d'
@@ -163,9 +190,8 @@ function buildBoard() {
 function renderBoard(b) {
   const focused=board.contains(document.activeElement)
   squares.forEach((cell,i)=>{
-    const pos=b.flipped?63-i:i
-    const file='abcdefgh'[pos%8],rank=8-Math.floor(pos/8)
-    const sq=file+rank, piece=b.pieces[sq]
+    const {file,rank,sq}=tileAt(i,b.flipped)
+    const piece=b.pieces[sq]
     const color=(i+Math.floor(i/8))%2?'dark':'light'
     const target=b.targets.includes(sq)
     const mark=b.marks.includes(sq)
@@ -218,60 +244,99 @@ function renderLesson(s) {
     ${l.complete?'':hints(l)}
     ${liveNotice(s.notice)}
     <div class="actions">${actions}</div>
+    ${l.complete?studyControls(s):''}
   </div>`)
+}
+function studyControls(s) {
+  if(s.terminal) return ''
+  const busy=s.analyzing||s.comparing
+  return '<div class="study-actions">'+(busy?linkButton('cancel','Cancelar el análisis','close','inline'):
+    linkButton('analyze','Analizar posición','search','inline')+uiButton('lab','Probar variante','star','inline'))+'</div>'+
+    (busy?'<p class="hint">Calculando con Stockfish…</p>':'')+
+    (s.analysis?'<p class="analysis">'+esc(s.analysis)+'</p>':'')
 }
 function renderPuzzle(s) {
   const p=s.puzzle
   const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?'Todos los temas':t)}</option>`).join('')
   update('meta',section('puzzles','Táctica')+select('theme','Tema de los ejercicios',options))
-  const actions= p.complete?linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')+linkButton('retry','Repetir','reset'):hintButton(p)+linkButton('nextPuzzle','Saltar','skip')
-  const review = p.due?linkButton('review',`Repasar ahora (${p.due})`,'clock','inline'): ''
+  const next=p.personal?uiButton('challenges','Mis retos','target','primary'):linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')
+  if(p.unverified) {
+    update('panel',`<div class="content puzzle">
+      <div class="category">Mis retos</div><h1>Posición guardada</h1>
+      <p class="description">${p.checking?'Comprobando la posición con Stockfish…':'Sin recomendación verificada.'}</p>
+      ${liveNotice(s.notice)}<div class="actions">${next}
+      ${p.checking?'':linkButton('retry','Reintentar','reset')}</div></div>`)
+    return
+  }
+  const actions=p.complete?next+linkButton('retry','Repetir','reset'):
+    hintButton(p)+(p.personal?linkButton('nextPuzzle','Salir','close','skip'):linkButton('nextPuzzle','Saltar','skip'))
+  const review=p.due?linkButton('review','Repasar ahora ('+p.due+')','clock','inline'):''
+  const levels=[['auto','Mi nivel'],['700','Iniciación'],['1200','Intermedio'],['1750','Avanzado']]
+  const band=select('band','Dificultad de los ejercicios',levels.map(([value,label])=>
+    '<option value="'+value+'" '+(p.band===value?'selected':'')+'>'+label+'</option>').join(''))
+  const caption=p.personal?'De tu partida':p.review?'Repaso':p.free?'Práctica libre':'Ejercicio '+num(p.number)
+  const title=p.personal?'Encuentra la mejora':p.theme==='Mate en 2'&&p.step===1&&!p.complete?'Ahora, mate en una':p.theme
+  const subtitle=p.personal?'Jugaste '+p.played+'. Vuelve a intentarlo sin cambiar tu partida.':'Lichess · #'+p.id+' · '+num(p.rating)+' puntos'
+  const titleGoal=p.personal?'Busca la jugada propuesta por Stockfish.':p.theme.startsWith('Mate en ')?
+    (title==='Mate en 2'?'Fuerza el mate en dos jugadas.':'Da mate en una jugada.'):'Encuentra la continuación de la partida seleccionada.'
   update('panel',`<div class="content puzzle">
-    <div class="category">${p.review?'Repaso':'Ejercicio '+num(p.number)}<span class="level">${icon('level')}${num(p.rating)} puntos</span></div>
-    <h1>${p.theme==='Mate en 2' && p.step===1 && !p.complete?'Ahora, mate en una':esc(p.theme)}</h1>
-    <p class="description">Lichess · #${esc(p.id)}</p>
-    ${promptBox(p.complete?'Has resuelto el ejercicio.':`Juegan ${side(s.board.turn)}. Busca la continuación de la variante de Lichess.`,p.complete,p.complete?'¡Bien hecho!':'Tu objetivo')}
+    <div class="category">${esc(caption)}${p.personal?uiButton('challenges','Mis retos','target','inline'):band}</div>
+    <h1>${esc(title)}</h1>
+    <p class="description">${esc(subtitle)}</p>
+    ${promptBox(p.complete?p.explanation:'Juegan '+side(s.board.turn)+'. '+titleGoal,p.complete,p.complete?'¡Bien hecho!':'Tu objetivo')}
     ${p.complete?'':hints(p)}
     ${liveNotice(s.notice)}
     <div class="actions">${actions}</div>
+    ${p.complete&&p.alternative&&!s.analyzing&&!s.comparing?linkButton('compare','Comparar jugadas','search','inline'):''}
+    ${p.comparison?'<p class="analysis">'+esc(p.comparison)+'</p>':''}
+    ${p.complete?studyControls(s):''}
     ${review}
+    ${!p.personal&&s.challenges.length?uiButton('challenges','Mis retos ('+s.challenges.length+')','target','inline'):''}
   </div>`)
 }
 function renderGame(s) {
   const p=s.play
-  update('meta', section('play','Partida')+uiButton('game','Nueva partida','new','plain'))
+  update('meta',section('play','Partida')+uiButton('game','Nueva partida','new','plain'))
   const rows=[]
   for(let i=0;i<p.history.length;i+=2) {
     rows.push(`<div><span>${i/2+1}.</span><span>${esc(p.history[i])}</span><span>${esc(p.history[i+1])}</span></div>`)
   }
-  const list=rows.length ? rows.join('') : '<p class="empty">Las jugadas aparecerán aquí.</p>'
-  const actions = p.failed?linkButton('resume','Reintentar','reset','primary'):
-    linkButton('analyze',p.analyzing?'Analizando…':'Analizar','search','primary',p.thinking||p.analyzing||p.over)
+  const list=rows.length?rows.join(''):'<p class="empty">Las jugadas aparecerán aquí.</p>'
+  const busy=p.analyzing||p.reviewing
+  const action=p.failed?linkButton('resume','Reintentar','reset','primary'):busy?linkButton('cancel','Cancelar','close','secondary'):
+    p.over?uiButton('game','Jugar de nuevo','new','primary'):linkButton('analyze','Analizar','search','primary',p.thinking)
+  const disabled=p.thinking||p.failed||busy
+  const done=p.progress?' · '+p.progress.done+' de '+p.progress.total:''
+  const rival=rivals[p.level-1]
   update('panel',`<div class="content game">
     <div class="category">Juegas con ${side(p.color)}<span class="level">${icon('level')}Nivel ${p.level}</span></div>
-    <h1>${p.over?'Fin de la partida':'Contra el motor'}</h1>
-    <p class="description">${p.thinking?'<i class="spinner"></i>':''}${esc(p.status)}</p>
+    <h1>${p.over?'Fin de la partida':p.level<=2?'Contra '+rival:rival}</h1>
+    <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?'Revisando tu partida'+done:p.analyzing?'Analizando…':p.status)}</p>
     <div class="score">
       <div class="legend"><span>#</span><span>Blancas</span><span>Negras</span></div>
-      <div class="moves" tabindex="0" role="region" aria-label="Jugadas">${list}</div>
+      <div class="moves" tabindex="0" role="region" aria-label="Jugadas en notación española">${list}</div>
     </div>
-    ${p.analysis?`<p class="analysis">${esc(p.analysis)}</p>`:''}
+    ${p.analysis?'<p class="analysis">'+esc(p.analysis)+'</p>':''}
     ${liveNotice(s.notice)}
     ${p.claimable?linkButton('claim','Reclamar tablas','check','inline'):''}
-    <div class="actions">${p.over?uiButton('game','Jugar de nuevo','new','primary'):actions}
-      ${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
+    <div class="actions">${action}${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
+    <div class="study-actions">
+      ${!p.over&&!disabled?uiButton('lab','Probar variante','star','inline'):''}
+      ${p.history.length>(p.color==='b'?1:0)&&!busy?linkButton('reviewGame','Revisar partida','search','inline',disabled):''}
+      ${s.challenges.length?uiButton('challenges','Mis retos ('+s.challenges.length+')','target','inline'):''}
+    </div>
+    ${p.helped?'<small>Partida con ayuda</small>':''}
   </div>`)
 }
-
 function renderStats(s) {
   const x=s.stats, sum=x.themes.reduce((a,t)=>a+t.total,0)
   const metrics=[
     ['Lecciones',x.lessons,'de '+s.lesson.items.length],['Ejercicios',x.solved,'de '+num(sum)],
-    ['Aciertos sin ayuda',x.correct,'de '+num(x.attempts)+' intentos puntuados'],
+    ['A la primera',x.correct,'de '+num(x.attempts)+' intentos puntuados'],
     ['Partidas',x.played,x.wins===1?'1 victoria':num(x.wins)+' victorias'],
   ]
   update('progress',`<div class="stats-head"><h1>Mi progreso</h1>
-    ${x.due?linkButton('review',`Repasar ahora (${x.due})`,'clock','primary'):section('clock','Sin repasos pendientes')}</div>
+    ${x.due?linkButton('review',`Repasar ahora (${x.due})`,'clock','primary'):section('clock','Sin ejercicios pendientes')}</div>
     ${liveNotice(s.notice)}
     <div class="metrics">${metrics.map(([label,count,sub])=>`<div><span>${label}</span><strong>${num(count)}</strong><small>${sub}</small></div>`).join('')}</div>
     <div class="overview">
@@ -281,14 +346,25 @@ function renderStats(s) {
       </section>
       <div>
         <section class="block">
+          <h2>Mis retos</h2>
+          <p>${s.challenges.length?num(s.challenges.filter(c=>c.review).length)+' para repasar de '+num(s.challenges.length)+' guardados.':'Al revisar tus partidas podrás entrenar con tus propias posiciones.'}</p>
+          ${uiButton('challenges','Ver mis retos','target','inline')}
+        </section>
+        <section class="block">
           <h2>Nivel de entrenamiento</h2><strong>${num(x.rating)} puntos</strong>
-          <p>Es una estimación interna para elegir ejercicios. Si usas una pista, repasa en 10 minutos. Si aciertas sin ayuda, los intervalos pasan a 1, 3 y 7 días.</p>
+          <p>El nivel orienta la selección de ejercicios. Tras probar otra variante, resolver no modifica tus puntos. Las pistas y los errores de mate pueden restarlos.</p>
+          <div class="topic"><span>Resueltos tras probar</span><span></span><b>${num(x.retried)}</b></div>
+          <div class="topic"><span>Intentos con pista inicial</span><span></span><b>${num(x.hints)}</b></div>
+          ${x.prior?'<small>'+num(x.prior)+' aciertos anteriores sin clasificar se conservan en el historial.</small>':''}
+          <p>Los repasos llegan en 10 minutos si necesitas ayuda o vuelves a intentar. Al acertar a la primera, pasan a 1, 3 y 7 días.</p>
+          ${x.upcoming?'<small>'+num(x.upcoming)+' programados. Próximo el '+new Date(x.nextDue).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})+'.</small>':''}
+          ${x.helpedWins?'<small>'+num(x.helpedWins)+' victorias con ayuda o jugadas deshechas.</small>':''}
         </section>
         <section class="block">
           <h2>Datos de estudio</h2>
           <p>${x.saved?'El progreso se guarda en este navegador. Exporta una copia para conservarlo al cambiar de dispositivo.':'El guardado local está desactivado o ha fallado. Exporta una copia antes de cerrar esta página.'}</p>
-          <div class="backup">${linkButton('export','Exportar','save')}${linkButton('import','Restaurar','folder')}</div>
-          <small>Al restaurar una copia se reemplaza el progreso actual.</small>
+          <div class="backup">${linkButton('export','Exportar','save')}${linkButton('import','Restaurar','folder','secondary',x.restoring||x.conflict) + (x.original?linkButton('original','Descargar original','file'):'' )}</div>
+          <small>La copia incluye el progreso, los retos y la última partida.</small>
           <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>
         </section>
       </div>
@@ -312,11 +388,12 @@ function game() {
   const p=state.play
   const choices=['w','b'].map(c=>`<label class="choice"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''}>
     <span><i class="disk ${c}"></i>${c==='w'?'Blancas':'Negras'}</span></label>`)
-  const options=[1,2,3,4,5].map(level=>`<option value="${level}" ${level===p.level?'selected':''}>Nivel ${level}</option>`)
+  const options=rivals.map((title,i)=>`<option value="${i+1}" ${i+1===p.level?'selected':''}>${i+1} · ${title}</option>`)
   showDialog('game','Nueva partida',`<form id="new-game">
     <fieldset><legend>Juega con</legend><div class="colors">${choices.join('')}</div></fieldset>
-    <label for="level">Dificultad del motor</label>
+    <label for="level">Elige rival</label>
     ${select('level','Dificultad',options.join('')).replace('<select ','<select id="level" ')}
+    <small>Aprendiz y Aficionado son rivales locales de iniciación. Desde el nivel 3 juegas con Stockfish.</small>
     ${!p.over&&p.history.length?'<p>La partida actual se cerrará al empezar la nueva.</p>':''}
     <button class="primary" type="submit">Empezar partida</button></form>`)
 }
@@ -324,16 +401,61 @@ function promote() {
   const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="./pieces/${state.board.turn}${p}.svg" alt="">${names[p]}</button>`)
   showDialog('promote','Elige la promoción',`<div class="promotions">${choices.join('')}</div>`)
 }
+function settings() {
+  const materials=Object.entries(finishes).map(([v,label])=>
+    `<button class="finish" data-finish="${v}" aria-pressed="${v===finish}"><i></i>${label}</button>`).join('')
+  const levels=Object.entries(qualities).map(([v,label])=>
+    `<option value="${v}" ${quality===v?'selected':''}>${label}</option>`).join('')
+  showDialog('settings','Aspecto y sonido',`<div class="explain">
+    <div class="finishes" role="group" aria-label="Acabado del tablero">${materials}</div>
+    <div class="preference"><b>Calidad 3D</b>${select('quality','Calidad 3D',levels)}</div>
+    <small>El modo Ahorro reduce el detalle gráfico para equipos modestos.</small>
+    <label class="preference"><b>Sonido de las jugadas</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
+    <p>En 2D y 3D, pulsa primero la pieza y después su destino. En 3D, arrastra para girar la cámara.</p>
+    <small>Las animaciones respetan la opción de reducir movimiento de tu dispositivo.</small>
+    <button class="primary" data-ui="close">Listo</button></div>`)
+}
+function applySettings() {
+  try{localStorage.setItem('chess-academy-web.settings',JSON.stringify({finish,quality,audio:audioOn}))}catch{}
+  setLayout()
+}
+function challenges() {
+  const cards=state.challenges.map((c,i)=>`<button data-challenge="${i}"><span class="index">${c.review?icon('clock'):c.solved?icon('check'):i+1}</span>
+    <span>Jugada ${Math.ceil(c.ply/2)} · ${side(c.color)} · ${esc(c.played)}
+    <small>${c.review?'Repasar ahora':c.solved?'Resuelto · Práctica libre':'Encuentra otra continuación'}</small></span></button>`)
+  showDialog('challenges','Mis retos',`<div class="explain">
+    <p>${cards.length?'Estas posiciones proceden de tus partidas. No cambian tu nivel.':'Juega una partida y pulsa Revisar partida. Si el motor encuentra una mejora clara, podrás practicarla aquí.'}</p>
+    <div class="lessons">${cards.join('')}</div>
+    <small>Se conservan hasta 30 retos en este navegador. El análisis es una estimación del motor.</small></div>`)
+}
+function lab() {
+  showDialog('lab','Probar variante','<div id="lab"></div>')
+  laboratory(byId('lab'),state,{evaluate:line=>{modal.close();send('line',line)}})
+}
 function coach() {
-  const status=state.mcp?'Esta página tiene activas las herramientas de WebMCP.':'Este navegador no tiene activas las herramientas de WebMCP.'
+  const status=state.mcp?'WebMCP está disponible en este navegador.':'Este navegador no tiene activas las herramientas de WebMCP.'
   const progress=state.mode==='progress'
   const example=progress?'Revisa mis estadísticas y sugiéreme una sesión de diez minutos para practicar lo que más me cuesta.':'Mira mi posición. Guíame con una pregunta cada vez, sin revelar la solución. Comprueba las jugadas antes de explicar la idea.'
-  showDialog('coach','Entrenador con ChatGPT',`
-    <div class="explain"><p>${status} En el navegador de escritorio compatible de ChatGPT, abre esta página y escribe en el chat con tu cuenta.</p>
+  const play=state.mode==='play'
+  const enabled=play?!state.play.thinking&&!state.play.over&&!state.play.failed:
+    state.mode==='learn'?state.lesson.complete:state.puzzle.complete
+  const actions=!progress&&enabled&&!state.terminal&&!state.analyzing&&!state.comparing&&!state.play.reviewing
+  showDialog('coach','Entrenador',`<div class="explain">
+    <h3>Entrena en tu dispositivo</h3>
+    <p>${play?'Revisa hasta 18 decisiones de tu partida. Stockfish busca hasta tres posiciones para volver a intentar.':
+      progress?'Vuelve a las posiciones de tus partidas para practicar.':'Pide pistas graduales. Al terminar podrás probar otras jugadas con Stockfish.'}</p>
+    <div class="study-actions">
+      ${actions?linkButton('analyze','Analizar','search','inline')+uiButton('lab','Probar variante','star','inline'):''}
+      ${play&&!state.play.thinking&&!state.play.reviewing&&!state.analyzing&&state.play.history.length>(state.play.color==='b'?1:0)?
+        linkButton('reviewGame','Revisar partida','search','inline'):''}
+      ${uiButton('challenges','Mis retos','target','inline')}
+    </div>
+    <h3>Con tu ChatGPT</h3>
+    <p>${status} En el navegador compatible de ChatGPT, abre la academia y escribe en el chat con tu cuenta.</p>
     <blockquote>«${example}»</blockquote>
-    <p>En otros navegadores puedes copiar ${progress?'tus estadísticas y pegarlas en tu chat.':'la posición y pegarla en tu chat. Será una instantánea del tablero.'}</p>
+    <p>También puedes pegar en tu conversación una copia de ${progress?'tus estadísticas':'la posición actual'}.</p>
     ${linkButton('copy',progress?'Copiar estadísticas':'Copiar posición','copy','primary')}
-    <small>La IA puede equivocarse. Comprueba la variante en el tablero.</small>
+    <small>La IA puede equivocarse. Comprueba sus variantes en el tablero. Cada pista o jugada solicitada por el chat requiere tu confirmación.</small>
     <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a></div>`)
 }
 function closeDialog() {
@@ -346,8 +468,9 @@ function initialize() {
   document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
   buildBoard()
   byId('reset-camera').innerHTML=icon('camera')
-  expand(false)
-  byId('expand').addEventListener('click',()=>expand(!document.body.classList.contains('expanded')))
+  const unlock=()=>{if(audioOn) enableAudio()}
+  document.addEventListener('pointerdown',unlock)
+  document.addEventListener('keydown',unlock)
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape' && !modal.open && document.body.classList.contains('expanded')) expand(false)
   })
@@ -364,7 +487,14 @@ function initialize() {
     const button=e.target.closest('button')
     if(!button || button.disabled) return
     const data=button.dataset
-    if(data.view) {
+    if(data.finish) {
+      finish=data.finish
+      modal.querySelectorAll('[data-finish]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.finish===finish)))
+      applySettings()
+    } else if(data.challenge!==undefined) {
+      modal.close()
+      send('challenge',Number(data.challenge))
+    } else if(data.view) {
       chooseView(data.view)
     } else if(data.mode) {
       send('mode',data.mode)
@@ -374,7 +504,7 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,coach,game,close:closeDialog})[data.ui]()
+      ({library,coach,game,settings,lab,challenges,expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
       send('lesson',Number(data.index))
@@ -388,6 +518,13 @@ function initialize() {
     }
   })
   document.addEventListener('change',e=>{
+    if(e.target.name==='quality'){quality=e.target.value;applySettings()}
+    if(e.target.name==='sound'){
+      audioOn=e.target.checked
+      if(audioOn){enableAudio();moveSound(false,false)}
+      applySettings()
+    }
+    if(e.target.name==='band') send('band',e.target.value)
     if(e.target.name==='theme') send('theme',e.target.value)
     if(e.target.id==='import') {
       const file=e.target.files[0]
@@ -397,14 +534,25 @@ function initialize() {
   })
   modal.addEventListener('submit',e=>{
     e.preventDefault()
+    if(e.target.id!=='new-game') return
     const form=new FormData(e.target)
     modal.close()
     send('newGame',{color:form.get('color'),level:Number(form.get('level'))})
   })
 }
 export function render(s,dispatch) {
+  if(audioOn && state?.board.positionId===s.board.positionId && s.board.ply>state.board.ply){
+    moveSound(Object.keys(s.board.pieces).length<Object.keys(state.board.pieces).length,s.board.check)
+  }
   state=s
   send=dispatch
+  const alert=byId('storage-alert')
+  alert.hidden=s.stats.saved&&!s.stats.original
+  alert.textContent=s.stats.conflict?'Guardado en pausa por cambios en otra pestaña. Exporta una copia en Progreso.':
+    s.stats.blocked?'El perfil necesita recuperación. Abre Progreso para descargar el original o restaurar una copia.':
+    !s.stats.saved?'Sin guardado local. Exporta una copia en Progreso antes de cerrar.':
+    s.stats.original?'Perfil recuperado. Conservas una copia anterior en Progreso.':''
+  if(s.stats.original&&s.stats.saved&&s.mode!=='progress') alert.hidden=true
   if(!squares.length) initialize()
   if(lastMode!==s.mode) {
     if(modal.open) modal.close()
@@ -423,17 +571,19 @@ export function render(s,dispatch) {
     const over=play?s.play.over:s.mode==='learn'?s.lesson.complete:s.puzzle.complete
     const status=over?section('check',play?'Partida terminada':'Completado'):turn(s.board.turn)
     const control=play?tool('undo','undo','Deshacer jugada',over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset','Reiniciar posición')
-    update('tools', status+`<div class="controls">${viewChoice()}${control}${tool('flip','flip','Girar tablero')}</div>`)
+    renderToolbar(control,status)
     renderBoard(s.board)
     ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
     const activity=play?s.play.status:s.mode==='learn'
-      ?(over?s.lesson.summary:s.lesson.prompt)
-      :(s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':s.puzzle.theme)
-    byId('arena-brief').textContent=s.notice?.text || (play?s.play.analysis:s.mode==='learn'?s.lesson.hint:s.puzzle.hint) || activity
+      ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
+      :over?s.puzzle.explanation:s.puzzle.hint||(s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':s.puzzle.theme)
+    const working=s.play.reviewing?'Revisando tu partida…':s.puzzle.checking?'Comprobando la posición…':
+      s.analyzing||s.comparing?'Calculando con Stockfish…':''
+    byId('arena-brief').textContent=s.notice?.text || working || s.analysis || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }
   setLayout()
-  const msg=s.notice?.text||(s.mode==='play'?s.play.status:s.mode==='learn'?s.lesson.hint||s.lesson.prompt:s.mode==='puzzles'?s.puzzle.hint||s.puzzle.theme:'Mi progreso')
+  const msg=s.mode==='progress'?s.notice?.text||'Mi progreso':byId('arena-brief').textContent
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

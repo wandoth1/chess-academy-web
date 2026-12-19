@@ -91,6 +91,10 @@ test('Pistas, repetición temprana y calendario de repasos. Se rechazan copias c
   assert.throws(()=>decode({version:0},lessons,puzzles))
   const old=now-20*86400000
   record(profile,p,false,false,now)
+  assert.equal(r.stage,4)
+  assert.equal(r.due,0)
+  delete profile.records[p.id]
+  record(profile,p,false,false,now)
   profile.savedAt=now
   assert.equal(decode(profile,lessons,puzzles,old).records[p.id].due,old+600000)
 })
@@ -135,7 +139,7 @@ test('Saltar rota los repasos y no elimina los pendientes',()=>{
 })
 test('Motor tardío, deshacer, versión WebMCP y cambio de modo',async ()=>{
   const ui=setup()
-  ui.act('mode','play')
+  ui.act('newGame',{color:'w',level:3})
   const stale=ui.bridge.read().version
   ui.play('e2e4')
   assert.equal(ui.calls.length,1)
@@ -153,9 +157,10 @@ test('Motor tardío, deshacer, versión WebMCP y cambio de modo',async ()=>{
   ui.act('mode','play')
   ui.calls[2].resolve({bestmove:'g8f6'})
   await tick()
-  assert.deepEqual(ui.view.play.history,['d4','Nf6'])
+  assert.deepEqual(ui.view.play.history,['d4','Cf6'])
+  assert.deepEqual(ui.bridge.read().history,['d4','Nf6'])
   ui.act('analyze')
-  ui.act('newGame',{color:'b',level:2})
+  ui.act('newGame',{color:'b',level:4})
   assert(ui.calls[3].opts.signal.aborted)
   ui.calls[3].resolve({bestmove:'c2c4',pv:['c2c4']})
   ui.calls[4].resolve({bestmove:'e2e4'})

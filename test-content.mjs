@@ -26,6 +26,9 @@ function verifyPosition(g) {
 
 // Compara con las partidas, incluidos el turno, los derechos de enroque y la casilla al paso.
 const openings = {
+  'primera-jugada': '',
+  'primera-captura': 'e4 d5',
+  caballo: 'e4 d5 exd5 Qxd5',
   pastor: 'e4 e5 Bc4 Nc6 Qh5 Nf6',
   'defensa-pastor': 'e4 e5 Bc4 Nc6 Qh5',
   italiana: '',
@@ -36,12 +39,118 @@ const openings = {
   'mate-coz': 'e4 c6 Nc3 d5 Nf3 dxe4 Nxe4 Nd7 Qe2 Ngf6',
   'doble-jaque': 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Qd3 e5 dxe5 Qa5+ Bd2 Qxe5 O-O-O Nxe4'
 };
-const matingLessons = new Set(['pastor', 'pasillo', 'mate-coz', 'doble-jaque', 'mate-dama', 'mate-torre']);
-assert.equal(lessons.length, 20);
+const matingLessons = new Set(['primer-mate', 'pastor', 'pasillo', 'mate-coz', 'doble-jaque', 'mate-dama', 'mate-torre']);
+const beginners = ['primera-jugada', 'primera-captura', 'torre', 'alfil', 'dama', 'caballo',
+  'rey', 'primer-jaque', 'evitar-jaque', 'primer-mate'];
+assert.deepEqual(lessons.filter(l => l.section === 'Desde cero').map(l => l.id), beginners);
+assert.deepEqual(lessons.slice(0, beginners.length).map(l => l.id), beginners);
+assert.deepEqual(lessons.slice(beginners.length).map(l => l.id), [
+  'pastor', 'defensa-pastor', 'italiana', 'enroque-corto', 'enroque-largo', 'captura-peon',
+  'al-paso', 'bloqueo', 'pasillo', 'doble', 'clavada', 'enfilada', 'descubierta', 'mate-coz',
+  'doble-jaque', 'promocion', 'mate-dama', 'mate-torre', 'oposicion', 'subpromocion'
+]);
 assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length);
+
+function checkText(lesson) {
+  const {id, title, section, description, level, summary, steps} = lesson;
+  for (const text of [title, section, description, level, summary,
+    ...steps.flatMap(s => [s.prompt, s.hint, s.explanation])]) {
+    assert.equal(typeof text, 'string', id);
+    assert(text.trim() && text.trim() === text && text === text.normalize('NFC'), id);
+    assert.doesNotMatch(text, /[\u0000-\u001f\ufffdÃÂ]|â€|ðŸ|\b(?:undefined|null|NaN)\b|\[object Object\]/u, id);
+    assert.doesNotMatch(text, /\b[a-z](?:[09]|\d{2})\b|\b[i-z]\d\b/i, id);
+  }
+  if (id === 'doble') {
+    const text = JSON.stringify(steps);
+    assert.doesNotMatch(text, /a8/);
+    assert.match(steps[0].explanation, /c7.*e8.*a6.*d7.*cuatro/);
+    assert.match(steps[1].explanation, /a6.*b4/);
+  }
+}
+
+// Las soluciones de cada objetivo inicial deben coincidir con TODAS las opciones
+// legales que lo cumplen, incluso si hay dos maneras de dar o quitar el jaque.
+function checkBeginner(g, id, index, solutions) {
+  const legal = g.moves({verbose: true});
+  const matching = fn => legal.filter(fn).map(m => m.lan).sort();
+  const captures = (type, victim) => matching(m => m.piece === type && m.captured === victim);
+  let valid;
+  switch (id) {
+    case 'primera-jugada':
+      assert.equal(g.get('e1').type, 'k');
+      assert(!g.get('e3') && !g.get('e4'));
+      valid = matching(m => m.from === 'e2' && m.isBigPawn());
+      break;
+    case 'primera-captura':
+      valid = captures('p', 'p');
+      assert(examine(g, 'exd5', b => b.moves({square:'d8'}).includes('Qxd5')));
+      break;
+    case 'torre':
+      valid = captures('r', index === 0 ? 'n' : 'p');
+      break;
+    case 'alfil': {
+      valid = matching(m => m.piece === 'b' && m.isCapture());
+      assert.deepEqual(g.get('e3'), {color:'w', type:'p'});
+      assert(!g.moves({square:'c1'}).includes('Bxg5'));
+      const clear = new Chess(g.fen());
+      clear.remove('e3');
+      assert(clear.moves({square:'c1'}).includes('Bxg5'));
+      break;
+    }
+    case 'dama':
+      valid = captures('q', index === 0 ? 'r' : 'p');
+      break;
+    case 'caballo':
+      assert.deepEqual(g.get('d5'), {color:'b', type:'q'});
+      valid = matching(m => m.piece === 'n' && examine(g, m, b => b.attackers('d5','w').includes(m.to)));
+      break;
+    case 'rey':
+      assert.deepEqual(g.attackers('e5','b'), ['d6']);
+      assert(!g.isAttacked('d3','b'));
+      valid = captures('k', 'p');
+      break;
+    case 'primer-jaque':
+      valid = movesWhere(g, b => b.inCheck() && !b.isCheckmate());
+      assert.equal(valid.length, 2);
+      break;
+    case 'evitar-jaque':
+      assert.deepEqual(g.attackers('e1','b'), ['e8']);
+      valid = matching(() => true);
+      assert.equal(valid.length, 2);
+      break;
+    case 'primer-mate':
+      for (const sq of ['g3', 'g4', 'g5']) assert(g.attackers(sq,'w').includes('f4'));
+      valid = movesWhere(g, b => b.isCheckmate());
+      break;
+    default: assert.fail(id);
+  }
+  assert.deepEqual(valid, solutions, id);
+}
+
+function checkFork(g) {
+  assert(g.inCheck() && g.attackers('a6','w').includes('c7'));
+  const escapes = g.moves().sort();
+  assert.deepEqual(escapes, ['Kd7', 'Kd8', 'Ke7', 'Kf8']);
+  let branches = 0;
+  for (const escape of escapes) {
+    g.move(escape);
+    assert.equal(legalMove(g, 'c7a6').san, 'Nxa6');
+    for (const reply of g.moves()) {
+      g.move(reply);
+      assert.match(legalMove(g, 'a6b4').san, /^Nb4\+?$/);
+      assert(!g.isAttacked('b4', 'b'), escape + ' Nxa6 ' + reply + ' Nb4');
+      branches++;
+      g.undo(); g.undo();
+    }
+    g.undo(); g.undo();
+  }
+  assert.equal(branches, 45);
+}
+
 let count = 0;
 for (const lesson of lessons) {
   const { id, fen, steps } = lesson;
+  checkText(lesson);
   const g = new Chess(fen);
   verifyPosition(g);
   if (Object.hasOwn(openings, id)) {
@@ -55,6 +164,11 @@ for (const lesson of lessons) {
     count++;
     const last = index === steps.length - 1;
     const solutions = [step.answer, ...(step.alternatives || [])].sort();
+    if (beginners.includes(id)) checkBeginner(g, id, index, solutions);
+    if (id === 'doble' && index === 0) {
+      assert.deepEqual(g.moves().filter(s => s.endsWith('+')).sort(), ['Nc7+', 'Nf6+']);
+      assert.deepEqual(movesWhere(g, b => b.inCheck() && b.isAttacked('a6','w')), solutions, id);
+    }
     assert(step.prompt && step.hint && step.explanation, id);
     assert.equal(g.turn(), student, id);
     assert.equal(g.isGameOver(), false, id);
@@ -78,14 +192,41 @@ for (const lesson of lessons) {
         !b.moves().includes('Ke7')), solutions, id);
     }
     const played = legalMove(g, step.answer);
+    if (id === 'pastor') assert.deepEqual(g.attackers('f7', 'w'), ['c4']);
+    if (id === 'defensa-pastor') {
+      if (index === 0) assert(g.attackers('h5', 'b').includes('g6'));
+      assert(!g.moves().some(san => san.startsWith('Qxf7')));
+    }
+    if (id === 'italiana' && index === 1) assert(g.attackers('e5','w').includes('f3'));
+    if (id === 'italiana' && index === 2) {
+      assert(!g.get('f1') && !g.get('g1'));
+      for (const sq of ['f7','d5']) assert(g.attackers(sq,'w').includes('c4'));
+    }
+    if (id === 'enroque-corto') {
+      assert(played.isKingsideCastle());
+      assert.equal(g.get('g1').type, 'k');
+      assert.equal(g.get('f1').type, 'r');
+    }
+    if (id === 'enroque-largo') {
+      assert(played.isQueensideCastle());
+      assert.equal(g.get('c8').type, 'k');
+      assert.equal(g.get('d8').type, 'r');
+    }
+    if (id === 'captura-peon') assert(g.moves({square:'f3'}).includes('Nxd4'));
     if (id === 'al-paso') assert(played.isEnPassant() && !g.get('d5'));
     if (id === 'clavada') {
       assert(g.isAttacked('d5', 'b'));
       assert(!g.moves({square: 'e7'}).length);
     }
-    if (id === 'doble' && index === 0) {
-      assert(g.inCheck() && g.attackers('a8', 'w').includes('c7'));
-      for (const move of g.moves()) assert(examine(g, move, b => b.moves().includes('Nxa8')));
+    if (id === 'doble' && index === 0) checkFork(g);
+    if (id === 'enfilada' && index === 0) {
+      assert(g.inCheck());
+      for (const escape of g.moves()) {
+        assert(examine(g, escape, b => b.moves({square:'a7'}).includes('Rxh7')));
+      }
+    }
+    if (id === 'oposicion' && index === 1) {
+      for (const sq of ['e5','e6','e7']) assert(g.attackers(sq, 'w').includes('f6'));
     }
     if (id === 'descubierta' && index === 0) {
       assert(g.inCheck() && g.attackers('a8', 'w').includes('a1'));
@@ -98,9 +239,12 @@ for (const lesson of lessons) {
     }
     if (id === 'subpromocion') assert.deepEqual(g.moves(), ['Ka6']);
     if (step.reply) legalMove(g, step.reply);
+    if (id === 'defensa-pastor' && index === 0) assert(g.attackers('f7','w').includes('f3'));
+    if (id === 'italiana' && index === 1) assert(g.attackers('e5','b').includes('c6'));
   }
   assert.equal(g.isCheckmate(), matingLessons.has(id), id);
 }
+assert.equal(count, 42);
 console.log(lessons.length, 'lecciones y', count, 'turnos de alumno validados.');
 
 const exercises = JSON.parse(await readFile(new URL('./dist/puzzles.json', import.meta.url), 'utf8'));

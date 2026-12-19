@@ -89,10 +89,16 @@ small { font-size: .875rem; color: var(--muted); line-height: 1.45 }
 .tool { width: 2.5rem; height: 2.5rem; color: #40574e }
 .tool:hover:enabled { color: var(--forest); background: #e1ebe2 }
 .tool .icon { width: 1.33rem; height: 1.33rem }
-.select { position: relative; display: inline-flex; min-width: 0 }
-.select .icon { position: absolute; right: .75rem; top: 50%; width: 1.05rem; transform: translateY(-50%); pointer-events: none }
+.select { position: relative; display: inline-flex; min-width: 0; max-width:100% }
+.select > .icon { display:none }
+@supports (appearance:none) or (-webkit-appearance:none) {
+  .select > select { -webkit-appearance:none; appearance:none; background-image:none }
+  .select > select + .icon {
+    display:block; position:absolute; right:.75rem; top:50%; width:1.05rem;
+    transform: translateY(-50%); pointer-events:none
+  }
+}
 select {
-  appearance: none;
   border-radius: .65rem;
   border: 1px solid #cedbd3;
   background: white;
@@ -146,6 +152,7 @@ nav button[aria-current]::after {
 .controls, .turn, .section { display: flex; gap: .6rem; align-items: center; font-weight: 670 }
 .controls { gap: .3rem }
 .section { white-space: nowrap }
+.tools .section { white-space:normal }
 .section .icon { color: var(--grass) }
 .disk { display: inline-block; flex: none; width: 1.18rem; height: 1.18rem; border-radius: 50%; border: 1.5px solid #2e443c }
 .disk.w { background: #fff; box-shadow: inset 0 -3px #e6e9e3 }
@@ -154,6 +161,7 @@ nav button[aria-current]::after {
 #board {
   grid-area: board;
   display: grid;
+  position: relative;
   width: 100%;
   aspect-ratio: 1;
   grid-template-rows: repeat(8,1fr);
@@ -176,8 +184,18 @@ nav button[aria-current]::after {
   height: 100%;
   line-height: 1;
 }
-.light { background: var(--light); color: #407259 }
-.dark { background: var(--dark); color: #f1f5df }
+.light { background:var(--light); color:#2f5c46 }
+.dark { background:var(--dark); color:#0d281f }
+[data-finish=walnut] .sq { --light:#f5dcad; --dark:#bb8d66; color:#30190a }
+[data-finish=alabaster] .sq { --light:#ebf0f3; --dark:#8c9fb8; color:#142439 }
+.move-layer { position:absolute; inset:0; z-index:1; pointer-events:none }
+.move-layer span { position:absolute; width:12.5%; height:12.5%; background:#fadd5e69 }
+.in-motion .sq:is(.last,.mark,.check) { background-image:none; box-shadow:none }
+.move-layer img {
+  position:absolute; width:11%; height:11%;
+  filter:drop-shadow(0 .32cqw .15cqw #17392c24)
+}
+.in-motion .sq img { visibility:hidden }
 .sq img {
   pointer-events: none;
   position: absolute;
@@ -186,7 +204,7 @@ nav button[aria-current]::after {
   inset: 6%;
   filter: drop-shadow(0 .32cqw .15cqw #17392c24);
 }
-.file,.rank { position: absolute; font-size: clamp(.66rem,2.29cqw,1rem); line-height: 1; pointer-events: none; font-weight: 730 }
+.file,.rank { position: absolute; z-index:2; font-size: clamp(.68rem,2.32cqw,1.05rem); line-height: 1; pointer-events: none; font-weight: 780 }
 .file { right: 6%; bottom: 4% }
 .rank { left: 6%; top: 4% }
 .locked .sq { cursor: default }
@@ -194,6 +212,7 @@ nav button[aria-current]::after {
 .sq.mark { box-shadow: inset 0 0 0 .75cqw #efab29; background-image: linear-gradient(#ffc94f75,#ffc94f75) }
 .sq.selected { background: #edcf64; color: #5d4918 }
 .sq.check { background-image: radial-gradient(circle,#fc8d7b 25%,#de524bd9 48%,transparent 80%) }
+.sq:is(.check,.last,.selected,.mark,.capture) :is(.rank,.file) { color:#10221a; background:#fff3cb; border-radius:.18em }
 .sq.target:after,.sq.capture:after { content: ""; position: absolute; border-radius: 50% }
 .sq.target:after { inset: 34%; background: #17453565 }
 .sq.capture:after { inset: 2%; border: .85cqw solid #164b3c70 }
@@ -303,7 +322,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
 .choice input { position: absolute; width:1px; opacity:0 }
 .choice span { display:flex; align-items:center; justify-content:center; padding:.75rem; gap:.6rem; border:1px solid var(--line); border-radius:.6rem; cursor:pointer }
 .choice input:checked+span { background:var(--mint); border-color:var(--grass); color:var(--forest) }
-#new-game select { padding: .68rem }
+#new-game select { padding:.68rem 2.25rem .68rem .68rem }
 #new-game p { margin-top:1rem; color:var(--muted) }
 #new-game button { margin-top:1.45rem }
 .promotions { display:grid; grid-template-columns:repeat(4,1fr); gap:.35rem }
@@ -400,6 +419,80 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .actions .primary,.actions .secondary { padding-inline:.6rem; font-size:.93rem }
   .promotions { grid-template-columns:repeat(2,1fr) }
   .promotions img { max-width:4rem }
+}
+@media (max-width:360px) {
+  :root { --header:3.3rem; --margin:.45rem; --width:calc(100vw - 1rem) }
+  #work { row-gap:.4rem }
+  .mast .wordmark { font-size:1.04rem }
+  .mast .coach { padding-inline:.55rem }
+  .mast .coach .icon { display:none }
+  nav button { font-size:.84rem; min-height:3.15rem }
+  .meta { gap:.45rem }
+  .meta .plain { padding-inline:.6rem }
+  .section { gap:.3rem; font-size:.89rem }
+  .category { flex-wrap:wrap; gap:.3rem }
+  .actions { flex-wrap:wrap }
+  .actions button { padding-inline:.55rem }
+  .content { padding:.85rem }
+  .content h1 { font-size:1.54rem }
+  .metrics { gap:.5rem }
+  .topic { gap:.35rem }
+  .choice span { gap:.4rem; padding:.62rem .43rem }
+  .block { padding:.9rem }
+}
+@media (max-width:300px) {
+  .mast .wordmark { white-space:normal }
+  .mast .wordmark img,.section .icon { display:none }
+  .controls,.actions,.meta,.colors { flex-wrap:wrap }
+  .colors,.metrics { grid-template-columns:1fr }
+  .topic { grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
+  .topic progress { display:none }
+  nav { display:grid; grid-template-columns:repeat(2,1fr) }
+  nav button { width:100%; min-height:2.2rem }
+  nav button .icon { display:none }
+  .meta .section { white-space:normal }
+}
+/* On tablets the header fits all sections. Keep navigation off the lesson buttons. */
+@media (min-width:44rem) and (max-width:880px),
+       (min-width:40rem) and (max-height:34rem) and (orientation:landscape) {
+  .mast-inner { width:min(72rem,100% - 2rem); display:flex; gap:.65rem; justify-content:space-between }
+  .mast .wordmark { font-size:1.12rem }
+  .mast .wordmark img { width:2rem; height:2rem }
+  .mast .web-edition,.mast nav .icon { display:none }
+  .mast nav { position:static; height:100%; border:0; gap:1.1rem; padding:0; background:transparent }
+  .mast nav button { font-size:.91rem; min-height:auto; width:auto }
+  .mast nav button[aria-current]::after { top:auto; left:0; right:0; bottom:-1px }
+  .mast .coach { padding:.54rem .8rem }
+  body:not(.expanded) #main { margin-bottom:var(--margin) }
+  html { scroll-padding-bottom:0 }
+}
+/* Keep the board visible while reading long instructions on short screens. */
+@media (min-width:40rem) and (max-height:34rem) and (orientation:landscape) {
+  :root {
+    --header:2.95rem;
+    --margin:.38rem;
+    --width:min(72rem,100vw - 2rem);
+    --size:clamp(16rem,100svh - 6.65rem,min(49vw,100vw - 23rem))
+  }
+  body:not(.expanded) #work {
+    display:grid; grid-template-columns:var(--size) minmax(0,1fr);
+    grid-template-areas:"tools meta" "board panel"; gap:.3rem 1rem;
+  }
+  #work .content { padding:.9rem 1.05rem }
+  #work .content h1 { margin-top:.4rem; font-size:1.55rem }
+  #work .prompt { margin-top:.55rem; padding:.6rem .8rem }
+  #work .landscape { display:none }
+  #work .description { font-size:1rem }
+  #work .actions { padding-top:.7rem }
+  #work .actions button { min-height:2.55rem; padding-block:.55rem }
+  #work .panel { height:var(--size); overflow-y:auto; overscroll-behavior:contain }
+  #work .score { min-height:5.5rem; margin-top:.55rem }
+  #work .meta { min-height:2.45rem }
+  #progress { margin-top:1rem }
+}
+@media (min-width:40rem) and (max-width:44rem) and (max-height:34rem) {
+  .mast nav { gap:.7rem }
+  .mast .coach .icon,.mast .wordmark img { display:none }
 }
 @media (prefers-reduced-motion:reduce) {
   *,*::before,*::after { transition:none !important; animation:none !important }
