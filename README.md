@@ -2,7 +2,7 @@
 
 Aprende ajedrez en español con **34 lecciones**, **1.140 ejercicios de Lichess** y **siete niveles de juego**. Puedes elegir entre un tablero clásico en 2D y uno en 3D, probar variantes y practicar con posiciones de tus propias partidas.
 
-La web es independiente de [Chess Academy Rust](https://github.com/wandoth1/chess-academy-rust). Las reglas, los rivales y el análisis se ejecutan en el navegador. La academia funciona sin cuentas, sin servidor de aplicaciones y sin claves de API. La integración con ChatGPT es opcional.
+La web es independiente de [Chess Academy Rust](https://github.com/wandoth1/chess-academy-rust). Las reglas, los rivales y el análisis se ejecutan en el navegador. La academia funciona sin cuentas, sin servidor de aplicaciones y sin claves de API. Las herramientas WebMCP son opcionales.
 
 ## Ejecutar y probar
 
@@ -42,30 +42,25 @@ La interfaz usa R, D, T, A y C para rey, dama, torre, alfil y caballo. El PGN y 
 
 ## Entrenador
 
-Pulsa **Entrenador** para conversar junto al tablero. El chat lee la posición visible y el historial de ese tablero. Escribe «¿Quién defiende f7?», «¿Y por qué?», «¿Qué hizo mi rival?» o «¿Y si juego Cf3?». También entiende coordenadas como `g1f3`. Pulsa Intro para enviar o Mayús+Intro para cambiar de línea. El chat nunca ejecuta las jugadas que propones.
+Abre **Entrenador** para trabajar con el tablero visible. Puedes seguir moviendo y cerrar el panel con la cruz o con **Esc**. La academia utiliza las reglas del tablero y el motor de ajedrez Stockfish en tu dispositivo. No necesita instalar un modelo de lenguaje ni conectar un servidor local de IA.
 
-El **modo básico** combina preguntas en español, reglas del ajedrez y Stockfish. Su vocabulario es limitado. Tras un mate, pregunta «¿Fue buena mi jugada?» para comentar el remate o «¿Qué pude hacer mejor?» para revisar la decisión anterior. Si hay una defensa que evitaba ese mate inmediato, puedes estudiarla sin modificar la partida.
+- **Aprender y Ejercicios** ofrecen tres pistas progresivas. El análisis y las variantes se habilitan al completar la actividad si la posición permite seguir jugando.
+- **Explicar última jugada** parte de la posición anterior al movimiento seleccionado. En el historial puedes retroceder y regresar a la partida sin modificar las jugadas.
+- **Piezas atacadas** señala tus piezas bajo ataque y explica qué pieza rival las amenaza. Una pieza clavada también puede atacar una casilla, aunque la captura sea ilegal.
+- **Fin de la partida** explica el mate o el motivo de las tablas. Si existía una defensa contra un mate inmediato, muestra un ejemplo legal. Evitar el mate en una no garantiza salvar la partida.
+- **Progreso** abre la sesión de práctica de hoy.
 
-### Conversación opcional con Gemma
-
-En **Jugar → Entrenador → Activar Gemma**, confirma el uso de Ollama en tu propio equipo. Puedes escribir «Me quedo en blanco si me frenan el ataque. ¿Qué practicarías conmigo?» y continuar el hilo. Al recargar se vuelve al modo básico. Las lecciones, los ejercicios y el progreso mantienen la ayuda guiada.
-
-- Hace falta tener Ollama en marcha en `127.0.0.1:11434` y una copia local de `gemma3:1b` o `gemma3:4b`. La academia no instala ni descarga modelos. Si detecta los dos, empieza por el de 1B. No usa el modelo integrado del navegador.
-- Se solicita CPU con tres hilos, cero capas en GPU, contexto de 2.048 tokens y liberación del modelo tras cada respuesta. Cada consulta vuelve a cargar el modelo, lo que puede tardar varios segundos y consumir varios GB de RAM. El botón de parar cancela la espera.
-- El navegador consulta los modelos locales al activar la opción. Para contestar, envía a Ollama en el mismo equipo la pregunta, datos de las piezas, hasta veinte medias jugadas, ejemplos del tablero y fragmentos de los últimos seis mensajes de ese diálogo con IA. El modo básico y otras partidas quedan fuera. El modelo propone una opinión y puede elegir un ejemplo calculado por la academia. Las frases generadas pueden contener errores. Si la respuesta no pasa las comprobaciones, se avisa en el chat.
-- Para probarlo en tu ordenador, usa `npm start` y abre la dirección local indicada en la terminal. Desde un alojamiento HTTPS, [Ollama debe admitir ese origen concreto](https://docs.ollama.com/faq#how-can-i-allow-additional-web-origins-to-access-ollama) y el navegador debe permitir la conexión local. Si falta acceso, el entrenador básico sigue funcionando. La academia no modifica los permisos del sistema.
-
-El chat pide permiso antes de prestar ayuda específica en una partida sin asistencia. Al aceptarla, la partida queda marcada como asistida. En los ejercicios abiertos, pedir una pista por chat requiere confirmación y sigue las mismas reglas de puntuación que el botón de pista. El historial de conversación permanece en memoria durante esa actividad y se puede borrar desde las opciones del entrenador. No se guarda en el perfil, las copias ni el PGN.
+Durante una partida sin asistencia, el entrenador pide permiso antes de explicar la última jugada o marcar piezas atacadas. Al aceptar y recibir la ayuda, la partida queda registrada como asistida. Revisar una partida ya terminada no altera el resultado.
 
 - **Analizar** explica una recomendación a partir de jugadas legales. La valoración en peones de la posición se expresa desde el punto de vista de las blancas. Las comparaciones identifican el bando al que se refiere cada puntuación. El motor calcula durante un tiempo limitado y sus estimaciones pueden cambiar.
-- **Probar variante** abre otro tablero para explorar hasta 12 jugadas sin alterar la partida. En lecciones y ejercicios, el análisis se habilita una vez completada la actividad. Analizar una partida en curso, pedir al chat que juegue o deshacer jugadas deja constancia de la ayuda en la partida.
+- **Probar variante** abre otro tablero para explorar hasta 12 jugadas sin alterar la partida. En lecciones y ejercicios, el análisis se habilita una vez completada la actividad. Analizar una partida en curso, aceptar una jugada de un agente externo o deshacer jugadas deja constancia de la ayuda en la partida.
 - **Revisar partida** busca mates en una omitidos con las reglas del tablero. Examina además hasta 18 decisiones con Stockfish y vuelve a verificar las mejoras más claras. Propone hasta tres retos por revisión, dando prioridad al mate inmediato. Las búsquedas tienen límites de nodos y tiempo, por lo que pueden pasar por alto oportunidades. Una partida puede no generar ninguno. Se conservan hasta 30 en **Mis retos**. Al volver a abrir un reto guardado en una sesión anterior, el motor comprueba de nuevo la posición antes de dar pistas o proponer una mejora. Los retos no alteran el nivel interno. El calendario se conserva si cambia la respuesta recomendada. **Comparar jugadas** y **Reconstruir la jugada** parten de la jugada de la partida, incluso si fallaste el primer reintento.
 
-Para usar ChatGPT por separado, abre la academia en un navegador compatible con WebMCP y pídele a ChatGPT que te guíe con tu cuenta. También puedes usar **Entrenador → Opciones → Copiar posición**. La academia no envía tus preguntas a ChatGPT ni llama a una API de IA de pago.
+### WebMCP
 
-> Mira mi posición y ayúdame a encontrar la amenaza. Hazme una pregunta cada vez y comprueba la variante antes de explicarla.
+Un agente externo compatible puede consultar el tablero mientras la página está abierta. La academia no utiliza una API de IA de pago.
 
-Las [nueve herramientas de WebMCP](dist/mcp.js) leen el tablero o el resumen de progreso, comprueban variantes legales, estudian una jugada sin ejecutarla, marcan casillas, muestran pistas, juegan durante el turno del alumno y permiten analizar una posición o una variante con el motor local. Las acciones usan la versión de la posición y rechazan solicitudes obsoletas. El alumno confirma cada pista, movimiento o análisis de una partida en curso solicitado por el chat. La petición caduca a los 15 segundos. Los ejercicios y las lecciones pendientes no admiten consultas de variantes. La IA puede equivocarse incluso cuando la secuencia es legal.
+Las [nueve herramientas de WebMCP](dist/mcp.js) leen el tablero o el resumen de progreso, comprueban variantes legales, estudian una jugada sin ejecutarla, marcan casillas, muestran pistas, juegan durante el turno del alumno y permiten analizar una posición o una variante con el motor local. Las acciones usan la versión de la posición y rechazan solicitudes obsoletas. El alumno confirma cada pista, movimiento o análisis de una partida en curso solicitado por el agente. La petición caduca a los 15 segundos. Los ejercicios y las lecciones pendientes no admiten consultas de variantes. La IA puede equivocarse incluso cuando la secuencia es legal.
 
 ## Guardado, repasos y límites
 
@@ -73,7 +68,7 @@ El nivel empieza en 800 puntos y se ajusta según la dificultad. Solo puntúan l
 
 IndexedDB conserva el progreso, los retos y la última partida por navegador y origen. La copia incluye las preferencias de vista, acabado, calidad y sonido. Usa **Progreso → Exportar** antes de cambiar de dispositivo, borrar datos o cambiar de dominio. **Restaurar** comprueba la copia y avisa si hay registros dañados o retirados. Dos pestañas no fusionan los datos. Si hay un conflicto se detiene el guardado para que puedas exportar tu sesión. Una recarga sin almacenamiento disponible pierde los cambios locales.
 
-**Progreso → Preparar sin conexión** descarga los recursos del sitio, incluido Stockfish (unos 9 MB en total), y solicita almacenamiento persistente si el navegador lo permite. Abre de nuevo la misma dirección para practicar sin red. La disponibilidad de la instalación y la conservación de la caché dependen del navegador. Cierra las pestañas de la academia para que se active una actualización pendiente. La copia de progreso sigue siendo necesaria. El chat externo requiere conexión.
+**Progreso → Preparar sin conexión** descarga los recursos del sitio, incluido Stockfish (unos 9 MB en total), y solicita almacenamiento persistente si el navegador lo permite. Abre de nuevo la misma dirección para practicar sin red. La disponibilidad de la instalación y la conservación de la caché dependen del navegador. Cierra las pestañas de la academia para que se active una actualización pendiente. La copia de progreso sigue siendo necesaria.
 
 Las tablas se pueden reclamar en una posición ya alcanzada por triple repetición o 50 jugadas. La quíntuple repetición y las 75 jugadas producen tablas automáticas, con prioridad para el mate. Se reconocen los casos estándar de material insuficiente de chess.js. Quedan fuera las reclamaciones anticipadas con jugada anunciada y la detección exhaustiva de todas las posiciones muertas.
 

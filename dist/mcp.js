@@ -49,13 +49,13 @@ function position(state) {
   return {
     version, mode, color, goal, hint, history, marks, status, fen, terminal,
     complete: Boolean(state.complete), over: Boolean(state.over), browsing:Boolean(state.browsing),
-    canAnalyze: Boolean(canAnalyze(state)), canStudy: canStudy(state),
+    canAnalyze: Boolean(canAnalyze(state)), canStudy: !terminal && canStudy(state),
     pieces: board.board().flat().filter(Boolean).map(({square,type,color})=>({square,type,color})),
     turn: board.turn(), check: board.inCheck(), checkmate: board.isCheckmate(),
     stalemate: board.isStalemate(), legalMoves: legal.map(m => m.lan),
     // SAN would highlight the answer to an active mate-in-one with '#'.
     ...(canAnalyze(state) ? {legalSan:legal.map(m => m.san)} : {}),
-    canPlayViaTool: mode === 'play' && !state.browsing && !state.over && canMove
+    canPlayViaTool: mode === 'play' && !state.browsing && !terminal && canMove
   };
 }
 
@@ -151,8 +151,13 @@ function tutorTools(bridge, signal) {
       'Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.',
       {version, squares}, false, ({version, squares}) => updated(bridge.mark(squares.slice(), version))),
     tool('chess_request_hint',
-      'Muestra al alumno la siguiente pista de la interfaz. Puede afectar al resultado del ejercicio. Úsala solo si pide una pista.',
-      {version}, false, ({version}) => updated(bridge.hint(version))),
+      'Pide confirmación al alumno antes de mostrar la siguiente pista de una lección o ejercicio. Puede afectar al resultado o revelar la jugada. Úsala solo si pide una pista.',
+      {version}, false, ({version}, state) => {
+        if (!['learn','puzzles'].includes(state.mode) || state.browsing || state.complete || !state.canMove) {
+          throw new Error('No hay pistas disponibles en esta posición.');
+        }
+        return updated(bridge.hint(version));
+      }),
     tool('chess_make_move',
       'Pide confirmación al alumno y juega la jugada UCI solicitada en su partida. Solo en modo play. La partida contará como asistida.',
       {version, move: uci}, false, async ({version, move}, state) => {

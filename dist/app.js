@@ -5,6 +5,7 @@ import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
 
+let deciding=false
 const io={
   download(filename,text,type) {
     const a=document.createElement('a')
@@ -16,24 +17,24 @@ const io={
   preferences,applyPreferences,
   confirm(text,{expires=false}={}) {
     const dialog=document.querySelector('#decision')
-    if(document.querySelector('dialog[open]')) return false
+    // close() removes [open] before the close event delivers the decision.
+    // Never let a second request reuse the first one's pending answer.
+    if(deciding || document.querySelector('dialog[open]')) return false
     const seconds=15
     document.querySelector('#question').textContent=text+(expires?' La solicitud caduca en '+seconds+' segundos.':'')
     dialog.returnValue='no'
     dialog.querySelectorAll('button').forEach(button=>button.onclick=()=>dialog.close(button.value))
     dialog.showModal()
+    deciding=true
     const deadline=expires?performance.now()+seconds*1000:Infinity
     return new Promise(resolve=>{
       const timer=expires?setTimeout(()=>dialog.close('no'),seconds*1000):null
       dialog.addEventListener('close',()=>{
         clearTimeout(timer)
+        deciding=false
         resolve(dialog.returnValue==='yes' && performance.now()<deadline)
       },{once:true})
     })
-  },
-  async copy(text) {
-    try { await navigator.clipboard.writeText(text); return true }
-    catch { window.prompt('Copia el contexto para usarlo en ChatGPT.',text); return false }
   }
 }
 

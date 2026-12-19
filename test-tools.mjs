@@ -8,7 +8,6 @@ import {Chess} from './dist/vendor/chess.js';
 import {Engine} from './dist/engine.js';
 import {registerTutor} from './dist/mcp.js';
 import {reviewGame,compareMoves} from './dist/coach.js';
-import {academy} from './dist/academy.js';
 
 const start = new Chess().fen();
 const abortError = {name: 'AbortError'};
@@ -158,13 +157,15 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   const tools = new Map();
   const statuses = [];
   let state = {
-    version: 'v1', mode: 'puzzles', color:'w', canMove: true, fen: start, marks: [], solution: ['d2d4']
+    version: 'v1', mode: 'puzzles', color:'w', canMove: true, fen: start, marks: [], solution: ['d2d4'],
+    profile:'privado', historyKeys:['privado'], model:'privado', messages:['privado']
   };
   let analyses = 0;
   const bridge = {
     status: value => statuses.push(value),
     read: () => state,
-    progress: () => ({lessons: 1, themes: [], records: {private: true}}),
+    progress: () => ({lessons: 1, themes: [{theme:'Centro',solved:1,total:2,items:['privado']}],
+      records: {private: true}, challenges:['privado'], match:'privado'}),
     mark: (marks, version) => { assert.equal(version, state.version); state.marks = marks; return state; },
     hint: () => { state.hint = 'Observa el centro'; return state; },
     move: (uci, version) => {
@@ -193,17 +194,37 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   const unregister = registerTutor(bridge);
   await tick();
   assert.equal(statuses.at(-1), 'available');
-  assert.equal(tools.size, 9);
+  const contracts = {
+    get_position: [], get_progress: [], try_line:['version','moves'], study_move:['version','move'],
+    mark_squares:['version','squares'], request_hint:['version'], make_move:['version','move'],
+    analyze_position:['version'], evaluate_line:['version','moves']
+  };
+  assert.deepEqual([...tools.keys()].sort(),Object.keys(contracts).map(name=>'chess_'+name).sort());
   const call = (name, args = {}) => tools.get('chess_' + name).execute(args);
   const position = await call('get_position');
   const {version} = position;
+  for (const [name,fields] of Object.entries(contracts)) {
+    const {inputSchema,annotations}=tools.get('chess_'+name);
+    assert.deepEqual(Object.keys(inputSchema.properties),fields);
+    assert.deepEqual(inputSchema.required,fields);
+    assert.equal(inputSchema.additionalProperties,false);
+    assert.equal(annotations.readOnlyHint,['get_position','get_progress','try_line','study_move'].includes(name));
+    const inputs={version,move:'d2d4',moves:['d2d4'],squares:[]};
+    const valid=Object.fromEntries(fields.map(key=>[key,inputs[key]]));
+    for (const extra of ['prompt','model','publish','url']) {
+      await assert.rejects(call(name,{...valid,[extra]:'privado'}),/Parámetros inválidos/);
+    }
+  }
   assert.equal(position.legalMoves.length, 20);
   assert.equal(position.color, 'w');
   assert.equal(position.pieces.length, 32);
   assert.equal(position.canAnalyze,false);
   assert.ok(!('legalSan' in position));
   assert.ok(!('solution' in position));
-  assert.ok(!('records' in await call('get_progress')));
+  const summary=await call('get_progress');
+  assert.ok(!('records' in summary));
+  assert.deepEqual(summary.themes,[{theme:'Centro',solved:1,total:2}]);
+  assert.doesNotMatch(JSON.stringify({position,summary}),/privado/);
   const mateLine = ['f2f3','e7e5','g2g4','d8h4'];
   await assert.rejects(call('try_line',{version,moves:mateLine}),/Completa/);
   await assert.rejects(call('study_move',{version,move:'e2e4'}),/Completa/);
@@ -229,6 +250,7 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   await assert.rejects(call('analyze_position', {version}));
   assert.equal(analyses,0);
   state.complete = true;
+  await assert.rejects(call('request_hint',{version}),/No hay pistas/);
   const line = await call('try_line', {version, moves:mateLine});
   assert.ok(line.checkmate);
   assert.equal(line.san.at(-1), 'Qh4#');
@@ -266,6 +288,7 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   assert.deepEqual((await call('get_position')).marks, ['e4']);
   assert.ok((await call('request_hint', {version})).hint);
   state.mode = 'play';
+  await assert.rejects(call('request_hint',{version}),/No hay pistas/);
   state.browsing = true;
   const preview = await call('get_position');
   assert.equal(preview.canPlayViaTool,false);
@@ -291,15 +314,29 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
     return {version,analysis:'Resultado tardío'};
   };
   await assert.rejects(call('analyze_position', {version:'v2'}),/desactualizada/);
+  state.mode = 'progress';
+  assert.deepEqual(await call('get_position'),{mode:'progress',version:'v3',fen:null,status:undefined});
+  await assert.rejects(call('mark_squares',{version:'v3',squares:['a1']}),/Abre una posición/);
+  const old=tools.get('chess_get_position');
   unregister();
   assert.equal(tools.size, 0);
+  await assert.rejects(old.execute({}),abortError);
   document.modelContext.registerTool = async () => { throw new Error('registration denied'); };
   registerTutor(bridge);
   await tick();
   assert.equal(statuses.at(-1), 'error');
 });
 
-test('Real academy bridge: MCP consent, turn and hypothetical analysis without moving pieces', async t => {
+test('WebMCP en la academia requiere consentimiento y no activa modelos, red ni publicación', async t => {
+  const unexpected=[];
+  t.mock.method(globalThis,'fetch',async()=>{unexpected.push('fetch');throw Error('Red no permitida')});
+  for (const [object,key] of [[globalThis,'LanguageModel'],[navigator,'sendBeacon'],
+    [navigator,'clipboard'],[navigator,'share'],[globalThis,'open']]) {
+    const old=Object.getOwnPropertyDescriptor(object,key);
+    Object.defineProperty(object,key,{configurable:true,get(){unexpected.push(key);return undefined;}});
+    t.after(()=>{if(old) Object.defineProperty(object,key,old); else delete object[key];});
+  }
+  const {academy}=await import('./dist/academy.js');
   const tools = new Map();
   globalThis.document = {modelContext:{registerTool(tool){ tools.set(tool.name,tool.execute); }}};
   let agree = false, calls = 0, view;
@@ -313,18 +350,40 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   }};
   const lessons = [{id:'demo',fen:start,title:'Centro',steps:[{answer:'e2e4',prompt:'Avanza'}]}];
   const puzzles = [{id:'sample',rating:800,fen:start,theme:'Centro',moves:['e2e4','e7e5']}];
-  const ui = academy({lessons,puzzles,engine,render(s){view=s},
-    io:{confirm:message=>{confirmations.push(message);return agree}}});
+  const ui = academy({lessons,puzzles,engine,render(s){view=s},io:{
+    download(){unexpected.push('download')},
+    confirm(message,options) {
+      assert.equal(options?.expires,true);
+      assert.match(message,/agente externo/i);
+      confirmations.push(message);
+      return agree;
+    }
+  }});
   const unregister = registerTutor(ui.bridge);
   t.after(() => { ui.dispatch('mode','learn'); unregister(); delete globalThis.document; });
   const run = (name,args={}) => tools.get('chess_'+name)(args);
   const version = async () => (await run('get_position')).version;
   ui.dispatch('mode','puzzles');
+  const pendingHint=Promise.withResolvers();
+  agree=pendingHint.promise;
+  const staleHint=run('request_hint',{version:await version()});
+  ui.dispatch('mode','learn');
+  pendingHint.resolve(true);
+  await assert.rejects(staleHint);
+  ui.dispatch('mode','puzzles');
+  agree=false;
   await assert.rejects(run('request_hint',{version:await version()}));
+  assert.match(confirmations.at(-1),/pista.+ayuda/);
+  assert.equal((await run('get_position')).hint,null);
   assert.equal((await run('get_progress')).attempts,0);
   agree = true;
   await run('request_hint',{version:await version()});
   assert.equal((await run('get_progress')).attempts,1);
+  const second=await run('request_hint',{version:await version()});
+  agree=false;
+  await assert.rejects(run('request_hint',{version:second.version}));
+  assert.match(confirmations.at(-1),/muestra la jugada/);
+  assert.deepEqual(await run('get_position'),second);
   await assert.rejects(run('analyze_position',{version:await version()}));
   assert.equal(calls,0);
   ui.dispatch('square','e7');
@@ -334,6 +393,13 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   assert.ok(res.analysis);
   assert.equal(calls,1);
   ui.dispatch('mode','play');
+  const trial=await run('try_line',{version:await version(),moves:['g1f3']});
+  assert.deepEqual(trial.san,['Nf3']);
+  const study=await run('study_move',{version:await version(),move:'g1f3'});
+  assert.equal(study.san,'Nf3');
+  await run('mark_squares',{version:await version(),squares:['g1','f3']});
+  await run('mark_squares',{version:await version(),squares:[]});
+  assert.equal(calls,1);
   agree = false;
   const before = await version();
   await assert.rejects(run('analyze_position',{version:before}));
@@ -366,8 +432,16 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   assert.equal(view.board.marks.length,2);
   ui.dispatch('newGame',{color:'w',level:1});
   assert.equal(view.play.helped,false);
+  const pendingMove=Promise.withResolvers();
+  agree=pendingMove.promise;
+  const staleMove=run('make_move',{version:await version(),move:'g1f3'});
+  ui.dispatch('newGame',{color:'w',level:1});
+  pendingMove.resolve(true);
+  await assert.rejects(staleMove);
+  assert.equal(view.play.helped,false);
   agree = false;
   await assert.rejects(run('make_move',{version:await version(),move:'g1f3'}));
+  assert.match(confirmations.at(-1),/Cf3.+ayuda/);
   assert.equal((await run('get_position')).fen,start);
   agree = true;
   const played = await run('make_move',{version:await version(),move:'g1f3'});
@@ -375,6 +449,7 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   assert.deepEqual(played.history,['Nf3']);
   assert.equal(played.turn,'b');
   assert.equal(played.color,'w');
+  assert.deepEqual(unexpected,[]);
 });
 test('Registro de las nueve herramientas en el adaptador antiguo de navigator',async t=>{
   const names=[]

@@ -1,3 +1,4 @@
+// Evaluate the visible move from the position in which it was played.
 import { Chess } from './vendor/chess.js'
 import { automaticEnd, endings, key, lookup, names, sanEs, sides } from './game.js'
 import { explainMove, structuredAnalysis } from './coach.js'
@@ -8,6 +9,43 @@ const squares = m => [m.from,m.to]
 const piece = type => (type==='r' || type==='q' ? 'la ' : 'el ')+names[type]
 const other = color => color==='w' ? 'b' : 'w'
 const result = (text,m) => ({text,squares:m ? squares(m) : [],suggested:m?.lan})
+
+// Attack maps include pinned pieces. En passant is exceptional: the captured
+// pawn isn't on the landing square. Only add that threat for an actual legal move.
+export function attackedPieces(board,color) {
+  const ep=board.turn()!==color && board.fen().split(' ')[3]!=='-'?
+    board.moves({verbose:true,piece:'p'}).find(m=>m.isEnPassant()):null
+  const victim=ep && ep.to[0]+ep.from[1]
+  const targets=board.board().flat().filter(p=>p?.color===color).map(p=>({
+    ...p,attackers:board.attackers(p.square,other(color)),covered:board.isAttacked(p.square,color)
+  })).filter(p=>p.attackers.length || p.square===victim)
+  const priority=p=>p.type==='k'?0:p.square===victim?1:p.covered?3:2
+  targets.sort((a,b)=>priority(a)-priority(b))
+  const squares=targets.map(p=>p.square)
+  if(!targets.length) return {title:'Sin ataques directos',text:'Ninguna de tus piezas está bajo ataque directo. Al pensar en tu próxima jugada, comprueba qué casillas dejarías de cubrir.',squares}
+  const first=targets[0]
+  const from=first.attackers.map(sq=>piece(board.get(sq).type)+' de '+sq)
+  const source=new Intl.ListFormat('es').format(from)
+  const text=first.square===victim?'El peón rival de '+ep.from+' puede capturar al paso tu peón de '+victim+
+    '. Al hacerlo, termina en '+ep.to+'. Esta opción solo existe en este turno.':
+    first.type==='k'?'Tu rey está en jaque por '+source+'.':
+    'Tu '+names[first.type]+' de '+first.square+' está bajo el ataque '+('de '+source).replace(/^de el /,'del ')+'. '+
+      (first.covered?'Otra pieza tuya cubre esa casilla.':'Ninguna otra pieza tuya cubre esa casilla.')
+  return {title:targets.length===1?'Una pieza atacada':targets.length+' piezas atacadas',
+    text:text+(targets.length>1?' El rival también apunta a '+new Intl.ListFormat('es').format(squares.slice(1))+'.':'')+
+      (first.type==='k'||first.square===victim?'':' Un ataque no garantiza que la captura sea legal.'),squares}
+}
+
+export async function lastMoveReview(engine,state,signal) {
+  const i=state.moves.length-1
+  const frame=state.frames[i+1], move=state.moves[i]
+  const result=await explainChoice(engine,{fen:state.frames[i].fen,move,historyKeys:state.keys.slice(0,i+1),
+    signal,gameId:'review-'+state.positionId+'-'+i})
+  const san=(Math.floor(i/2)+1)+(frame.color==='w'?'.':'…')+frame.es
+  // The text describes a decision from the mover's point of view. The
+  // highlighted move must be the one played, never a hypothetical alternative.
+  return {title:san+' · Desde el lado de las '+sides[frame.color],text:result.text,squares:[move.slice(0,2),move.slice(2,4)]}
+}
 
 function claim(b,keys) {
   if (keys.filter(k=>k===keys.at(-1)).length>=3) return 'triple repetición'
@@ -154,7 +192,8 @@ function defense(root,chosen,safe) {
   if (!safe.end && response) {
     const after=branch(safe,response)
     if (!after.end && after.b.inCheck()) {
-      const escape=after.b.moves({verbose:true})[0]
+      const replies=after.b.moves({verbose:true})
+      const escape=replies.find(r=>r.to===response.to && r.captured)??replies[0]
       const how=escape.piece==='k' ? 'mover el rey' : escape.captured ? 'responder' : 'bloquear el jaque'
       why='Si sigue '+label(response)+', puedes '+how+' con '+label(escape)+'.'
     } else if (!after.end) why='Ahora '+label(response)+' ni siquiera da jaque.'
@@ -223,7 +262,7 @@ async function consult(root,chosen,b) {
     if (!chosen) return result('Stockfish no pudo calcular una recomendación. '+
       (b.inCheck() ? 'Estás en jaque. Busca una defensa legal.' :
         'Antes de elegir una jugada, comprueba los jaques y las capturas del rival.'))
-    return result('No he podido contrastarlo con Stockfish. '+label(m)+'. '+idea(root,chosen),m)
+    return result('No se pudo contrastar con Stockfish. '+label(m)+'. '+idea(root,chosen),m)
   }
   if (!chosen || best.m===m) {
     const lead=chosen ? label(m)+' coincide con la propuesta de Stockfish.' : 'Stockfish propone '+label(best.m)+'.'

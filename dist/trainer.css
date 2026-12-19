@@ -1,0 +1,114 @@
+.coach[aria-expanded=true] { background:var(--forest); color:white }
+.gallery-mode .coach[aria-expanded=true] { background:#a7e8d6; color:#0a2b28 }
+
+/* Preserve the board geometry. Only the activity column changes. */
+#work .trainer {
+  --inset:clamp(1.05rem,2vw,2rem);
+  --rhythm:clamp(.85rem,1.9svh,1.4rem);
+  padding:0;
+  min-width:0;
+  overflow-wrap:anywhere;
+  container:trainer / inline-size;
+}
+.trainer-head, .trainer-head span, .trainer-working,
+.trainer-history, .trainer-actions { display:flex; align-items:center }
+.trainer-head {
+  justify-content:space-between;
+  padding:.65rem calc(var(--inset) - .55rem) .65rem var(--inset);
+  border-bottom:1px solid var(--line);
+  color:var(--forest);
+}
+.trainer-head span { gap:.6rem; font-weight:730; letter-spacing:-.02em }
+.trainer-head img { width:1.75rem; height:1.75rem }
+.gallery-mode .trainer-head img { filter:brightness(0) invert(92%) sepia(24%) }
+.trainer-head .tool { min-width:2.75rem; min-height:2.75rem }
+.trainer-body {
+  display:flex;
+  flex:1;
+  flex-direction:column;
+  padding:var(--inset) var(--inset) .5rem;
+  line-height:1.48;
+}
+#work #trainer-title { margin:0; font-size:clamp(1.7rem,8.35cqw,2.55rem) }
+.trainer-caption { color:var(--muted); font-weight:560; font-size:.94rem; margin-top:.4rem }
+.trainer-goal,.trainer-working,.trainer-note,.trainer .notice { margin-top:var(--rhythm); text-wrap:pretty }
+.trainer-goal { font-size:clamp(1rem,4cqw,1.2rem) }
+.trainer-working { gap:.65rem; color:var(--forest) }
+.trainer-working .spinner { flex:none }
+#trainer-report {
+  background:var(--mint);
+  padding:.95rem 1.05rem;
+  border-radius:.85rem;
+  margin-top:var(--rhythm);
+}
+#trainer-report p { white-space:pre-line }
+#trainer-report p+h2 { margin-top:.8rem }
+#trainer-report h2 {
+  font:720 1rem/1.35 var(--sans);
+  color:var(--forest);
+  letter-spacing:-.01em;
+  margin-bottom:.38rem;
+}
+.trainer-history {
+  margin-top:.6rem;
+  flex-wrap:wrap;
+  gap:.25rem;
+  border-bottom:1px solid var(--line);
+  padding-bottom:.4rem;
+}
+.trainer-history button {
+  color:var(--forest);
+  padding:.4rem .65rem;
+  min-height:2.75rem;
+  font-size:.88rem;
+  border-radius:.48rem;
+  background:var(--mint);
+}
+.trainer-history button:hover { box-shadow:inset 0 0 0 1px var(--grass) }
+.trainer-actions {
+  gap:.25rem .75rem;
+  flex-wrap:wrap;
+  margin:var(--rhythm) 0;
+}
+.trainer-actions .primary { width:100%; min-height:3rem; padding:.75rem; margin-bottom:.15rem }
+.trainer .trainer-actions .inline {
+  margin:0;
+  min-height:2.75rem;
+  padding:.42rem .18rem;
+  gap:.38rem;
+  font-size:.925rem;
+  text-align:left;
+}
+.trainer-body .credits {
+  display:inline-flex;
+  align-items:center;
+  align-self:flex-start;
+  min-height:2.75rem;
+  margin-top:auto;
+  font-size:.875rem;
+  color:var(--muted);
+}
+.trainer :focus-visible { outline:3px solid #337cbb; outline-offset:2px }
+.gallery-mode .trainer :focus-visible { outline-color:#ffda8b }
+.trainer button,.trainer .credits,#trainer-report { scroll-margin-block:.5rem }
+
+@container trainer (width < 24rem) {
+  .trainer-actions { column-gap:.65rem }
+  .trainer .trainer-actions .inline { font-size:.875rem }
+  #trainer-report { padding:.75rem .85rem }
+  .trainer-history button { padding-inline:.48rem }
+}
+@media (max-width:880px), (max-height:700px) {
+  #work .trainer { --inset:1rem; --rhythm:.75rem }
+  .trainer-head { padding-block:.25rem }
+  .trainer-actions { margin-bottom:.35rem }
+  .trainer-body { padding-bottom:.15rem }
+}
+@media (min-width:40rem) and (max-height:34rem) and (orientation:landscape) {
+  /* Keep the close button in reach when a report is taller than the board. */
+  #work .panel:has(.trainer) { overflow:hidden }
+  #work .trainer { min-height:0; --inset:.8rem; --rhythm:.6rem }
+  #work #trainer-title { font-size:1.55rem }
+  .trainer-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+  .trainer-body > * { flex:none }
+}

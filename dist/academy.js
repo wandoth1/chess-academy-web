@@ -6,10 +6,8 @@ import {reviewGame,verifyChallenge,explainMove,describeAnalysis,compareMoves,ass
 import {guidedQuestion,teachingNote,threatAfter} from './tutor.js'
 import {today,dailyPlan,startingPool,previousPosition,material,evaluation} from './training.js'
 import {Chess} from './vendor/chess.js'
-import {answerQuestion,panelChat} from './dialogue.js'
-import {explainChoice} from './chat-engine.js'
-import {coachingPrompt,checkedReply} from './chat-language.js'
-import {connectModel,generateReply} from './chat-model.js'
+import {lastMoveReview,attackedPieces} from './move-review.js'
+import {finishReview} from './finish-review.js'
 
 export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,initialNotice=null,
   recovery,blocked=false}) {
@@ -30,37 +28,6 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   let doingPlan=false
   const version=()=>id+'-'+revision
   const active=()=>mode==='puzzles'?puzzle:mode==='play'?(preview??play):lesson
-  // Conversations belong to their board. They never enter a save or a WebMCP response.
-  const conversations=new WeakMap()
-  const basic=()=>({provider:'basic',model:'',models:[],checking:false,notice:''})
-  let ai=basic(),connection=null,shared=new WeakSet()
-  async function configureChat(provider,model) {
-    if(!['basic','ollama'].includes(provider)||model&&!ai.models.includes(model)) return
-    connection?.abort()
-    connection=null
-    if(job?.kind==='chat') stop()
-    shared=new WeakSet()
-    if(model) {
-      ai={...ai,model,notice:''}
-      return show()
-    }
-    ai=basic()
-    if(provider==='basic') return show()
-    const attempt=connection=new AbortController()
-    ai.checking=true
-    show()
-    try {
-      const result=await connectModel(provider,attempt.signal)
-      if(connection!==attempt) return
-      ai={...basic(),provider,...result}
-    } catch(error) {
-      if(connection!==attempt) return
-      ai={...basic(),notice:error.message||'No se pudo conectar con Gemma.'}
-    }
-    connection=null
-    show()
-  }
-  const conversationKey=()=>mode==='progress'?profile:active()
   const needsCheck=()=>mode==='puzzles' && puzzle.card && !challengeNotes.has(puzzle.card)
   const canMove=()=>!restoring && !preview && job?.kind!=='assess' && !needsCheck() && mode!=='progress' && !active().promotion && (mode==='play'
     ? !play.over && play.b.turn()===play.color : !active().complete)
@@ -71,23 +38,72 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     return stats
   }
   const cardDue=c=>!!c.due && c.due<=Date.now()
+  let trainerOpen=false,report
+  const endingsByGame=new WeakMap()
+  function visibleReport() {
+    if(!trainerOpen || mode!=='play') return null
+    // An explicit WebMCP selection supersedes even the automatic end-of-game marks.
+    if(report!==undefined || preview || !play.over) return report??null
+    if(!endingsByGame.has(play)) {
+      endingsByGame.set(play,finishReview({mode,fen:play.b.fen(),color:play.color,over:true,
+        status:play.status,moves:play.moves,frames:play.frames,historyKeys:play.keys}))
+    }
+    return endingsByGame.get(play)
+  }
+  function trainerState(terminal) {
+    const s=active(),match=mode==='play'
+    const ready=!job && !restoring && !s.promotion && !needsCheck()
+    const turn=match && !preview && !play.failed && !play.over && play.b.turn()===play.color
+    const inspect=match && ready && (!!preview || turn)
+    return {
+      open:trainerOpen,busy:job?.kind==='explain',
+      canInspect:inspect,canExplain:inspect && !!s.moves.length,
+      canAnalyze:ready && !terminal && (match?turn:mode!=='progress' && !!s.complete),
+      canReview:ready && match && !preview && (play.over||turn) && play.moves.length>(play.color==='w'?0:1),
+      report:visibleReport()
+    }
+  }
+  function toggleTrainer(open) {
+    if(mode==='progress'||active().promotion) return
+    if(!open && job?.kind==='explain') stop()
+    trainerOpen=open
+    report=undefined
+    revision++
+    show()
+  }
+  function inspectPosition(action) {
+    const panel=trainerState(false)
+    if(!panel.open || !(action==='explainLast'?panel.canExplain:panel.canInspect)) return
+    const s=active()
+    return run('explain',async(signal,current)=>{
+      if(!play.over && !play.helped) {
+        const approved=await io?.confirm?.('¿Usar la ayuda del entrenador? La partida quedará registrada como asistida.')
+        current()
+        if(approved!==true) return
+      }
+      const result=action==='explainLast'?await lastMoveReview(engine,s,signal):attackedPieces(s.b,play.color)
+      current()
+      report=result
+      if(!play.over && !play.helped) {play.helped=true;saveMatch()}
+      revision++
+    }).catch(()=>{})
+  }
   function show() {
     const stats=data()
     const terminal=active().over || !!(active().complete && automaticEnd(active().b,active().keys))
-    const chat=panelChat({mode,fen:active().b.fen(),moves:active().moves,terminal,
-      locked:mode!=='play'&&!active().complete,complete:active().complete,title:lesson.item.title},
-      conversations.get(conversationKey()),job?.kind==='chat')
-    chat.ai={...ai,eligible:mode==='play'}
+    const trainer=trainerState(terminal)
+    const board=boardView(active(),!canMove())
+    if(trainer.report) board.marks=trainer.report.squares
     render({
-      mode,notice,chat,mcp:available,version:version(),fen:active().b.fen(),
+      mode,notice,trainer,mcp:available,version:version(),fen:active().b.fen(),
       plan:plan(),doingPlan,
       stats:{...stats,saved,conflict,restoring,blocked,
         original:recovery!==undefined || store?.recovery!==undefined},
       challenges:profile.challenges.map(c=>({ply:c.ply,played:challengeTitle(c),
         solved:c.solved,review:cardDue(c),color:c.fen.split(' ')[1]})),
       historyKeys:active().keys.slice(),terminal,
-      analysis:active().analysis, analyzing:job?.kind==='analysis',comparing:job?.kind==='compare',
-      board:boardView(active(),!canMove()),
+      analysis:trainer.report?null:active().analysis, analyzing:job?.kind==='analysis',comparing:job?.kind==='compare',
+      board,
       lesson:{index:lesson.index,items:lessons.map(({id,title,section,level,description})=>
         ({id,title,section,level,description,done:profile.lessons.includes(id)})),
         step:lesson.step,total:lesson.item.steps.length,prompt:lesson.item.steps[lesson.step].prompt,
@@ -209,7 +225,6 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
 
   function stop() {
-    if(job?.kind==='chat') job.onCancel?.()
     job?.controller.abort()
     job=null
   }
@@ -265,9 +280,11 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(!Array.isArray(moves)||moves.length>12) throw Error('Variante inválida')
     const root=mode==='play'?standard:s.item.fen
     const {b,san,end,keys}=traceLine({fen:s.b.fen(),historyKeys:s.keys,over:s.over},moves)
+    report=undefined
     s.analysis=null
     s.evaluation=null
     s.marks=[]
+    const marksAtStart=s.marks
     return run('analysis',async(signal,check)=>{
       const terminal=!moves.length && s.over
       const result=terminal||end?null:await engine.search(root,{
@@ -278,7 +295,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       const text=(moves.length?'Si se juega '+san.map(sanEs).join(' ')+' · ':'')+explanation+(note?' '+note:'')
       s.analysis=text
       if(!moves.length) s.evaluation=evaluation(b.turn(),result?.score)
-      if(!moves.length && result?.bestmove) s.marks=[result.bestmove.slice(0,2),result.bestmove.slice(2,4)]
+      // An explicit choice of squares made during the search takes precedence.
+      if(!moves.length && result?.bestmove && s.marks===marksAtStart)
+        s.marks=[result.bestmove.slice(0,2),result.bestmove.slice(2,4)]
       if(mode==='play'&&!s.over) {s.helped=true;saveMatch()}
       revision++
       return {version:version(),analysis:text,result}
@@ -327,6 +346,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function enter(next) {
     if(!['learn','puzzles','play','progress'].includes(next)) throw Error()
     stop()
+    trainerOpen=false
+    report=undefined
     active().promotion=active().selected=null
     if(preview) play.flipped=preview.flipped
     preview=null
@@ -335,12 +356,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function solveLesson(uci) {
     const step=lesson.item.steps[lesson.step]
     if (uci!==step.answer && !step.alternatives?.includes(uci)) {
-      lesson.mistake=uci
       const threat=threatAfter(lesson.b.fen(),uci)
       info(threat || 'Es una jugada legal. Busca otra que cumpla el objetivo de este paso.',threat?'error':'info')
       return
     }
-    lesson.mistake=null
     move(lesson,uci)
     if(step.reply) move(lesson,step.reply)
     info(step.explanation,'success')
@@ -450,7 +469,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const state=active()
     const m=lookup(state.b,uci)
     if(!m) throw Error('Jugada ilegal.')
-    if(job?.kind==='chat') stop()
+    if(job?.kind==='explain') stop()
+    report=undefined
     state.selected=null
     if(mode==='learn') solveLesson(uci)
     else if(mode==='puzzles') solvePuzzle(uci,m)
@@ -529,139 +549,6 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     } catch { info('Esta copia está dañada o corresponde a otra versión. Se conserva tu progreso.','error') }
     finally {restoring=false;refresh()}
   }
-  async function copy() {
-    const token=version()
-    const {goal,fen,history,status}=read()
-    const line=fen ? [
-      'Ayúdame a estudiar ajedrez en español. Comprueba los movimientos antes de explicar. Dame una pista sin revelar la solución.',
-      'Objetivo: '+goal,'FEN: '+fen,'Contexto: '+status,
-      'Historial parcial SAN: '+history.join(' '),
-      ...(mode==='play' && !preview && play.analysis?[play.analysis]:[])
-    ].join('\n') : 'Prepara una sesión de ajedrez en español con estos datos de práctica: '+JSON.stringify(data())
-    if (await io.copy(line) && token===version()) {
-      info(mode==='progress'?'Resumen copiado.':'Posición copiada.','success')
-      show()
-    }
-  }
-  function chatContext() {
-    if(mode==='progress') return {mode,stats:data(),plan:plan(),totalLessons:lessons.length}
-    const s=active(),locked=mode!=='play'&&!s.complete
-    const previous=lesson.step-(lesson.complete?0:1)
-    return {...read(),moves:s.moves,frames:s.frames,selected:s.selected,locked,finished:play.over,
-      terminal:!!s.complete && automaticEnd(s.b,s.keys),mistake:s.mistake,
-      title:lesson.item.title,summary:lesson.item.summary,description:lesson.item.description,
-      explanation:mode==='learn'?lesson.item.steps[previous]?.explanation:puzzle.explanation}
-  }
-  // A factual answer (e.g. a list of legal captures) can give away a
-  // lesson. Use the same progressive hints unless the student proposed it.
-  function revealsLesson(answer) {
-    if(mode!=='learn'||lesson.complete||answer.hint||lesson.hints===3) return false
-    const step=lesson.item.steps[lesson.step]
-    return [step.answer,...(step.alternatives??[])].some(move=>{
-      if(answer.choice?.move===move && answer.choice.fen===lesson.b.fen()) return false
-      const san=sanEs(lookup(lesson.b,move).san).replace(/[+#]$/,'')
-      const named=answer.text?.split(/[^a-zA-Z0-9=-]+/).includes(san)
-      const highlighted=answer.squares?.includes(move.slice(0,2)) && answer.squares.includes(move.slice(2,4))
-      return (named && !step.prompt.includes(san)) || (highlighted && !step.prompt.includes(move.slice(2,4)))
-    })
-  }
-  async function ask(input) {
-    if(typeof input!=='string'||!input.trim()||job?.kind==='chat') return
-    const question=input.trim().slice(0,500)
-    const c=chatContext(),key=conversationKey(),last=c.frames?.at(-1)
-    const useAI=c.mode==='play' && ai.provider==='ollama'
-    const thread=conversations.get(key)??{messages:panelChat(c).messages}
-    conversations.set(key,thread)
-    const label=last?.es?'Tras '+last.es:undefined
-    const request={role:'user',text:question,label}
-    thread.messages.push(request)
-    // Keep at most twenty exchanges, plus the welcome message.
-    if(thread.messages.length>40) thread.messages.splice(1,2)
-    const respond=(text,label)=>thread.messages.push({role:'coach',text,...(label?{label}:{})})
-    if(ai.checking) {
-      respond('Estoy comprobando si Gemma está disponible. Espera un momento y vuelve a preguntar.')
-      show()
-      return
-    }
-    if(job || needsCheck() || active().promotion) {
-      respond('Hay una acción pendiente en el tablero. Termínala antes de preguntar por esta posición.')
-      show()
-      return
-    }
-    return run('chat',async(signal,current)=>{
-      job.onCancel=()=>respond('Consulta cancelada. Puedes volver a preguntar sobre el tablero actual.')
-      let answer=answerQuestion(question,c,thread)
-      if(revealsLesson(answer)) {
-        answer={text:'Esa explicación revelaría la jugada del ejercicio. '+lesson.item.steps[lesson.step].prompt+
-          ' Puedes pedirme una pista para avanzar paso a paso.',suggestions:['Dame una pista','¿Cuál es el objetivo?']}
-      }
-      if(useAI && !c.finished) answer.assistance=true
-      const confirm=async text=>{
-        const approved=await io?.confirm?.(text)
-        current()
-        return approved && c.version===version()
-      }
-      if(answer.hint) {
-        if(!canMove() || key.hints>=3) return respond(key.hint??'No hay más pistas disponibles.')
-        const warning=mode!=='puzzles'||puzzle.free||puzzle.assisted?'':puzzle.card?
-          ' El reto se programará para repasar.':' Cuenta como ayuda y puede bajar tu nivel.'
-        if(!await confirm('¿Mostrar una pista?'+warning+(key.hints===2?' Esta pista muestra la jugada.':'')))
-          return respond('Seguimos sin pedir pista.')
-        giveHint()
-        answer.text=key.hint
-        revision++
-      }
-      if(answer.assistance && !play.helped && !await confirm(
-        '¿Recibir ayuda sobre la partida actual? Quedará registrada como asistida. Podrás seguir preguntando durante esta partida.'))
-        return respond('No he aplicado la ayuda. Puedes seguir jugando por tu cuenta.')
-      if(answer.calculate) {
-        const result=await explainChoice(engine,{...answer.calculate,signal,gameId:'chat-'+key.positionId})
-        current()
-        answer.text=(answer.prefix??'')+result.text
-        if(result.suggested && !answer.choice) {
-          answer.choice={...answer.calculate,move:result.suggested}
-        }
-        // Never paint a hypothetical reply or an old suggestion on a different board.
-        if(!answer.hypothetical && answer.calculate.fen===c.fen) answer.squares=result.squares
-      }
-      let generated=null,problem=''
-      if(useAI) {
-        const history=thread.messages.filter(m=>shared.has(m))
-        try {
-          const ground=coachingPrompt(c,question,history,answer)
-          if(ground.hintsOnly) {
-            answer.text='Mira qué cambió con la última jugada y qué pieza te gustaría mejorar.'
-            answer.squares=[]
-          }
-          const raw=await generateReply({provider:ai.provider,model:ai.model,
-            system:ground.system,prompt:ground.prompt,format:ground.format,signal})
-          generated=checkedReply(raw,ground)
-          if(!generated) problem='He descartado la respuesta de Gemma porque no pude comprobarla.'
-        } catch {
-          problem='Gemma no ha podido responder. Comprueba la conexión local en las opciones del entrenador.'
-        }
-      }
-      current()
-      if(answer.assistance && !play.helped && (generated||!answer.unresolved)) {play.helped=true;saveMatch();revision++}
-      if(answer.squares?.length && mode!=='progress') {
-        key.marks=answer.squares.slice(0,8)
-        revision++
-      }
-      thread.previous=answer
-      thread.fen=c.fen
-      if(generated) {
-        respond(generated,'Gemma · IA local')
-        shared.add(request)
-        shared.add(thread.messages.at(-1))
-      } else if(problem) respond(problem+(answer.unresolved?'':'\n\n'+answer.text),'Modo básico')
-      else respond(answer.text)
-    }).catch(()=>{
-      if(thread.messages.at(-1)===request) {
-        respond('No he podido comprobar esa idea. Prueba a escribir la jugada con su origen y su destino.')
-        show()
-      }
-    })
-  }
   function startTask(type) {
     const task=plan().find(t=>t.type===type&&!t.done)
     if(!task) return
@@ -680,17 +567,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function dispatch(action,value) {
     if(restoring) return
-    if(action==='chatAI') return configureChat(value)
-    if(action==='chatModel' && ai.provider==='ollama' && ai.models.includes(value))
-      return configureChat('ollama',value)
-    if(action==='ask') return ask(value)
-    if(action==='clearChat'||action==='cancelChat') {
-      if(job?.kind==='chat') stop()
-      if(action==='clearChat') conversations.delete(conversationKey())
-      show()
-      return
-    }
+    if(action==='trainerOpen'||action==='trainerClose') return toggleTrainer(action==='trainerOpen')
     notice=null
+    if(action==='explainLast'||action==='showAttacks') return inspectPosition(action)
     try {
       switch(action) {
         case 'mode': doingPlan=false;enter(value);break
@@ -698,6 +577,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         case 'jump':
           if(mode!=='play'||play.promotion||job?.kind==='reply') return
           stop()
+          report=undefined
           play.flipped=(preview??play).flipped
           play.selected=null
           preview=previousPosition(play,value)
@@ -722,6 +602,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         case 'retry':
           if(mode==='play') return
           stop()
+          report=undefined
           if(mode==='learn') loadLesson(lesson.index)
           if(mode==='puzzles') loadPuzzle(puzzle.item,puzzle.review,true,puzzle.card)
           break
@@ -742,10 +623,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         case 'resume': if(mode==='play') play.failed=false;break
         case 'undo':
           if(mode==='play'&&!preview&&!play.over&&play.moves.length>(play.color==='b'?1:0)) {
-            stop();undo(play);play.helped=true;saveMatch()
+            stop();report=undefined;undo(play);play.helped=true;saveMatch()
           }
           break
-        case 'claim': if(mode==='play'&&!preview&&play.claimable) {stop();finishGame(true)} break
+        case 'claim': if(mode==='play'&&!preview&&play.claimable) {stop();report=undefined;finishGame(true)} break
         case 'analyze': analysis().catch(()=>{});return
         case 'line':
           check(value.version)
@@ -762,7 +643,6 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           io.download('chess-academy-web.json',JSON.stringify({...profile,preferences:io.preferences?.(),savedAt:Date.now()}),'application/json')
           return
         case 'import': return restore(value)
-        case 'copy': return copy()
       }
     } catch { info('La acción no está disponible en esta posición.','error') }
     return refresh()
@@ -776,7 +656,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(mode==='progress') return {mode,goal,status:goal,version:version(),fen:null,canMove:false}
     return {version:version(),mode,canMove:canMove(),goal,fen:state.b.fen(),color:state.color,
       browsing:!!preview,complete:!!state.complete,over:!!state.over,hint:state.hint,history:state.frames.slice(1).map(f=>f.san),historyKeys:state.keys.slice(),
-      marks:state.marks.slice(),turn:state.b.turn(),
+      marks:(visibleReport()?.squares??state.marks).slice(),turn:state.b.turn(),
       status:mode==='play'?state.status:state.complete?'Actividad completada':goal}
   }
   function check(v) {
@@ -801,7 +681,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       const warning=mode==='puzzles'&&!puzzle.card&&!puzzle.assisted&&!puzzle.free?
         ' La primera pista cuenta como ayuda y puede bajar tu nivel.':''
       const reveal=s.hints===2?' Esta pista muestra la jugada.':''
-      return consent(v,'El entrenador pide mostrar una pista.'+warning+reveal+' ¿Mostrarla?',()=>{
+      return consent(v,'El agente externo pide mostrar una pista.'+warning+reveal+' ¿Mostrarla?',()=>{
         giveHint();refresh();return read()
       })
     },
@@ -810,13 +690,15 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(mode!=='play'||!canMove()) throw Error('Solo se puede jugar en el turno del alumno.')
       const m=lookup(play.b,uci)
       if(!m) throw Error('Jugada ilegal.')
-      return consent(v,'El entrenador propone jugar '+sanEs(m.san)+' ('+m.from+' a '+m.to+'). Contará como ayuda. ¿Jugar ahora?',()=>{
+      return consent(v,'El agente externo propone jugar '+sanEs(m.san)+' ('+m.from+' a '+m.to+'). Contará como ayuda. ¿Jugar ahora?',()=>{
         play.helped=true;attempt(uci);refresh();return read()
       })
     },
     mark(squares,v){
       check(v)
       if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error('Casilla inválida.')
+      if(job?.kind==='explain') stop()
+      report=null
       active().marks=squares.slice()
       refresh()
       return read()
@@ -827,7 +709,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(!canMove() || job) throw Error('Análisis no disponible.')
       const line=moves.slice()
       traceLine({fen:play.b.fen(),historyKeys:play.keys},line)
-      return consent(v,'El entrenador pide analizar '+(line.length?'una variante':'la posición')+
+      return consent(v,'El agente externo pide analizar '+(line.length?'una variante':'la posición')+
         ' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',()=>analysis(line))
     }
   }

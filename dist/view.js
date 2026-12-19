@@ -4,15 +4,15 @@ import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
-import {createChat} from './chat-view.js'
+import {trainerPanel} from './trainer-panel.js'
 
-// The controller owns all game state. The view handles focus, dialogs and the chat panel.
+// The controller owns all game state. The view handles focus, dialogs and the trainer panel.
 const byId = id => document.getElementById(id)
 const board = byId('board')
 const modal = byId('modal')
 const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'Progreso'}
 const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
-let state, send, cursor='e2', lastMode, cancelDrag, chat
+let state, send, cursor='e2', lastMode, cancelDrag
 const icons = {
   settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   flat:'M4 4h16v16H4zM4 12h16M12 4v16',
@@ -37,18 +37,12 @@ const icons = {
   new:'M12 5v14M5 12h14',
   search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
   save:'M6 3h11l4 4v14H3V3zM8 3v6h7V3M7 21v-8h10v8',
-  copy:'M9 9h12v12H9zM5 15H3V3h12v2',
   file:'M6 3h8l5 5v13H6zM14 3v5h5m-10 5h7m-7 4h5',
   folder:'M3 6V4h6l2 3h9v3M3 6v14h16l3-9H6l-3 9',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-5v5l3 2',
   info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-1v5m0-9v.3',
   level:'M5 18v-3m6 3v-8m6 8V5',
   chevron:'M6 9l6 6 6-6',
-  chat:'M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5ZM8 10h8m-8 4h5',
-  more:'M5 12h.01M12 12h.01M19 12h.01',
-  send:'M21 3 3 10l7.5 3.5L14 21zM10.5 13.5 21 3',
-  stop:'M6 6h12v12H6z',
-  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
 }
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -247,6 +241,7 @@ function renderLesson(s) {
   const l=s.lesson, item=l.items[l.index]
   const last=l.index===l.items.length-1
   update('meta',section('learn',`Lección ${l.index+1} de ${l.items.length}`)+uiButton('library','Temario','list','plain'))
+  if(s.trainer.open) return
   const heading=l.complete?'Lección completada':l.total>1?`Tu objetivo · Paso ${l.step+1} de ${l.total}`:'Tu objetivo'
   const next=last?uiButton('library','Ver temario','list','primary'):linkButton('nextLesson','Siguiente lección',null,'primary')
   const actions=l.complete?next+linkButton('retry','Repetir','reset'):
@@ -274,6 +269,7 @@ function renderPuzzle(s) {
   const p=s.puzzle
   const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?'Todos los temas':t)}</option>`).join('')
   update('meta',section('puzzles','Táctica')+select('theme','Tema de los ejercicios',options))
+  if(s.trainer.open) return
   const next=p.personal?uiButton('challenges','Mis retos','target','primary'):linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')
   if(p.unverified) {
     update('panel',`<div class="content puzzle">
@@ -330,6 +326,7 @@ function evaluationBar(score) {
 function renderGame(s) {
   const p=s.play
   update('meta',section('play','Partida')+uiButton('game','Nueva partida','new','plain'))
+  if(s.trainer.open) return
   const rows=[]
   const jump=(n,label,disabled=false)=>`<button data-ply="${n}" ${n===p.ply?'aria-current="step"':''}
     ${disabled||p.thinking||p.reviewing||p.analyzing?'disabled':''}>${esc(label)}</button>`
@@ -503,29 +500,34 @@ export function applyPreferences(values) {
   applySettings()
   chooseView(values.view)
 }
-function coachOptions() {
-  const status=state.mcp?'WebMCP está disponible en este navegador.':'Este navegador no tiene activas las herramientas de WebMCP.'
-  const progress=state.mode==='progress'
-  const example=progress?'Revisa mis estadísticas y sugiéreme una sesión de diez minutos para practicar lo que más me cuesta.':'Mira mi posición. Guíame con una pregunta cada vez, sin revelar la solución. Comprueba las jugadas antes de explicar la idea.'
-  const play=state.mode==='play'
-  const enabled=play?!state.play.browsing&&!state.play.thinking&&!state.play.over&&!state.play.failed:
-    state.mode==='learn'?state.lesson.complete:state.puzzle.complete
-  const actions=!progress&&enabled&&!state.terminal&&!state.analyzing&&!state.comparing&&!state.play.reviewing
-  update('chat-tools',`<h3>Herramientas de estudio</h3>
-    ${play?'<small>Revisa hasta 18 decisiones de tu partida y encuentra hasta tres posiciones para volver a intentar.</small>':''}
-    <div class="study-actions">
-      ${actions?linkButton('analyze','Analizar','search','inline')+uiButton('lab','Probar variante','star','inline'):''}
-      ${play&&!state.play.browsing&&!state.play.thinking&&!state.play.reviewing&&!state.analyzing&&state.play.history.length>(state.play.color==='b'?1:0)?
-        linkButton('reviewGame','Revisar partida','search','inline'):''}
-      ${uiButton('challenges','Mis retos','target','inline')}
-      <button id="chat-clear" class="inline">${icon('trash')}Borrar conversación</button>
-    </div>
-    <h3>Usar ChatGPT aparte</h3>
-    <p>${status} También puedes copiar el contexto y pegarlo en tu chat de ChatGPT.</p>
-    <small>La IA puede equivocarse. Se pide permiso para dar pistas, mover o analizar una partida en curso.</small>
-    <blockquote>«${example}»</blockquote>
-    ${linkButton('copy',progress?'Copiar estadísticas':'Copiar posición','copy')}
-    <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>`)
+function coach() {
+  if(state.mode==='progress') return plan()
+  send(state.trainer.open?'trainerClose':'trainerOpen')
+}
+function trainerFocus(s,previous,inside) {
+  const panel=byId('panel'), control=document.querySelector('.coach')
+  const progress=s.mode==='progress', open=s.trainer.open
+  control.setAttribute('aria-controls',progress?'modal':'panel')
+  if(progress) {
+    control.removeAttribute('aria-expanded')
+    control.setAttribute('aria-haspopup','dialog')
+    control.title='Sesión de hoy'
+  } else {
+    control.setAttribute('aria-expanded',String(open))
+    control.removeAttribute('aria-haspopup')
+    control.removeAttribute('title')
+  }
+  panel.setAttribute('aria-label',open?'Entrenador':'Actividad')
+  const close=panel.querySelector('[data-action="trainerClose"]')
+  if(open&&!previous?.trainer.open) {
+    panel.scrollTop=0
+    close?.focus({preventScroll:true})
+    if(matchMedia('(max-width: 880px)').matches) panel.scrollIntoView({block:'nearest'})
+  } else if(!open&&previous?.trainer.open&&previous.mode===s.mode) {
+    control.focus({preventScroll:true})
+  } else if(open&&inside&&document.activeElement===document.body) {
+    ;(byId('trainer-report')||close)?.focus({preventScroll:true})
+  }
 }
 function closeDialog() {
   const promotion=modal.dataset.dialog==='promote'
@@ -534,8 +536,7 @@ function closeDialog() {
 }
 function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
-  document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('chat'))
-  chat=createChat({send:(action,value)=>send(action,value),icon,coachOptions})
+  document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
   buildBoard()
   cancelDrag=dragPieces(board,{read:()=>({version:state.version,board:state.board,gallery:use3d}),send:(a,v)=>send(a,v)})
   byId('reset-camera').innerHTML=icon('camera')
@@ -545,7 +546,7 @@ function initialize() {
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
     if(document.body.classList.contains('expanded')) expand(false)
-    else chat.escape()
+    else if(state.trainer.open) send('trainerClose')
   })
   board.addEventListener('focusin',e=>scene?.focus(e.target.dataset.square))
   board.addEventListener('focusout',()=>scene?.focus(null))
@@ -584,7 +585,7 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,coach:chat.toggle,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
+      ({library,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
       send('lesson',Number(data.index))
@@ -624,6 +625,7 @@ export function render(s,dispatch) {
   if(audioOn && !s.play.browsing && state?.board.positionId===s.board.positionId && s.board.ply>state.board.ply){
     moveSound(Object.keys(s.board.pieces).length<Object.keys(state.board.pieces).length,s.board.check)
   }
+  const previous=state, inside=byId('panel').contains(document.activeElement)
   state=s
   send=dispatch
   const alert=byId('storage-alert')
@@ -654,18 +656,19 @@ export function render(s,dispatch) {
     renderToolbar(control,status)
     renderBoard(s.board)
     ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
+    if(s.trainer.open) update('panel',trainerPanel(s,{icon,esc,uiButton,linkButton}))
     const activity=play?s.play.status:s.mode==='learn'
       ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
       :over?s.puzzle.explanation:s.puzzle.hint||(s.puzzle.mateGoal?'Mate en una':s.puzzle.personal?'Encuentra la mejora':
         s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':s.puzzle.theme)
-    const working=s.play.reviewing?'Revisando tu partida…':s.puzzle.assessing?'Comprobando tu alternativa…':s.puzzle.checking?'Comprobando la posición…':
+    const working=s.trainer.busy?'Comprobando la posición…':s.play.reviewing?'Revisando tu partida…':s.puzzle.assessing?'Comprobando tu alternativa…':s.puzzle.checking?'Comprobando la posición…':
       s.analyzing||s.comparing?'Calculando con Stockfish…':''
-    byId('arena-brief').textContent=s.notice?.text || working || s.analysis || activity
+    byId('arena-brief').textContent=s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }
   setLayout()
-  chat.update(s)
+  trainerFocus(s,previous,inside)
   const msg=s.mode==='progress'?s.notice?.text||'Mi progreso':byId('arena-brief').textContent
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

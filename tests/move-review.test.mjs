@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Chess} from '../dist/vendor/chess.js'
 import {standard,key} from '../dist/game.js'
-import {explainChoice} from '../dist/chat-engine.js'
+import {explainChoice} from '../dist/move-review.js'
 import {wasmEngine} from './wasm-worker.mjs'
 
 function after(...moves) {
