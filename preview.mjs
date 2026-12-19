@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url'
 
 const root=fileURLToPath(new URL('./dist/',import.meta.url))
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2','.wasm':'application/wasm','.txt':'text/plain; charset=utf-8'}
+types['.webmanifest']='application/manifest+json'
+types['.png']='image/png'
 const server=createServer(async (req,res)=>{
   try {
     let url=decodeURIComponent(new URL(req.url,'http://localhost').pathname)

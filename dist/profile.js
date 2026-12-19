@@ -48,46 +48,73 @@ function decodeRecord(r,legacy) {
 }
 // A removed id belongs to an older syllabus. Isolate damaged records only when
 // the caller supplies a report and can warn the student about partial recovery.
+export function preferences(values) {
+  const {finish,quality,audio,view}=values??{}
+  if(!['classic','walnut','alabaster'].includes(finish) || !['auto','low','high'].includes(quality) ||
+     typeof audio!=='boolean' || !['2d','3d'].includes(view)) throw Error('Ajustes inválidos')
+  return {finish,quality,audio,view}
+}
 export function decode(x,lessonList,puzzles,now=Date.now(),report=null) {
   if (![1,2].includes(x?.version) || !Array.isArray(x.lessons) || !x.records ||
       typeof x.records!=='object' || Array.isArray(x.records)) throw Error('Formato desconocido')
   const ids=new Set(puzzles.map(p=>p.id))
   const y=fresh()
-  y.rating=integer(x.rating,3200,100)
-  y.played=integer(x.played)
-  y.wins=integer(x.wins,x.played)
-  y.helpedWins=integer(x.helpedWins??0,x.wins)
-  integer(x.savedAt,maxDate)
-  y.savedAt=now
-  y.lessons=lessonList.filter(l=>x.lessons.includes(l.id)).map(l=>l.id)
-  if(report) report.retired=x.lessons.length-y.lessons.length
-  const recover=read=>{
+  const recover=(read,section)=>{
     try{read()} catch(error) {
       if(!report) throw error
       report.damaged=(report.damaged||0)+1
+      if(section) report[section]=true
     }
   }
+  recover(()=>{y.rating=integer(x.rating,3200,100)},'rating')
+  recover(()=>{y.played=integer(x.played)})
+  recover(()=>{y.wins=integer(x.wins,y.played)})
+  recover(()=>{y.helpedWins=integer(x.helpedWins??0,y.wins)})
+  if(x.preferences!==undefined) recover(()=>{y.preferences=preferences(x.preferences)})
+  let savedAt=now
+  recover(()=>{savedAt=integer(x.savedAt,maxDate)})
+  y.savedAt=now
+  y.lessons=lessonList.filter(l=>x.lessons.includes(l.id)).map(l=>l.id)
+  if(report) report.retired=x.lessons.length-y.lessons.length
   for(const [id,r] of Object.entries(x.records)) {
     if(!ids.has(id)) { if(report) report.retired++; continue }
     recover(()=>{
       const valid=decodeRecord(r,x.version===1)
-      if(rebase(valid,now,x.savedAt)) rebased.add(y)
+      if(rebase(valid,now,savedAt)) rebased.add(y)
       y.records[id]=valid
     })
   }
   if(x.version===2) {
-    if(!Array.isArray(x.exploring) || !Array.isArray(x.challenges) || x.challenges.length>30) throw Error('Formato desconocido')
-    y.exploring=Array.from(new Set(x.exploring.filter(id=>ids.has(id))))
-    if(x.match) recover(()=>{ y.match=snapshot(newMatch(x.match)) })
-    for(const c of x.challenges) recover(()=>{
+    recover(()=>{
+      if(!Array.isArray(x.exploring)) throw Error('Intentos inválidos')
+      y.exploring=Array.from(new Set(x.exploring.filter(id=>ids.has(id))))
+    })
+    if(x.match!=null) recover(()=>{ y.match=snapshot(newMatch(x.match)) },'match')
+    if(x.day!=null) recover(()=>{
+      const {date,lesson,tactics,personal,turns}=x.day
+      if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date) || typeof lesson!=='boolean' ||
+        typeof personal!=='boolean'|| !Array.isArray(tactics)) throw Error('Sesión inválida')
+      y.day={date,lesson,personal,tactics:[...new Set(tactics.filter(id=>ids.has(id)))].slice(0,2),turns:integer(turns,3)}
+    })
+    let cards=[]
+    recover(()=>{
+      if(!Array.isArray(x.challenges)) throw Error('Retos inválidos')
+      cards=x.challenges.slice(0,30)
+      if(x.challenges.length>30) {
+        if(!report) throw Error('Demasiados retos')
+        report.retired+=x.challenges.length-30
+      }
+    })
+    for(const c of cards) recover(()=>{
       const item=checkChallenge(c)
       item.stage=integer(c.stage,4)
       item.due=integer(c.due,maxDate)
       if(typeof c.solved!=='boolean'||(item.stage>0&&!c.solved)||(item.stage===4&&item.due)||
         (item.stage>0&&item.stage<4&&!item.due)) throw Error('Estado de reto inválido')
       item.solved=c.solved
-      if(rebase(item,now,x.savedAt)) rebased.add(y)
+      if(rebase(item,now,savedAt)) rebased.add(y)
       if(!y.challenges.some(v=>v.fen===item.fen)) y.challenges.push(item)
+      else if(report) report.retired++
     })
   }
   return y

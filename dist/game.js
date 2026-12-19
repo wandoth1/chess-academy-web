@@ -38,14 +38,14 @@ export function traceLine({fen,historyKeys,over},moves) {
     keys.push(key(b))
     end=automaticEnd(b,keys)
   }
-  return {b,san,end}
+  return {b,san,end,keys}
 }
 let positionId=0
 
 export function createBoard(fen=standard) {
   const b = new Chess(fen)
   return {b, positionId:++positionId, flipped:b.turn()==='b',hints:0,hint:null,complete:false,step:0,
-    moves:[],keys:[key(b)],last:[],failed:false,analysis:null,over:false,claimable:false,
+    moves:[],frames:[{fen:b.fen()}],keys:[key(b)],last:[],failed:false,analysis:null,over:false,claimable:false,
     status:'', selected:null, marks:[], promotion:null}
 }
 export function lookup(b,uci) {
@@ -56,6 +56,8 @@ export function move(state,uci) {
   if (!m) throw Error('Jugada ilegal')
   state.b.move(m)
   state.moves.push(uci)
+  state.frames.push({fen:state.b.fen(),san:m.san,es:sanEs(m.san),captured:m.captured,color:m.color})
+  state.evaluation=null
   state.keys.push(key(state.b))
   state.last = [m.from,m.to]
   state.selected = state.promotion = state.hint = state.analysis = null
@@ -68,12 +70,14 @@ export function undo(state) {
   do {
     state.b.undo()
     state.moves.pop()
+    state.frames.pop()
     state.keys.pop()
   } while (state.b.turn()!==state.color && state.moves.length)
   state.marks = []
   state.selected = state.promotion = state.analysis = null
   state.last = state.moves.length ? state.moves.at(-1).match(/../g).slice(0,2) : []
   state.failed = false
+  state.evaluation=null
   adjudicate(state)
 }
 export function adjudicate(state,claim=false) {

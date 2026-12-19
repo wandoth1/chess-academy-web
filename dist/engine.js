@@ -15,7 +15,7 @@ function readInfo(line) {
   const depth = line.match(/^info depth (\d+) /);
   const score = line.match(/ score (cp|mate) (-?\d+) /);
   const pv = line.split(' pv ')[1];
-  if (!depth || !score || !pv || / (lowerbound|upperbound) /.test(line)) return;
+  if (!depth || !score || !pv || /\b(lowerbound|upperbound)\b/.test(line)) return;
   return {
     depth: Number(depth[1]),
     score: {type: score[1], value: Number(score[2])},
@@ -42,8 +42,9 @@ export class Engine {
 
   // Only one UCI exchange can own the worker. After 'stop', drain 'bestmove'
   // before the next request, even though the caller has already been released.
-  async search(fen, {level = 20, ms = 500, moves = [], signal, gameId, searchmove} = {}) {
+  async search(fen, {level = 20, ms = 500, nodes, moves = [], signal, gameId, searchmove} = {}) {
     if (typeof fen !== 'string' || !Array.isArray(moves)
+      || (nodes !== undefined && (!Number.isSafeInteger(nodes) || nodes <= 0))
       || !Number.isFinite(level) || !Number.isFinite(ms)) {
       throw new TypeError('Parámetros de búsqueda inválidos.');
     }
@@ -102,7 +103,8 @@ export class Engine {
           const time = Math.max(1, Math.min(60000, Math.round(ms)));
           let info;
           searching = true;
-          const go = 'go movetime ' + time + (searchmove ? ' searchmoves ' + searchmove : '');
+          const limit = nodes ? ' nodes ' + nodes : '';
+          const go = 'go' + limit + ' movetime ' + time + (searchmove ? ' searchmoves ' + searchmove : '');
           const bestmove = await this.#exchange([position, go], line => {
             if (line.startsWith('info depth ')) info = readInfo(line) || info;
             return line.match(/^bestmove (\S+)/)?.[1];

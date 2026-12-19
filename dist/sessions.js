@@ -49,7 +49,18 @@ export function checkChallenge(item) {
       throw Error('Captura al paso imposible')
   }
   if(2*Number(full)-(turn==='w'?1:0)!==ply || b.fen()!==fen) throw Error('Turno incoherente')
-  const kings=b.board().flat().filter(p=>p?.type==='k')
+  const pieces=b.board().flat().filter(Boolean)
+  for(const color of ['w','b']) {
+    const side=pieces.filter(p=>p.color===color)
+    const count=type=>side.filter(p=>p.type===type).length
+    // Both original bishops were on opposite square colours. Extra pieces
+    // of each kind must be accounted for by missing pawns.
+    const bishops=squareColor=>side.filter(p=>p.type==='b' && b.squareColor(p.square)===squareColor).length
+    const promotions=Math.max(0,count('q')-1)+Math.max(0,count('r')-2)+Math.max(0,count('n')-2)+
+      Math.max(0,bishops('light')-1)+Math.max(0,bishops('dark')-1)
+    if(side.length>16 || count('p')+promotions>8) throw Error('Material imposible')
+  }
+  const kings=pieces.filter(p=>p.type==='k')
   const other=kings.find(p=>p.color!==b.turn())
   if (kings.length!==2 || !other || b.isAttacked(other.square,b.turn()) || b.isGameOver()) throw Error('Posición inválida')
   const apply=m=>{
@@ -62,7 +73,7 @@ export function checkChallenge(item) {
   apply(answer)
   if(!lost && b.moves().some(san=>san.endsWith('#'))) throw Error('La propuesta permite mate inmediato')
   line.slice(1).forEach(apply)
-  return {fen,answer,played,line:line.slice(),ply}
+  return {fen,answer,played,line:line.slice(),ply,kind:item.kind==='mateInOne'?'mateInOne':'improvement'}
 }
 export function addChallenges(profile,items) {
   const added=items.map(checkChallenge)
@@ -70,8 +81,10 @@ export function addChallenges(profile,items) {
   for (const item of added) {
     const old=next.findIndex(c=>c.fen===item.fen)
     const previous=old<0?null:next.splice(old,1)[0]
-    if(previous && previous.played===item.played && previous.answer===item.answer) {
-      previous.line=item.line
+    // The exercise is the position. A different principal variation on a
+    // later search must not reset its due date or replace a board in use.
+    if(previous) {
+      Object.assign(previous,item)
       next.unshift(previous)
     } else next.unshift({...item,stage:0,due:0,solved:false})
   }

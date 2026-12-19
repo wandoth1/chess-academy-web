@@ -47,9 +47,11 @@ function mapFrom(ctx) {
   map.anisotropy=4
   return map
 }
-function surfaceMap(finish,low) {
+function surfaceMap(finish) {
   const wood=finish==='walnut'
-  const size=low?512:1024,tile=size/8
+  // 4×4 book-matched veneers, repeated in both directions. Each tile still
+  // has 128 samples per edge while the generation cost is one quarter.
+  const size=512,tile=size/4
   const ctx=canvas(size),pixels=ctx.createImageData(size,size)
   const random=rng(1234)
   const table=Float32Array.from({length:65536},()=>random()-.5)
@@ -89,7 +91,35 @@ function surfaceMap(finish,low) {
     }
   }
   ctx.putImageData(pixels,0,0)
-  return mapFrom(ctx)
+  const map=mapFrom(ctx)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.repeat.set(2,2)
+  return map
+}
+
+// The grain follows local carving coordinates, so it travels with the model.
+export function polishMap(finish) {
+  const n=128,bytes=new Uint8Array(4*n*n)
+  const wood=finish==='walnut',stone=finish==='alabaster'
+  const random=rng(391)
+  for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+    const u=x/n*TAU,v=y/n*TAU
+    const bands=wood?Math.sin(17*u+2*Math.cos(v)+Math.sin(5*u+v)) :
+      Math.cos(5*u-3*v+Math.sin(2*u+3*v)+Math.cos(v))
+    const grain=(1-bands)*(wood?.079:stone?.035:.013)+random()*(wood?.08:.027)
+    const i=4*(y*n+x)
+    bytes[i]=255-230*grain
+    bytes[i+1]=255-255*grain
+    bytes[i+2]=255-(stone?200:298)*grain
+    bytes[i+3]=255
+  }
+  const map=new T.DataTexture(bytes,n,n,T.RGBAFormat,T.UnsignedByteType)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  return map
 }
 function contactMap() {
   const ctx=canvas(128)
@@ -98,35 +128,27 @@ function contactMap() {
   ctx.fillStyle=light;ctx.fillRect(0,0,128,128)
   return mapFrom(ctx)
 }
-function underlight(color) {
-  const c=canvas(512)
-  // Soft bounce from the recessed light strip onto the surface under the board.
-  c.strokeStyle=color
-  c.lineWidth=5
-  c.shadowColor=color
-  c.shadowOffsetX=512
-  c.shadowBlur=30
-  c.strokeRect(-480,32,448,448)
-  c.shadowBlur=13
-  c.strokeRect(-480,32,448,448)
-  return mapFrom(c)
-}
-export function atmosphere() {
-  const c=canvas(1024)
-  const rand=rng(5932)
-  for(let n=0;n<280;n++) {
-    const x=rand()*1024,y=rand()*1024
-    const warm=rand()<.4
-    c.shadowBlur=6+rand()*9
-    c.shadowColor=c.fillStyle=warm?'#ffd796':'#96efe7'
-    c.globalAlpha=(.15+.65*rand())*Math.max(.15,1-y/1100)
-    c.beginPath()
-    c.arc(x,y,rand()**3*1.95+.32,0,TAU)
-    c.fill()
+function felt() {
+  const c=canvas(256),random=rng(1278)
+  const pixels=c.createImageData(256,256)
+  for(let i=0;i<pixels.data.length;i+=4) {
+    const l=183+Math.floor(random()*62)
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=l
+    pixels.data[i+3]=255
   }
-  c.canvas.className='atmosphere'
-  c.canvas.setAttribute('aria-hidden','true')
-  return c.canvas
+  c.putImageData(pixels,0,0)
+  const map=mapFrom(c)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.repeat.set(24,24)
+  return map
+}
+function occlusion() {
+  const c=canvas(512)
+  c.fillStyle='#030509'
+  c.shadowColor='#030509'
+  c.shadowBlur=25
+  c.fillRect(48,48,416,416)
+  return mapFrom(c)
 }
 // Four strips sharing a single two-row glyph atlas instead of a transparent
 // 2048-square canvas. Only the two text rows change when rotating the board.
@@ -173,15 +195,21 @@ function coordinates() {
   return {geo,map,redraw}
 }
 const palettes={
-  classic:{light:'#58ffe5',frame:0x081b22,edge:0xe9ba67},
-  walnut:{light:'#ffc278',frame:0x341e18,edge:0xd9a364},
-  alabaster:{light:'#bfddff',frame:0x172039,edge:0xb1c3de}
+  classic:{cloth:0x11393b,frame:0x091b22,edge:0xe9ba67},
+  walnut:{cloth:0x482b22,frame:0x341e18,edge:0xd9a364},
+  alabaster:{cloth:0x263552,frame:0x172039,edge:0xb1c3de}
 }
 export function createTable(scene,finish='classic',low=false) {
   const palette=palettes[finish]
   const brass=new T.MeshStandardMaterial({color:palette.edge,metalness:.78,roughness:.27})
   const ebony=new T.MeshStandardMaterial({color:palette.frame,metalness:.55,roughness:.37})
-  const glass=new T.MeshBasicMaterial({color:palette.light,toneMapped:false})
+  const feltMat=new T.MeshStandardMaterial({map:felt(),color:palette.cloth,
+    roughness:1,metalness:0,envMapIntensity:.12})
+  const surfaces=new Map()
+  function veneer(name) {
+    if(!surfaces.has(name)) surfaces.set(name,surfaceMap(name))
+    return surfaces.get(name)
+  }
   function mesh(geo,mat,y=0) {
     const obj=new T.Mesh(geo,mat)
     obj.position.y=y
@@ -199,20 +227,29 @@ export function createTable(scene,finish='classic',low=false) {
     const geo=new T.ExtrudeGeometry(s,{depth:height,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2,curveSegments:5})
     return mesh(geo.rotateX(-Math.PI/2),mat,y-height)
   }
-  const bounce=mesh(new T.PlaneGeometry(10.03,10.03).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
-    map:underlight(palette.light),transparent:true,opacity:.38,toneMapped:false,depthWrite:false
-  }),-.453)
-  bounce.renderOrder=-2
+  const desk=mesh(new T.PlaneGeometry(60,60).rotateX(-Math.PI/2),feltMat,-.475)
+  desk.receiveShadow=true
+  const shade=mesh(new T.PlaneGeometry(10.64,10.64).rotateX(-Math.PI/2),new T.MeshBasicMaterial({
+    map:occlusion(),transparent:true,opacity:.84,toneMapped:false,depthWrite:false
+  }),-.47)
+  shade.renderOrder=-2
   layer(8.52,.135,-.288,ebony,.035)
-  layer(8.66,.038,-.247,glass,.009)
+  layer(8.66,.038,-.247,brass,.009)
   layer(8.62,.1,-.146,ebony,.028)
-  layer(8.74,.026,-.12,brass,.012)
+  layer(8.74,.026,-.12,brass,.012).castShadow=true
   layer(8.69,.06,-.045,ebony,.028)
   layer(8.59,.01,-.025,brass,.011)
   layer(8.53,.009,-.018,ebony,.011)
   layer(8.086,.008,-.009,brass,.005)
+  // Four inlaid corner lozenges sit flush with the numbered surround.
+  const diamonds=new T.InstancedMesh(new T.OctahedronGeometry(.098),brass,4)
+  for(let i=0;i<4;i++) {
+    const x=(i%2?1:-1)*4.15,z=(i>1?1:-1)*4.15
+    diamonds.setMatrixAt(i,new T.Matrix4().makeScale(1,.17,1).setPosition(x,-.004,z))
+  }
+  scene.add(diamonds)
   const surface=mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),
-    new T.MeshStandardMaterial({map:surfaceMap(finish,low),roughness:finish==='walnut'?.61:.49,metalness:finish==='walnut'?.03:.11,envMapIntensity:.28}))
+    new T.MeshStandardMaterial({map:veneer(finish),roughness:finish==='walnut'?.61:.49,metalness:finish==='walnut'?.03:.11,envMapIntensity:.28}))
   surface.receiveShadow=true
   const labels=coordinates()
   mesh(labels.geo,new T.MeshBasicMaterial({map:labels.map,transparent:true,depthWrite:false,toneMapped:false}),.003)
@@ -226,8 +263,11 @@ export function createTable(scene,finish='classic',low=false) {
   return {
     setSide:labels.redraw,
     clear(){contacts.count=0},
-    contact(x,z,scale) {
-      matrix.makeScale(scale,1,scale).setPosition(x,.008,z)
+    contact(x,z,scale,height=0) {
+      // As a piece lifts, the crisp contact shadow shrinks and the lit
+      // surface receives the more distant directional shadow.
+      const size=scale*Math.max(.1,1-height*1.6)
+      matrix.makeScale(size,1,size).setPosition(x,.008,z)
       contacts.setMatrixAt(contacts.count++,matrix)
       contacts.instanceMatrix.needsUpdate=true
     },
@@ -237,16 +277,16 @@ export function createTable(scene,finish='classic',low=false) {
       if(next!==finish) {
         brass.color.setHex(p.edge)
         ebony.color.setHex(p.frame)
-        glass.color.set(p.light)
-        bounce.material.map.dispose()
-        bounce.material.map=underlight(p.light)
+        feltMat.color.setHex(p.cloth)
       }
       finish=next
       low=compact
-      surface.material.map.dispose()
-      surface.material.map=surfaceMap(finish,low)
+      surface.material.map=veneer(finish)
       surface.material.roughness=finish==='walnut'?.61:.49
       surface.material.metalness=finish==='walnut'?.03:.11
+    },
+    dispose() {
+      for(const map of surfaces.values()) if(map!==surface.material.map) map.dispose()
     }
   }
 }

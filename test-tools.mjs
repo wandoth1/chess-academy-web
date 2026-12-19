@@ -2,8 +2,7 @@
 // Purely local contract tests. Real WebMCP registration still needs a supported browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import {readFileSync} from 'node:fs';
+import {wasmEngine} from './tests/wasm-worker.mjs';
 import {setImmediate as tick} from 'node:timers/promises';
 import {Chess} from './dist/vendor/chess.js';
 import {Engine} from './dist/engine.js';
@@ -15,29 +14,7 @@ const start = new Chess().fen();
 const abortError = {name: 'AbortError'};
 
 test('Real Stockfish WASM, simulated Worker transport, no network', async t => {
-  const requests = [];
-  globalThis.Worker = class {
-    constructor(url) {
-      assert.equal(url.href, new URL('./dist/vendor/stockfish.js', import.meta.url).href);
-      this.context = {
-        importScripts() {}, location: new URL('https://example.invalid/vendor/stockfish.js'),
-        performance, TextDecoder, TextEncoder, console, WebAssembly, setTimeout, clearTimeout,
-        onmessage: null, postMessage: data => queueMicrotask(() => this.onmessage?.({data})),
-        fetch: async path => {
-          requests.push(path);
-          assert.equal(path, 'https://example.invalid/vendor/stockfish.wasm');
-          const wasm = readFileSync(new URL('./dist/vendor/stockfish.wasm', import.meta.url));
-          return new Response(wasm, {headers: {'Content-Type': 'application/wasm'}});
-        }
-      };
-      this.context.self = this.context;
-      vm.runInNewContext(readFileSync(url, 'utf8'), this.context);
-    }
-    postMessage(data) { queueMicrotask(() => this.context.onmessage({data})); }
-    terminate() {}
-  };
-  const engine = new Engine();
-  t.after(() => { engine.dispose(); delete globalThis.Worker; });
+  const {engine,requests} = wasmEngine(t);
   const mate = engine.search(start, {moves:['f2f3', 'e7e5', 'g2g4'], ms: 200});
   const reply = engine.search(start, {level: 0, ms: 100});
   const answer = await mate;
@@ -67,6 +44,8 @@ test('Real Stockfish WASM, simulated Worker transport, no network', async t => {
   assert.match(comparison.explanation,/mate en 1 para las negras/);
   await assert.rejects(engine.search(start, {searchmove:'e2e4\nquit'}));
   await assert.rejects(engine.search(start, {searchmove:'e2e5'}));
+  await assert.rejects(engine.search(start, {nodes:'100\nquit'}));
+  await assert.rejects(engine.search(start, {nodes:0}));
   assert.equal(requests.length, 1);
   assert.equal((await engine.search(start, {moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4']})).bestmove, null);
   await assert.rejects(engine.search(start, {moves:['e2e4\nquit']}));
@@ -115,6 +94,36 @@ test('Abort drains the old bestmove, queued work is isolated and inactive jobs a
   assert.equal(commands.filter(cmd => cmd==='ucinewgame').length,2);
   engine.dispose();
   await Promise.all([assert.rejects(a, abortError), assert.rejects(b, abortError)]);
+});
+
+test('Stockfish no trata cotas de búsqueda como puntuaciones exactas', async t => {
+  const saved = globalThis.Worker;
+  let info;
+  globalThis.Worker = class {
+    postMessage(data) {
+      if(data==='uci') this.onmessage({data:'uciok'});
+      if(data==='isready') this.onmessage({data:'readyok'});
+      if(data.startsWith('go ')) this.onmessage({data:info+'\nbestmove e2e4'});
+    }
+    terminate() {}
+  };
+  const engine = new Engine();
+  t.after(() => {
+    engine.dispose();
+    if(saved) globalThis.Worker=saved; else delete globalThis.Worker;
+  });
+  const exact = 'info depth 11 score cp 14 nodes 42 pv e2e4 e7e5';
+  for (const bound of ['lowerbound','upperbound']) {
+    info = 'info depth 12 score mate 4 '+bound+' nodes 120 pv e2e4 c7c5';
+    const unscored = await engine.search(start);
+    assert.equal(unscored.score,null);
+    assert.deepEqual(unscored.pv,['e2e4']);
+    info = exact+'\n'+info;
+    const scored = await engine.search(start);
+    assert.deepEqual(scored.score,{type:'cp',value:14});
+    assert.equal(scored.depth,11);
+    assert.deepEqual(scored.pv,['e2e4','e7e5']);
+  }
 });
 
 test('Cancelar un inicio bloqueado en uci o isready libera la cola sin esperar el tiempo máximo del motor', {timeout:8000}, async t => {
@@ -184,7 +193,7 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   const unregister = registerTutor(bridge);
   await tick();
   assert.equal(statuses.at(-1), 'available');
-  assert.equal(tools.size, 8);
+  assert.equal(tools.size, 9);
   const call = (name, args = {}) => tools.get('chess_' + name).execute(args);
   const position = await call('get_position');
   const {version} = position;
@@ -195,18 +204,43 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   assert.ok(!('legalSan' in position));
   assert.ok(!('solution' in position));
   assert.ok(!('records' in await call('get_progress')));
-  const line = await call('try_line', {version, moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4']});
-  assert.ok(line.checkmate);
-  assert.equal(line.san.at(-1), 'Qh4#');
+  const mateLine = ['f2f3','e7e5','g2g4','d8h4'];
+  await assert.rejects(call('try_line',{version,moves:mateLine}),/Completa/);
+  await assert.rejects(call('study_move',{version,move:'e2e4'}),/Completa/);
+  const puzzle = new Chess();
+  for (const uci of mateLine.slice(0,3)) puzzle.move(uci);
+  state.fen = puzzle.fen();
+  const active = await call('get_position');
+  assert.ok(active.legalMoves.includes('d8h4'));
+  assert.ok(!JSON.stringify(active).includes('#'));
+  for (const move of active.legalMoves) {
+    for (const [name,args] of [['try_line',{moves:[move]}],['study_move',{move}]]) {
+      await assert.rejects(call(name,{version,...args}),{message:'Completa la actividad antes de comprobar variantes.'});
+    }
+  }
+  state.fen = start;
   assert.equal((await call('get_position')).fen, start);
   await assert.rejects(call('make_move', {version, move: 'd2d4'}));
   await assert.rejects(call('analyze_position', {version}));
   await assert.rejects(call('evaluate_line', {version,moves:['e2e4']}));
   state.mode = 'learn';
+  await assert.rejects(call('try_line',{version,moves:mateLine}),/Completa/);
   await assert.rejects(call('evaluate_line', {version,moves:['e2e4']}));
   await assert.rejects(call('analyze_position', {version}));
   assert.equal(analyses,0);
   state.complete = true;
+  const line = await call('try_line', {version, moves:mateLine});
+  assert.ok(line.checkmate);
+  assert.equal(line.san.at(-1), 'Qh4#');
+  await assert.rejects(call('try_line',{version,moves:['e2e5']}));
+  await assert.rejects(call('study_move',{version,move:'e2e4q'}));
+  const study = await call('study_move',{version,move:'g1f3'});
+  assert.equal(study.san,'Nf3');
+  assert.match(study.explanation,/caballo/);
+  assert.match(study.question,/¿.+\?$/);
+  const center = await call('study_move',{version,move:'e2e4'});
+  assert.match(center.note,/centrales/);
+  assert.equal(analyses,0);
   assert.equal((await call('analyze_position',{version})).result.bestSan,'Nf3');
   state.mode = 'puzzles';
   await assert.rejects(call('evaluate_line',{version,moves:['a1b8']}));
@@ -232,6 +266,18 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   assert.deepEqual((await call('get_position')).marks, ['e4']);
   assert.ok((await call('request_hint', {version})).hint);
   state.mode = 'play';
+  state.browsing = true;
+  const preview = await call('get_position');
+  assert.equal(preview.canPlayViaTool,false);
+  assert.equal(preview.canAnalyze,false);
+  assert.equal(preview.canStudy,true);
+  assert.ok((await call('try_line',{version,moves:mateLine})).checkmate);
+  assert.equal((await call('study_move',{version,move:'g1f3'})).san,'Nf3');
+  await assert.rejects(call('analyze_position',{version}));
+  await assert.rejects(call('evaluate_line',{version,moves:['e2e4']}));
+  await assert.rejects(call('make_move',{version,move:'d2d4'}));
+  assert.equal(analyses,2);
+  state.browsing = false;
   assert.ok((await call('analyze_position', {version})).analysis);
   await assert.rejects(call('make_move', {version, move: 'd2d5'}));
   const played = await call('make_move', {version, move: 'e2e4'});
@@ -256,7 +302,8 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
 test('Real academy bridge: MCP consent, turn and hypothetical analysis without moving pieces', async t => {
   const tools = new Map();
   globalThis.document = {modelContext:{registerTool(tool){ tools.set(tool.name,tool.execute); }}};
-  let agree = false, calls = 0;
+  let agree = false, calls = 0, view;
+  const confirmations = [];
   const engine = {async search(fen,opts) {
     calls++;
     const b = new Chess(fen);
@@ -266,7 +313,8 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   }};
   const lessons = [{id:'demo',fen:start,title:'Centro',steps:[{answer:'e2e4',prompt:'Avanza'}]}];
   const puzzles = [{id:'sample',rating:800,fen:start,theme:'Centro',moves:['e2e4','e7e5']}];
-  const ui = academy({lessons,puzzles,engine,render(){},io:{confirm:()=>agree}});
+  const ui = academy({lessons,puzzles,engine,render(s){view=s},
+    io:{confirm:message=>{confirmations.push(message);return agree}}});
   const unregister = registerTutor(ui.bridge);
   t.after(() => { ui.dispatch('mode','learn'); unregister(); delete globalThis.document; });
   const run = (name,args={}) => tools.get('chess_'+name)(args);
@@ -286,16 +334,58 @@ test('Real academy bridge: MCP consent, turn and hypothetical analysis without m
   assert.ok(res.analysis);
   assert.equal(calls,1);
   ui.dispatch('mode','play');
+  agree = false;
+  const before = await version();
+  await assert.rejects(run('analyze_position',{version:before}));
+  await assert.rejects(run('evaluate_line',{version:before,moves:['e2e4']}));
+  assert.equal(calls,1);
+  assert.equal(view.play.helped,false);
+  assert.deepEqual(view.board.marks,[]);
+  assert.equal(await version(),before);
+  assert.ok(confirmations.slice(-2).every(s=>s.includes('asistida')));
+  let accept;
+  agree = new Promise(resolve=>{accept=resolve;});
+  const stale = run('analyze_position',{version:before});
+  ui.dispatch('mode','learn');
+  accept(true);
+  await assert.rejects(stale);
+  assert.equal(calls,1);
+  assert.equal(view.play.helped,false);
+  ui.dispatch('mode','play');
+  agree = true;
   const line = await run('evaluate_line',{version:await version(),moves:['e2e4','e7e5','g1f3']});
+  assert.equal(view.play.helped,true);
+  assert.deepEqual(view.board.marks,[]);
   assert.deepEqual(line.san,['e4','e5','Nf3']);
   assert.equal(line.result.score.pov,'b');
   assert.equal((await run('get_position')).fen,start);
+  ui.dispatch('newGame',{color:'w',level:1});
+  assert.equal(view.play.helped,false);
+  await run('analyze_position',{version:await version()});
+  assert.equal(view.play.helped,true);
+  assert.equal(view.board.marks.length,2);
+  ui.dispatch('newGame',{color:'w',level:1});
+  assert.equal(view.play.helped,false);
   agree = false;
   await assert.rejects(run('make_move',{version:await version(),move:'g1f3'}));
   assert.equal((await run('get_position')).fen,start);
   agree = true;
   const played = await run('make_move',{version:await version(),move:'g1f3'});
+  assert.equal(view.play.helped,true);
   assert.deepEqual(played.history,['Nf3']);
   assert.equal(played.turn,'b');
   assert.equal(played.color,'w');
 });
+test('Registro de las nueve herramientas en el adaptador antiguo de navigator',async t=>{
+  const names=[]
+  const target=globalThis.navigator
+  const old=Object.getOwnPropertyDescriptor(target,'modelContext')
+  Object.defineProperty(target,'modelContext',{configurable:true,value:{registerTool(tool){names.push(tool.name)}}})
+  t.after(()=>{if(old) Object.defineProperty(target,'modelContext',old); else delete target.modelContext})
+  let last
+  const close=registerTutor({status:s=>{last=s}})
+  await tick()
+  close()
+  assert.equal(last,'available')
+  assert.equal(new Set(names).size,9)
+})

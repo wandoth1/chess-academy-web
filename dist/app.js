@@ -1,4 +1,4 @@
-import {render} from './view.js'
+import {render,preferences,applyPreferences} from './view.js'
 import {lessons} from './lessons.js'
 import {academy} from './academy.js'
 import {Engine} from './engine.js'
@@ -13,7 +13,24 @@ const io={
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   },
-  confirm:text=>window.confirm(text),
+  preferences,applyPreferences,
+  confirm(text,{expires=false}={}) {
+    const dialog=document.querySelector('#decision')
+    if(document.querySelector('dialog[open]')) return false
+    const seconds=15
+    document.querySelector('#question').textContent=text+(expires?' La solicitud caduca en '+seconds+' segundos.':'')
+    dialog.returnValue='no'
+    dialog.querySelectorAll('button').forEach(button=>button.onclick=()=>dialog.close(button.value))
+    dialog.showModal()
+    const deadline=expires?performance.now()+seconds*1000:Infinity
+    return new Promise(resolve=>{
+      const timer=expires?setTimeout(()=>dialog.close('no'),seconds*1000):null
+      dialog.addEventListener('close',()=>{
+        clearTimeout(timer)
+        resolve(dialog.returnValue==='yes' && performance.now()<deadline)
+      },{once:true})
+    })
+  },
   async copy(text) {
     try { await navigator.clipboard.writeText(text); return true }
     catch { window.prompt('Copia el contexto para usarlo en ChatGPT.',text); return false }
@@ -34,7 +51,8 @@ async function start() {
         profile=decode(saved,lessons,puzzles,Date.now(),report)
         if(report.retired || report.damaged) {
           recovery=saved
-          initialNotice={type:'info',text:'Se ha recuperado el progreso compatible. Puedes descargar el archivo anterior en Progreso.'}
+          initialNotice={type:'info',text:(report.match?'No se pudo recuperar la partida guardada. ':'')+
+            'Se ha recuperado el progreso compatible. Puedes descargar el archivo anterior en Progreso.'}
         }
       } catch {
         // Keep the original until the student explicitly restores a valid copy.

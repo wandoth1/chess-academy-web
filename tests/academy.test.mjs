@@ -108,10 +108,10 @@ test('El objetivo de WebMCP cambia tras la primera respuesta en mate en dos',()=
 })
 test('Una pista cuenta una vez y una jugada legal no evaluada no resta puntos',()=>{
   const p=puzzles.find(p=>p.theme==='Clavada')
-  const ui=setup({puzzles:[p]})
+  const ui=setup({puzzles:[p],engine:null})
   ui.act('mode','puzzles')
   const b=new Chess(ui.bridge.read().fen)
-  ui.play(b.moves({verbose:true}).find(m=>m.lan!==p.moves[1]).lan)
+  ui.play(b.moves({verbose:true}).find(m=>m.lan!==p.moves[1]&&!new Chess(m.after).moves().some(s=>s.endsWith('#'))).lan)
   assert.equal(ui.view.stats.attempts,0)
   for(let i=0;i<3;i++) ui.act('hint')
   assert.equal(ui.view.stats.attempts,1)

@@ -29,7 +29,8 @@ export function animationFrames(before,after) {
     }
     const captured=Object.keys(board.pieces).find(sq=>board.pieces[sq][0]!==piece[0] &&
       board.pieces[sq]!==next.pieces[sq])
-    frames.push({board,next,paths,captured})
+    const distance=Math.hypot(from.charCodeAt(0)-to.charCodeAt(0),Number(from[1])-Number(to[1]))
+    frames.push({board,next,paths,captured,distance})
     board=next
   }
   return frames
@@ -45,9 +46,12 @@ export function enqueue(queue,before,after,now) {
 }
 
 export function sample(step,now) {
-  const duration=step.board.pieces[step.paths[0].from][1]==='N'?280:240
+  const duration=step.board.pieces[step.paths[0].from][1]==='N'?300:240+Math.max(0,step.distance-2)*12
   const t=Math.max(0,Math.min(1,(now-step.start)/duration))
-  return {t,k:t*t*(3-2*t),lift:Math.sin(Math.PI*t),fade:Math.max(0,1-Math.max(0,t-.52)*4)}
+  const k=t*t*(3-2*t)
+  // Retire the captured model as the moving base approaches its footprint.
+  const f=Math.min(1,Math.max(0,((1-k)*step.distance-.36)/.64))
+  return {t,k,lift:Math.sin(Math.PI*t),fade:f*f*(3-2*f)}
 }
 
 const sprites=new Map()

@@ -2,8 +2,8 @@ import * as T from './vendor/three.module.min.js'
 import {enqueue,sample} from './visuals.js'
 export {animationFrames} from './visuals.js'
 import {geometrySet} from './royal-set.js'
-import {studioMap,createTable,markers,atmosphere} from './table.js'
-import {center,resolveSquare,positionCamera,clamp,startAngle} from './camera.js'
+import {studioMap,createTable,markers,polishMap} from './table.js'
+import {center,resolveSquare,positionCamera,clamp,startAngle,playMinimum,displayMinimum,tapSquare} from './camera.js'
 
 const finishes={
   classic:{light:0xffe6bc,dark:0x253340,trim:0xf2bc59,inlay:0x98cbd9,rim:0x97e9f8,metal:.23,satin:.25},
@@ -16,23 +16,24 @@ export function qualityLevel(preference,modest) {
 
 function lightStage(scene) {
   scene.environment=studioMap()
-  scene.environmentIntensity=.58
-  scene.add(new T.HemisphereLight(0xfff6e5,0x59798b,.68))
-  const key=new T.DirectionalLight(0xffedda,2.52)
-  key.position.set(-6.3,9.5,3.8)
+  scene.environmentIntensity=.53
+  scene.add(new T.HemisphereLight(0xfff6ec,0x698092,.52))
+  const key=new T.DirectionalLight(0xffedd7,2.38)
+  key.position.set(-5.3,9.8,4.7)
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.1,far:24})
   key.shadow.camera.updateProjectionMatrix()
-  key.shadow.normalBias=.012
+  key.shadow.normalBias=.008
+  key.shadow.intensity=.7
   key.shadow.bias=-.0002
   key.shadow.radius=3
-  const rim=new T.DirectionalLight(0x87edff,2.35)
+  const rim=new T.DirectionalLight(0x87edff,2.05)
   rim.position.set(2.5,1.4,-7)
-  const kicker=new T.DirectionalLight(0xa6f7ff,1.1)
+  const kicker=new T.DirectionalLight(0xa6f7ff,.94)
   kicker.position.set(6,1.2,-2.5)
   scene.add(key,rim,kicker)
   return (palette,low)=>{
-    const size=low?1024:2048
+    const size=low?768:1536
     if(key.shadow.mapSize.x!==size) {
       key.shadow.map?.dispose()
       key.shadow.map=null
@@ -51,9 +52,34 @@ export function scenePieces(scene,quality='high') {
   const silver=new T.MeshStandardMaterial({metalness:.83,roughness:.24})
   const shadow=new T.MeshStandardMaterial({color:0x16121a,roughness:.4})
   const materials={w:[pearl,gold,shadow],b:[onyx,silver,shadow]}
-  const types=new Map(),pool=[]
+  const shapes=new Map(),batches=new Map(),polishes=new Map(),pool=[]
+  function geometry(type) {
+    const key=type+quality
+    if(!shapes.has(key)) shapes.set(key,geometrySet(type,quality))
+    return shapes.get(key)
+  }
+  function batch(code) {
+    if(!batches.has(code)) {
+      // A single draw per type, side and finish. Keep picking proxies outside
+      // the scene so the rendered mesh need not raycast every instance.
+      batches.set(code,geometry(code[1]).map((geo,i)=>{
+        const mesh=new T.InstancedMesh(geo,materials[code[0]][i],16)
+        mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        mesh.frustumCulled=false
+        mesh.userData.squares=[]
+        mesh.castShadow=i===0||code[1]==='K'||code[1]==='Q'
+        mesh.receiveShadow=true
+        mesh.count=0
+        scene.add(mesh)
+        return mesh
+      }))
+    }
+    return batches.get(code)
+  }
   function configure(finish,next) {
     const p=finishes[finish]
+    if(!polishes.has(finish)) polishes.set(finish,polishMap(finish))
+    pearl.map=onyx.map=polishes.get(finish)
     pearl.color.setHex(p.light)
     onyx.color.setHex(p.dark)
     pearl.metalness=p.metal
@@ -63,25 +89,17 @@ export function scenePieces(scene,quality='high') {
     silver.color.setHex(p.inlay)
     if(quality===next) return
     quality=next
-    for(const [type,old] of types) {
-      const replacement=geometrySet(type,quality)
-      types.set(type,replacement)
-      for(const {root,code} of pool) {
-        if(code[1]===type) root.children.forEach((mesh,i)=>mesh.geometry=replacement[i])
+    for(const [code,parts] of batches) {
+      const replacement=geometry(code[1])
+      parts.forEach((mesh,i)=>mesh.geometry=replacement[i])
+      for(const part of pool) {
+        if(part.code===code) part.root.children.forEach((mesh,i)=>mesh.geometry=replacement[i])
       }
-      old.forEach(g=>g.dispose())
     }
   }
   function allocate(code) {
-    if(!types.has(code[1])) types.set(code[1],geometrySet(code[1],quality))
     const root=new T.Group()
-    types.get(code[1]).forEach((g,i)=>{
-      const part=new T.Mesh(g,materials[code[0]][i])
-      part.castShadow=true
-      part.receiveShadow=true
-      root.add(part)
-    })
-    scene.add(root)
+    for(const mesh of batch(code)) root.add(new T.Mesh(mesh.geometry,mesh.material))
     const p={root,code,box:new T.Box3()}
     pool.push(p)
     return p
@@ -92,7 +110,8 @@ export function scenePieces(scene,quality='high') {
     for(const [sq,code] of Object.entries(board.pieces)) {
       const p=pool.find(v=>!v.root.visible && v.code===code) || allocate(code)
       p.root.visible=true
-      p.root.rotation.y=code[1]==='N' ? ((code[0]==='w')!==board.flipped?-.49:Math.PI-.49) : 0
+      const heading=code[1]==='N' ? ((code[0]==='w')!==board.flipped?-.49:Math.PI-.49) : 0
+      p.root.rotation.set(0,heading,0)
       p.root.userData.square=sq
       const [x,z]=center(sq,board.flipped)
       p.root.position.set(x,0,z)
@@ -100,14 +119,31 @@ export function scenePieces(scene,quality='high') {
       p.box.setFromObject(p.root)
       position.set(sq,p)
     }
+    sync()
     return position
+  }
+  function sync() {
+    for(const parts of batches.values()) for(const m of parts) m.count=0
+    for(const {root,code} of pool) {
+      if(!root.visible) continue
+      root.updateMatrix()
+      for(const m of batches.get(code)) {
+        m.setMatrixAt(m.count,root.matrix)
+        m.userData.squares[m.count++]=root.userData.square
+      }
+    }
+    for(const parts of batches.values()) for(const m of parts) {
+      m.visible=!!m.count
+      m.instanceMatrix.needsUpdate=true
+      m.boundingSphere=null
+    }
   }
   function contacts(table) {
     table.clear()
     for(const {root,code} of pool) {
       if(!root.visible) continue
-      const {x,z}=root.position
-      table.contact(x,z,(code[1]==='P'?.8:1)*root.scale.y)
+      const {x,y,z}=root.position
+      table.contact(x,z,(code[1]==='P'?.8:1)*root.scale.y,y)
     }
   }
   const candidates=[],intersections=[]
@@ -119,10 +155,16 @@ export function scenePieces(scene,quality='high') {
     raycaster.intersectObjects(candidates,true,intersections)
     return intersections.map(hit=>hit.object.parent.userData.square)
   }
-  return {arrange,contacts,hits,configure}
+  function dispose() {
+    for(const parts of batches.values()) for(const m of parts) {scene.remove(m);m.dispose()}
+    for(const geos of shapes.values()) geos.forEach(g=>g.dispose())
+    for(const texture of polishes.values()) texture.dispose()
+    for(const m of new Set([...materials.w,...materials.b])) m.dispose()
+  }
+  return {arrange,contacts,hits,configure,sync,dispose}
 }
 
-export function createScene({canvas,pick,failure,tilt,reset}) {
+export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})
   if(!context) throw Error('WebGL 2 no está disponible')
   const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true})
@@ -144,8 +186,8 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
   const pieces=scenePieces(scene)
   let table,quality,finish
   const signs=markers(scene)
-  const dust=atmosphere()
-  canvas.before(dust)
+  const board=canvas.ownerDocument.getElementById('board')
+  let inspecting=false,savedAngle=null
   let current,active=false,destroyed=false
   let yaw=0,pitch=startAngle,aspect=1
   let hover=null,focused=null,pointer=null
@@ -193,11 +235,14 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
       const piece=position.get(from)
       const [x,z]=center(from,current.flipped),[endX,endZ]=center(to,current.flipped)
       const castleRook=step.paths.length>1 && piece.code[1]==='R'
-      const height=piece.code[1]==='N'?.44:.125
+      // The base of a jumping knight clears a pawn at the midpoint.
+      const height=piece.code[1]==='N'?.99:step.captured?.18:.1
       // Route the rook around the king on the outer side, clear of the pawn rank.
-      const arc=castleRook?Math.sign(z)*.78*lift:0
+      const arc=castleRook?Math.sign(z)*.73*lift:0
       piece.root.position.set(x+(endX-x)*k,lift*height,z+(endZ-z)*k+arc)
+      if(piece.code[1]==='N') piece.root.rotation.x=(endZ-z)*.08*Math.sin(2*Math.PI*t)
     }
+    pieces.sync()
     pieces.contacts(table)
     renderer.shadowMap.needsUpdate=true
   }
@@ -213,6 +258,29 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
   function schedule() {
     if(!frame && active && !destroyed) frame=requestAnimationFrame(draw)
   }
+  function setInspection(value,resetAngle=false) {
+    release()
+    if(value && !inspecting) {
+      savedAngle={yaw,pitch}
+      yaw=-22;pitch=27
+    } else if(!value) {
+      yaw=resetAngle?0:(savedAngle?.yaw??yaw)
+      pitch=resetAngle?startAngle:(savedAngle?.pitch??Math.max(playMinimum,pitch))
+      savedAngle=null
+    }
+    inspecting=value
+    hover=null
+    canvas.classList.remove('over-square')
+    if(board) board.inert=value
+    if(inspect) {
+      inspect.setAttribute('aria-pressed',String(value))
+      inspect.textContent=value?'Volver al juego':'Ver piezas'
+    }
+    canvas.parentElement.classList.toggle('inspecting',value)
+    tilt.min=String(value?displayMinimum:playMinimum)
+    paints()
+    lens()
+  }
   function lens() {
     positionCamera(camera,aspect,yaw,pitch)
     tilt.value=String(Math.round(pitch))
@@ -224,8 +292,9 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
     const width=canvas.clientWidth,height=canvas.clientHeight
     if(!width || !height) return
     const low=quality==='low'
-    const scale=Math.min(low?1.4:2,Math.max(low?1:1.4,devicePixelRatio),
-      Math.sqrt((low?850000:2500000)/(width*height)))
+    const scale=pointer?.drag?Math.min(1,Math.sqrt((low?220000:650000)/(width*height))):
+      Math.min(low?1.4:2,Math.max(low?1:1.35,devicePixelRatio),
+        Math.sqrt((low?850000:2500000)/(width*height)))
     const w=Math.round(width*scale),h=Math.round(height*scale)
     if(canvas.width!==w || canvas.height!==h) renderer.setSize(w,h,false)
     aspect=width/height
@@ -235,6 +304,7 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
     if(destroyed) return
     const was=active
     active=visible
+    if(inspecting && (!visible || b.positionId!==current?.positionId)) setInspection(false)
     if(!visible) {
       current=null;motion=[];hover=null;focused=null;release()
       cancelAnimationFrame(frame);frame=0
@@ -285,21 +355,25 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
   reduced.addEventListener('change',stopMotion,options)
   function trackHover() {
     hoverFrame=0
-    if(active && pendingHover && !pointer && !current.locked && !motion.length) highlight(hit(pendingHover))
+    if(active && !inspecting && pendingHover && !pointer && !current.locked && !motion.length) highlight(hit(pendingHover))
     pendingHover=null
   }
   canvas.addEventListener('pointerdown',e=>{
     if(!active || !e.isPrimary || e.button!==0) return
     e.preventDefault()
     pendingHover=null
+    // The model under a finger may be moving. The first tap finishes that
+    // transition instead of selecting a different piece under its final pose.
+    const moving=motion.length>0
     stopMotion()
-    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,drag:false,board:current}
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,drag:false,board:current,
+      square:moving||inspecting||current.locked?null:hit(e)}
     canvas.setPointerCapture(e.pointerId)
   },options)
   canvas.addEventListener('pointermove',e=>{
     if(!active || !e.isPrimary) return
     if(!pointer) {
-      if(e.pointerType==='mouse' && !current.locked && !motion.length) {
+      if(!inspecting && e.pointerType==='mouse' && !current.locked && !motion.length) {
         pendingHover=e
         if(!hoverFrame) hoverFrame=requestAnimationFrame(trackHover)
       }
@@ -308,32 +382,33 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
     if(pointer.id!==e.pointerId) return
     const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
     if(!pointer.drag && Math.hypot(dx,dy)<6) return
-    pointer.drag=true
+    if(!pointer.drag) {pointer.drag=true;resize()}
     highlight(null)
     canvas.classList.add('orbiting')
-    yaw=clamp(pointer.yaw-120*dx/canvas.clientWidth,-42,42)
-    pitch=clamp(pointer.pitch+90*dy/canvas.clientHeight,32,78)
+    const angle=pointer.yaw-(inspecting?210:120)*dx/canvas.clientWidth
+    yaw=inspecting?angle%360:clamp(angle,-42,42)
+    pitch=clamp(pointer.pitch+90*dy/canvas.clientHeight,inspecting?displayMinimum:playMinimum,78)
     lens()
   },options)
   function release() {
+    const orbiting=pointer?.drag
     pointer=pendingHover=null
     canvas.classList.remove('orbiting')
+    if(orbiting && active) resize()
   }
   canvas.addEventListener('pointerup',e=>{
     if(!pointer || pointer.id!==e.pointerId) return
-    const select=!pointer.drag && current===pointer.board && !current.locked
+    const sq=tapSquare(pointer,e,current,inspecting,pointer.square && !pointer.drag?hit(e):null)
     release()
-    if(select) {
-      const sq=hit(e)
-      highlight(null)
-      if(sq) pick(sq)
-    }
+    highlight(null)
+    if(sq) pick(sq)
   },options)
   canvas.addEventListener('lostpointercapture',release,options)
   canvas.addEventListener('pointercancel',release,options)
   canvas.addEventListener('pointerleave',()=>{pendingHover=null;highlight(null)},options)
   tilt.addEventListener('input',()=>{pitch=Number(tilt.value);lens()},options)
-  reset.addEventListener('click',()=>{yaw=0;pitch=startAngle;lens()},options)
+  inspect?.addEventListener('click',()=>setInspection(!inspecting),options)
+  reset.addEventListener('click',()=>setInspection(false,true),options)
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
     failure(Error('Se ha perdido el contexto gráfico.'))
@@ -347,7 +422,10 @@ export function createScene({canvas,pick,failure,tilt,reset}) {
     cancelAnimationFrame(frame)
     cancelAnimationFrame(hoverFrame)
     events.abort()
-    dust.remove()
+    if(board) board.inert=false
+    if(inspecting) setInspection(false,true)
+    pieces.dispose()
+    table?.dispose()
     resizeObserver.disconnect()
     signs.dispose()
     const assets=new Set([scene.environment])

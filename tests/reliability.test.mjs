@@ -24,7 +24,7 @@ function start(p=mate,options={}) {
   return {act,play,get view(){return view},profile,app,files}
 }
 const file=x=>({size:1000,text:async()=>JSON.stringify(x)})
-test('900 ejercicios sin mate: probar una variante legal y resolver no sube ni baja el nivel',()=>{
+test('900 ejercicios sin mate: se mantiene el nivel ante alternativas sin evaluar que evitan el mate inmediato',()=>{
   let tested=0
   for(const p of puzzles.filter(p=>!p.theme.startsWith('Mate en '))) {
     const ui=start(p)
@@ -32,7 +32,8 @@ test('900 ejercicios sin mate: probar una variante legal y resolver no sube ni b
     for(let i=1;i<p.moves.length;i+=2) {
       if(!off) {
         const board=new Chess(ui.app.bridge.read().fen)
-        off=board.moves({verbose:true}).find(m=>m.lan!==p.moves[i]&&!m.san.endsWith('#'))
+        off=board.moves({verbose:true}).find(m=>m.lan!==p.moves[i]&&!m.san.endsWith('#')&&
+          !new Chess(m.after).moves().some(r=>r.endsWith('#')))
         if(off) {
           ui.play(off.lan)
           assert.equal(ui.view.stats.rating,800)
@@ -315,4 +316,196 @@ test('El análisis conserva las repeticiones de la partida y se detiene en las t
   assert.match(last.analysis,/quíntuple/)
   assert.equal(last.result,null)
   assert.equal(bridge.read().fen,before.fen)
+})
+function storedMate() {
+  const {fen}=lessons.find(l=>l.id==='pastor')
+  return {fen,ply:7,played:'h2h3',answer:'h5f7',line:['h5f7']}
+}
+test('Comparar y reconstruir usan la partida original incluso tras reintentar otro error',async()=>{
+  const profile=fresh(),searched=[]
+  addChallenges(profile,[storedMate()])
+  const ui=start(mate,{profile,engine:{async search(fen,{searchmove}) {
+    searched.push(searchmove)
+    return {bestmove:searchmove,pv:[searchmove],depth:15,score:{type:'mate',value:1}}
+  }}})
+  await ui.act('challenge',0)
+  assert.equal(ui.app.bridge.read().goal,'Mate en 1')
+  ui.play('g1f3')
+  assert(ui.view.puzzle.assisted)
+  ui.play('h5f7')
+  assert(ui.view.puzzle.complete)
+  assert.deepEqual(ui.view.puzzle.reconstruction.line,['h2h3'])
+  ui.act('compare')
+  await tick()
+  assert.deepEqual(searched,['h5f7','h2h3'])
+  assert.match(ui.view.puzzle.comparison,/En la partida jugaste h3/)
+  assert.equal(profile.challenges[0].stage,0)
+})
+test('Dh6+ resuelve el reto y la siguiente sesión respeta su repaso aunque cambie la mejor jugada',async()=>{
+  const card={fen:'3R2BQ/8/8/8/5k2/8/5K2/r7 w - - 1 42',ply:83,played:'h8e5',answer:'h8f6',line:['h8f6']}
+  const profile=fresh()
+  addChallenges(profile,[card])
+  const motor=changed=>({async search(fen,{searchmove}) {
+    const bestmove=searchmove??'d8d4'
+    const score=bestmove===card.played||changed&&bestmove===card.answer?{type:'cp',value:-200}:{type:'mate',value:3}
+    return {bestmove,depth:15,score,pv:[bestmove]}
+  }})
+  const ui=start(mate,{profile,engine:motor(false)})
+  await ui.act('challenge',0)
+  ui.play('h8h6')
+  await tick()
+  assert(ui.view.puzzle.complete)
+  assert.equal(ui.view.puzzle.reconstruction.answer,'h8h6')
+  const {due,stage,solved}=profile.challenges[0]
+  assert.equal(stage,1)
+  assert(solved && due>Date.now())
+  const again=start(mate,{profile:decode(profile,lessons,puzzles),engine:motor(true)})
+  await again.act('challenge',0)
+  const next=again.profile.challenges[0]
+  assert.equal(next.answer,'d8d4')
+  assert.deepEqual([next.due,next.stage,next.solved],[due,stage,solved])
+  assert(again.view.puzzle.free)
+})
+test('El plan diario salta los retos sin confirmar y conserva su calendario',async()=>{
+  const profile=fresh()
+  addChallenges(profile,[storedMate(),simpleChallenge()])
+  const ui=start(mate,{profile,engine:reviewEngine('a2a3')})
+  const saved=structuredClone(profile.challenges[0])
+  await ui.act('daily','personal')
+  assert.equal(ui.view.puzzle.unverified,true)
+  assert.equal(ui.view.plan.find(t=>t.type==='personal').index,1)
+  assert.deepEqual(saved,profile.challenges[0])
+  await ui.act('daily','personal')
+  ui.play('h5f7')
+  assert(ui.view.plan.find(t=>t.type==='personal').done)
+  assert.equal(profile.challenges[1].stage,1)
+})
+test('Defiende f7 y DPNxl avisan del mate exacto y el fallo computa una sola vez',()=>{
+  const ui=start(puzzles.find(p=>p.id==='DPNxl'))
+  ui.act('lesson',lessons.findIndex(l=>l.id==='defensa-pastor'))
+  ui.play('g8f6')
+  assert.match(ui.view.notice.text,/Dxf7#/)
+  ui.act('mode','puzzles')
+  ui.play('b1a1')
+  assert.match(ui.view.notice.text,/Db2#/)
+  const {attempts,rating}=ui.view.stats
+  assert.equal(attempts,1)
+  assert(rating<800)
+  ui.play('b1a1')
+  ui.act('hint')
+  assert.equal(ui.view.stats.rating,rating)
+  assert.equal(ui.view.stats.attempts,1)
+})
+test('Cancelar una comparación pendiente impide premiar una alternativa en otra actividad',async()=>{
+  let pending
+  const p=puzzles.find(q=>q.theme==='Clavada')
+  const ui=start(p,{engine:{search:()=>new Promise(resolve=>{pending=resolve})}})
+  const b=new Chess(ui.app.bridge.read().fen)
+  const alt=b.moves({verbose:true}).find(m=>m.lan!==p.moves[1]&&!m.san.endsWith('#')&&
+    !new Chess(m.after).moves().some(r=>r.endsWith('#')))
+  ui.play(alt.lan)
+  assert(ui.view.puzzle.assessing)
+  assert(!ui.app.bridge.read().canMove)
+  ui.act('mode','learn')
+  const state=ui.app.bridge.read()
+  pending({bestmove:alt.lan,score:{type:'mate',value:3},pv:[alt.lan],depth:16})
+  await tick()
+  assert.deepEqual(ui.app.bridge.read(),state)
+  assert.equal(ui.view.stats.attempts,0)
+  assert.deepEqual(ui.profile.exploring,[p.id])
+})
+test('Arrastre versionado, navegación y material no modifican el historial guardado',async()=>{
+  const profile=fresh()
+  profile.match={color:'w',level:3,moves:['e2e4','d7d5','e4d5','d8d5']}
+  const ui=start(mate,{profile,engine:reviewEngine('d5d4')})
+  ui.act('mode','play')
+  const before=ui.app.bridge.read()
+  assert.deepEqual(ui.view.play.history,['e4','d5','exd5','Dxd5'])
+  ui.act('jump',3)
+  assert.equal(ui.view.play.material.balance,1)
+  assert.deepEqual(ui.view.play.material.taken,{w:['p'],b:[]})
+  assert(!ui.app.bridge.read().canMove)
+  assert.throws(()=>ui.app.bridge.move('d5d4',ui.app.bridge.read().version))
+  ui.act('jump',4)
+  assert.equal(ui.view.play.material.balance,0)
+  ui.act('drag',{from:'b1',to:'c3',version:before.version})
+  assert.equal(ui.app.bridge.read().fen,before.fen)
+  ui.act('drag',{from:'b1',to:'c3',version:ui.app.bridge.read().version})
+  await tick()
+  assert.deepEqual(ui.view.play.history.slice(-2),['Cc3','Dd4'])
+  assert.equal(profile.match.moves.length,6)
+})
+test('La copia recupera preferencias y sesión, aísla un nivel corrupto y recorta los retos sobrantes',async()=>{
+  const preferences={finish:'walnut',quality:'low',audio:true,view:'3d'}
+  const p=fresh()
+  addChallenges(p,[simpleChallenge()])
+  const raw={...p,preferences,rating:-1,lessons:['primera-jugada'],challenges:Array(31).fill(p.challenges[0]),
+    day:{date:'2026-01-02',lesson:true,tactics:[mate.id],personal:false,turns:2}}
+  const report={}
+  const recovered=decode(raw,lessons,puzzles,Date.now(),report)
+  assert.equal(report.rating,true)
+  assert(report.retired>=1)
+  assert.equal(recovered.rating,800)
+  assert.equal(recovered.challenges.length,1)
+  assert.deepEqual(recovered.lessons,raw.lessons)
+  assert.deepEqual(recovered.day,raw.day)
+  assert.deepEqual(recovered.preferences,preferences)
+  let warning,applied,backup
+  const ui=start(mate,{store:{async write(){}},io:{
+    async confirm(message){warning=message;return true},
+    preferences:()=>applied,applyPreferences:v=>{applied=v},
+    download:(_,data)=>{backup=JSON.parse(data)}
+  }})
+  ui.act('mode','progress')
+  await ui.act('import',file(raw))
+  assert.match(warning,/800 puntos/)
+  ui.act('export')
+  assert.deepEqual(backup.preferences,preferences)
+  assert.deepEqual(backup.lessons,raw.lessons)
+})
+test('Un mate en una importado no justifica nueve peones ni promociones imposibles',()=>{
+  const profile=fresh()
+  for (const extra of ['P','Q','B']) {
+    const rank3=extra==='B'?'B2Q4':'P2Q4'
+    const rank4=extra==='B'?'1B6':extra+'7'
+    const rank2=extra==='B'?'PPPPPPPP':'PPPP1PPP'
+    const fen='6k1/5ppp/8/8/'+rank4+'/'+rank3+'/'+rank2+'/4R1K1 w - - 0 42'
+    const item={fen,ply:83,played:'h2h3',answer:'e1e8',line:['e1e8']}
+    assert.throws(()=>addChallenges(profile,[item]),/Material imposible/)
+  }
+  assert.equal(profile.challenges.length,0)
+})
+test('En ejercicios, una alternativa equivalente puntúa y un error confirmado solo descuenta una vez',async()=>{
+  const p=puzzles.find(q=>q.theme==='Clavada'&&q.moves.length>2)
+  const base=new Chess(p.fen)
+  base.move(p.moves[0])
+  const alt=base.moves({verbose:true}).find(m=>m.lan!==p.moves[1]&&!m.san.endsWith('#')&&
+    !new Chess(m.after).moves().some(r=>r.endsWith('#')))
+  for(const [delta,ok] of [[15,true],[185,false]]){
+    const search=async(fen,{searchmove})=>{
+      assert.equal(fen,base.fen())
+      return {bestmove:searchmove,depth:13,pv:[searchmove],score:{type:'cp',value:110-(searchmove===alt.lan?delta:0)}}
+    }
+    const ui=start(p,{engine:{search}})
+    ui.play(alt.lan)
+    await tick()
+    assert.equal(ui.view.puzzle.complete,ok)
+    assert.equal(ui.view.stats.attempts,1)
+    assert.equal(ui.view.stats.correct,Number(ok))
+    assert.equal(ui.profile.records[p.id].stage,Number(ok))
+    assert.equal(ui.app.bridge.read().fen,ok?alt.after:base.fen())
+    if(ok) {
+      assert(ui.view.stats.rating>800)
+      assert.match(ui.view.puzzle.explanation,/otra jugada/)
+    } else {
+      const rating=ui.view.stats.rating
+      assert(rating<800)
+      ui.play(alt.lan)
+      await tick()
+      for(let i=1;i<p.moves.length;i+=2) ui.play(p.moves[i])
+      assert(ui.view.puzzle.complete)
+      assert.equal(ui.view.stats.attempts,1)
+      assert.equal(ui.view.stats.rating,rating)
+    }
+  }
 })

@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Chess} from '../dist/vendor/chess.js'
 import {standard} from '../dist/game.js'
-import {compareMoves,describeAnalysis,explainMove,reviewGame,structuredAnalysis} from '../dist/coach.js'
+import {assessMove,compareMoves,describeAnalysis,explainMove,reviewGame,structuredAnalysis,verifyChallenge} from '../dist/coach.js'
+import {wasmEngine} from './wasm-worker.mjs'
 
 function fenAfter(...moves) {
   const b = new Chess()
@@ -120,4 +121,142 @@ test('Cancelar impide publicar un reto aunque el motor termine tarde',async()=>{
     fen:standard,answer:'e2e4',played:'d2d4',signal:abort.signal
   }),{name:'AbortError'})
   assert.equal(calls,1)
+})
+
+test('Jaque con varias defensas, jaque forzado y mate regalado en DPNxl',async()=>{
+  assert.match(explainMove('7k/8/6K1/8/8/8/8/R7 w - - 0 1','a1h1'),/única respuesta legal es Rg8/)
+  const many = explainMove('4k3/P7/8/8/8/8/8/4K3 w - - 0 1','a7a8r')
+  assert.match(many,/tiene que mover el rey/)
+  assert.doesNotMatch(many,/única respuesta/)
+  const mixed = explainMove(fenAfter('e2e4','e7e5','g1f3','f7f6','f3e5','f6e5'),'d1h5')
+  assert.match(mixed,/jaque/)
+  assert.doesNotMatch(mixed,/única|tiene que mover el rey/)
+  const fen = 'r2R4/7k/4p1p1/4PnPp/1B2p2P/pP6/P1q5/1K1R4 w - - 0 36'
+  assert.match(explainMove(fen,'b1a1'),/mate con Db2#/)
+  const result = await assessMove(null,{fen,played:'b1a1',answer:'b1c2'})
+  assert.equal(result.verdict,'worse')
+  assert.match(result.explanation,/Db2#/)
+})
+
+test('Se practica el mate omitido incluso si se conserva la ventaja',async()=>{
+  const fen = '6k1/5ppp/8/8/8/3Q4/5PPP/4R1K1 w - - 0 1'
+  const [card] = await reviewGame(null,{fen,moves:['h2h3'],color:'w'})
+  assert.equal(card.kind,'mateInOne')
+  assert.ok(new Chess(fen).move(card.answer).san.endsWith('#'))
+  assert.match(card.explanation,/mate en 1/)
+  assert.doesNotMatch(card.explanation,/pierdes|perdiste|derrota/)
+  const alt = card.answer==='e1e8' ? 'd3d8' : 'e1e8'
+  assert.equal((await verifyChallenge(null,{...card,answer:alt})).answer,alt)
+  const input = {fen,answer:card.answer,original:card.played}
+  assert.equal((await assessMove(null,{...input,played:alt})).verdict,'equivalent')
+  assert.equal((await assessMove(null,{...input,played:'h2h3'})).verdict,'worse')
+  assert.deepEqual(await reviewGame(null,{fen,moves:[alt],color:'w'}),[])
+})
+
+function measured(scores,depth=12) {
+  return {async search(fen,{searchmove,ms}) {
+    const bestmove=searchmove??'e2e4'
+    const value=scores[bestmove]
+    const cp=Array.isArray(value)?value[ms>200?1:0]:value
+    return {bestmove,pv:[bestmove],score:cp===null?null:{type:'cp',value:cp},depth}
+  }}
+}
+
+test('Comparaciones acotadas. Una búsqueda dudosa, superficial o abortada no produce un fallo',async()=>{
+  const options = {fen:standard,played:'g1f3',answer:'e2e4'}
+  for (const [cp,verdict] of [
+    [35,'equivalent'],[-15,'equivalent'],[-16,'unclear'],[-64,'unclear'],[-65,'worse'],
+    [[-180,20],'unclear'],[[15,-175],'unclear'],[null,'unclear']
+  ]) {
+    const actual = await assessMove(measured({g1f3:cp,e2e4:35}),options)
+    assert.equal(actual.verdict,verdict,String(cp))
+    assert.doesNotMatch(actual.explanation,/e4/)
+  }
+  const scores = {g1f3:-300,e2e4:100}
+  assert.equal((await assessMove(measured(scores,3),options)).verdict,'unclear')
+  assert.equal((await assessMove(null,options)).verdict,'unclear')
+  const partial = measured({g1f3:0,e2e4:200,a2a3:-200})
+  const improved = await assessMove(partial,{...options,original:'a2a3'})
+  assert.equal(improved.verdict,'unclear')
+  const controller = new AbortController()
+  const engine = {async search() {controller.abort();throw Error('tardío')}}
+  await assert.rejects(assessMove(engine,{...options,signal:controller.signal}),{name:'AbortError'})
+})
+
+test('No inventa fallos si la jugada del alumno conserva una evaluación claramente favorable',async()=>{
+  const engine = measured({e2e4:750,g1f3:350})
+  const options = {fen:standard,answer:'e2e4',played:'g1f3'}
+  assert.deepEqual(await reviewGame(engine,{moves:['g1f3'],color:'w'}),[])
+  assert.equal(await verifyChallenge(engine,{...options,ply:1}),null)
+  assert.equal((await assessMove(engine,options)).verdict,'unclear')
+})
+
+test('A-02. Reabrir mantiene una respuesta válida y compara la jugada de la partida',async()=>{
+  const engine = measured({e2e4:70,g1f3:52,a2a3:-170})
+  const item = {fen:standard,answer:'g1f3',played:'a2a3',ply:1,solved:true,stage:3,due:123456789}
+  const copy = structuredClone(item)
+  const checked = await verifyChallenge(engine,item)
+  assert.deepEqual(item,copy)
+  assert.equal(checked.answer,'g1f3')
+  assert.equal(checked.punishment[0],'a2a3')
+  const {explanation}=await compareMoves(engine,{...item,personal:true})
+  assert.match(explanation,/En la partida jugaste a3/)
+  assert.match(explanation,/Con la solución del reto/)
+  assert.doesNotMatch(explanation,/tu alternativa/i)
+  const invalid = await verifyChallenge(measured({e2e4:70,g1f3:-150,a2a3:-170}),item)
+  assert.equal(invalid.answer,'e2e4')
+})
+
+// Give the production node budget enough wall time even when Node runs all
+// test files concurrently. Timed searches are exercised in test-tools.mjs.
+function nodeBudgetEngine(t) {
+  const {engine}=wasmEngine(t)
+  return {search(fen,options) {
+    assert.ok(options.nodes>0)
+    return engine.search(fen,{...options,ms:10000})
+  }}
+}
+
+test('Stockfish WASM real. Acepta dos mates distintos y conserva la alternativa al reabrir el reto',async t=>{
+  const engine=nodeBudgetEngine(t)
+  const fen='3R2BQ/8/8/8/5k2/8/5K2/r7 w - - 1 42'
+  const options={fen,original:'h8e5',answer:'h8f6'}
+  for (const played of ['h8h6','d8d4']) {
+    const result=await assessMove(engine,{...options,played})
+    assert.equal(result.verdict,'equivalent',played)
+    assert.match(result.explanation,/mate/)
+  }
+  const card={fen:'r3kb1r/p1p2p1p/2p2p2/4p3/4q3/1P2B3/P4PPP/R2Q1RK1 b kq - 0 14',
+    played:'e4e3',answer:'h7h5',ply:28}
+  const reopened=await verifyChallenge(engine,card)
+  assert.equal(reopened.answer,card.answer)
+})
+
+test('Stockfish WASM real. Damiano ofrece un reto a las negras y una réplica legal',async t=>{
+  const engine=nodeBudgetEngine(t)
+  const moves=['e2e4','e7e5','g1f3','f7f6','f3e5','f6e5','d1h5','g7g6','h5e5','d8e7','e5h8']
+  const cards=await reviewGame(engine,{moves,color:'b'})
+  const card=cards.find(c=>c.played==='f6e5')
+  assert.ok(card)
+  assert.equal(card.kind,'improvement')
+  assert.equal(card.punishment[0],card.played)
+  assert.ok(card.punishment.length>=2)
+  for (const line of [card.line,card.punishment]) {
+    const b=new Chess(card.fen)
+    assert.equal(b.turn(),'b')
+    for (const uci of line) b.move(uci)
+  }
+})
+
+test('Stockfish WASM real. Alternativas de desarrollo y momento correcto de la captura en fHi8K',async t=>{
+  const engine=nodeBudgetEngine(t)
+  const position = 'rnbqkbnr/pp3ppp/8/2pPp3/8/2N5/PPPP1PPP/R1BQKBNR w KQkq c6 0 4'
+  const development = await assessMove(engine,{
+    fen:position,played:'g1f3',answer:'f1b5',original:'d1g4'
+  })
+  assert.equal(development.verdict,'equivalent')
+  // gxf6 is the reference move only after 11...Bxf2+ 12.Rxf2.
+  const fen='r1b1k2r/pppp2pp/5P2/2b5/1qB5/8/PPPN1QPP/R1B2RK1 b kq - 0 11'
+  const early=await assessMove(engine,{fen,played:'g7f6',answer:'c5f2'})
+  assert.equal(early.verdict,'worse')
 })

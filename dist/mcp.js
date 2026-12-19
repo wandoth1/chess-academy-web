@@ -1,6 +1,7 @@
 import { Chess } from './vendor/chess.js';
-import { traceLine, automaticEnd } from './game.js';
-import { structuredAnalysis } from './coach.js';
+import { traceLine, automaticEnd, endings } from './game.js';
+import { structuredAnalysis, explainMove } from './coach.js';
+import { guidedQuestion, teachingNote } from './tutor.js';
 
 const uci = {type: 'string', pattern: '^[a-h][1-8][a-h][1-8][qrbn]?$'};
 const version = {type: 'string', minLength: 1, description: 'Versión exacta devuelta por chess_get_position.'};
@@ -29,7 +30,12 @@ function assertInput(input, properties) {
 }
 
 function canAnalyze(state) {
-  return (state.mode === 'play' && (state.canMove || state.over)) ||
+  return !state.browsing && ((state.mode === 'play' && (state.canMove || state.over)) ||
+    (['learn','puzzles'].includes(state.mode) && state.complete === true));
+}
+
+function canStudy(state) {
+  return state.mode === 'play' ||
     (['learn','puzzles'].includes(state.mode) && state.complete === true);
 }
 
@@ -42,13 +48,14 @@ function position(state) {
   const legal = terminal ? [] : board.moves({verbose: true});
   return {
     version, mode, color, goal, hint, history, marks, status, fen, terminal,
-    complete: Boolean(state.complete), over: Boolean(state.over), canAnalyze: canAnalyze(state),
+    complete: Boolean(state.complete), over: Boolean(state.over), browsing:Boolean(state.browsing),
+    canAnalyze: Boolean(canAnalyze(state)), canStudy: canStudy(state),
     pieces: board.board().flat().filter(Boolean).map(({square,type,color})=>({square,type,color})),
     turn: board.turn(), check: board.inCheck(), checkmate: board.isCheckmate(),
     stalemate: board.isStalemate(), legalMoves: legal.map(m => m.lan),
     // SAN would highlight the answer to an active mate-in-one with '#'.
     ...(canAnalyze(state) ? {legalSan:legal.map(m => m.san)} : {}),
-    canPlayViaTool: mode === 'play' && canMove
+    canPlayViaTool: mode === 'play' && !state.browsing && !state.over && canMove
   };
 }
 
@@ -70,6 +77,13 @@ function variation(state, moves) {
   };
 }
 
+// Even without a '#' in the SAN, the terminal flag, resulting FEN or the
+// rejection of a second move would reveal mates by trial and error.
+function studyLine(state, moves) {
+  if (!canStudy(state)) throw new Error('Completa la actividad antes de comprobar variantes.');
+  return variation(state, moves);
+}
+
 function tutorTools(bridge, signal) {
   function current(version) {
     const state = bridge.read();
@@ -82,6 +96,7 @@ function tutorTools(bridge, signal) {
     return position(current(result.version));
   }
   async function analyze({version, moves = []}, state) {
+    if (state.browsing) throw new Error('Vuelve a la posición actual para usar el motor.');
     if (!canAnalyze(state)) throw new Error(state.mode === 'play'
       ? 'Espera a tu turno antes de analizar.' : 'Completa la actividad antes de usar el motor.');
     const {fen, mode} = state;
@@ -120,8 +135,18 @@ function tutorTools(bridge, signal) {
       'Lee solo estadísticas de aprendizaje y repasos pendientes de este navegador.',
       {}, true, () => progress(bridge.progress())),
     tool('chess_try_line',
-      'Comprueba de 1 a 12 jugadas UCI consecutivas desde el tablero actual. Devuelve SAN y posición hipotética, sin modificar la partida ni calificar la respuesta.',
-      {version, moves}, true, ({moves}, state) => variation(state, moves)),
+      'Comprueba de 1 a 12 jugadas UCI desde el tablero visible. Solo en partidas, su historial y actividades completadas. Devuelve SAN y posición hipotética sin modificar el tablero.',
+      {version, moves}, true, ({moves}, state) => studyLine(state, moves)),
+    tool('chess_study_move',
+      'Estudia una jugada legal sin ejecutarla ni usar motor. Devuelve una pregunta guiada, los efectos de la jugada y una observación del tablero. Solo en partidas, su historial y actividades completadas.',
+      {version, move: uci}, true, ({move}, state) => {
+        const line = studyLine(state, [move]);
+        const explanation = line.terminal === 'fivefold' ? endings.fivefold : explainMove(state.fen, move);
+        const {historyKeys} = state;
+        const question = guidedQuestion(state.fen,move,{historyKeys}).text;
+        const note = teachingNote(state.fen,move,{historyKeys});
+        return {version:state.version, hypothetical:true, move, san:line.san[0], question, explanation, note};
+      }),
     tool('chess_mark_squares',
       'Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.',
       {version, squares}, false, ({version, squares}) => updated(bridge.mark(squares.slice(), version))),
@@ -131,15 +156,15 @@ function tutorTools(bridge, signal) {
     tool('chess_make_move',
       'Pide confirmación al alumno y juega la jugada UCI solicitada en su partida. Solo en modo play. La partida contará como asistida.',
       {version, move: uci}, false, async ({version, move}, state) => {
-        if (state.mode !== 'play' || !state.canMove) throw new Error('No se puede jugar en este turno o actividad.');
+        if (state.mode !== 'play' || state.browsing || state.over || !state.canMove) throw new Error('No se puede jugar en este turno o actividad.');
         variation(state, [move]);
         return updated(bridge.move(move, version));
       }),
     tool('chess_analyze_position',
-      'Muestra un análisis local de Stockfish en partidas y actividades completadas. Marca la recomendación. Devuelve una línea ilustrativa UCI y SAN internacional. La estimación (cp o mate) se mide desde score.pov. Una partida en curso contará como asistida.',
+      'Muestra y marca la recomendación de Stockfish en la posición actual o tras completar una actividad. Devuelve UCI y SAN internacional. La estimación (cp o mate) se mide desde score.pov. En partida activa pide confirmación y cuenta como ayuda.',
       {version}, false, analyze),
     tool('chess_evaluate_line',
-      'Muestra la estimación de Stockfish tras 1 a 12 jugadas hipotéticas UCI, sin jugarlas. Solo en partidas o actividades completadas. La puntuación en centipeones (cp) o mate se lee desde score.pov, el turno al final de la variante. Una partida en curso contará como asistida.',
+      'Muestra la estimación de Stockfish tras 1 a 12 jugadas hipotéticas UCI, sin jugarlas. Solo en partidas o actividades completadas. La puntuación (cp o mate) se lee desde score.pov, el turno al final de la variante. En partida activa pide confirmación y cuenta como ayuda.',
       {version, moves}, false, analyze)
   ];
 }
@@ -157,7 +182,8 @@ export function registerTutor(bridge) {
     bridge.status('error');
   }
   try {
-    const registry = globalThis.document?.modelContext;
+    const current = globalThis.document?.modelContext;
+    const registry = typeof current?.registerTool === 'function' ? current : globalThis.navigator?.modelContext;
     if (typeof registry?.registerTool !== 'function') {
       bridge.status('unsupported');
       return unregister;

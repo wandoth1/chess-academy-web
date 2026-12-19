@@ -360,38 +360,39 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   nav button .icon { display:none }
   .overview { grid-template-columns: 1fr 1fr; gap:1rem }
 }
+@media (min-width: 100rem) and (min-height: 60rem) {
+  :root {
+    --side:clamp(29rem,27.5vw,36rem);
+    --space:clamp(3rem,2.8vw,4rem);
+    --size:min(65rem,100svh - var(--header) - 2 * var(--margin) - 4.25rem,100vw - var(--space) - var(--side) - 6rem);
+  }
+  .mast-inner { width:min(91%,var(--width)) }
+  .content { padding:clamp(2rem,2.1vw,2.7rem) }
+  .content h1 { font-size:clamp(2.5rem,2.4vw,3rem) }
+  .content .description,.content .prompt { font-size:clamp(1.1rem,1vw,1.3rem) }
+  .prompt { padding:1.35rem 1.6rem }
+  .prompt p { margin-top:.6rem }
+  .category, .level { font-size:1rem }
+  .actions button { min-height:3.5rem; font-size:1.1rem }
+  .file,.rank { font-size:clamp(1rem,2.1cqw,1.3rem) }
+}
 @media (max-width: 880px) {
-  :root { --header:4.1rem; --width:min(35rem,100vw - 2rem); --size:var(--width); --margin:.85rem }
+  :root { --header:3.35rem; --width:min(35rem,100vw - 2rem); --size:var(--width); --margin:.5rem }
   .mast-inner { width:var(--width) }
   .coach { font-size:.9rem; padding:.63rem .85rem }
-  nav {
-    position:fixed;
-    bottom:0;
-    inset-inline:0;
-    z-index: 4;
-    justify-content:center;
-    height: auto;
-    border-top:1px solid var(--line);
-    background:#fff;
-    padding: .25rem .25rem max(.3rem,env(safe-area-inset-bottom));
-    gap:0;
-  }
-  nav button { width: min(25%,9rem); font-size:.875rem; flex-direction:column; gap:.2rem; min-height:3.64rem }
-  nav button .icon { display:block; width:1.35rem; height:1.35rem }
-  nav button[aria-current]::after { top:-.28rem; left:15%; right:15%; bottom:auto; border-radius: 0 0 .4rem .4rem }
-  #main { margin-bottom:calc(6rem + env(safe-area-inset-bottom)) }
-  html { scroll-padding-bottom:calc(5rem + env(safe-area-inset-bottom)) }
+  #main { margin-bottom:calc(1.2rem + env(safe-area-inset-bottom)) }
   #work { grid-template-columns:minmax(0,1fr); grid-template-areas:"meta" "board" "tools" "panel"; gap:.6rem }
   #board,.panel { border-radius:.8rem }
   .tools,.meta { min-height:2.25rem; font-size:.95rem }
-  .controls button { height:2.25rem }
-  .plain,.select select { font-size:.9rem; min-height:2.15rem }
+  .plain,.select select { font-size:.95rem; min-height:2.75rem }
+  dialog .tool,.coach { min-height:2.75rem }
+  dialog .tool { min-width:2.75rem }
+  .select select { font-size:1rem }
   .panel { min-height:0 }
   .landscape { display:none }
   .category { font-size:.875rem }
   .content h1 { font-size:1.8rem; margin-top:.5rem }
   .description { margin-top:.6rem; font-size:1rem }
-  .content:not(.game) .description { order:1 }
   .prompt,.puzzle .prompt { margin-top:.75rem; padding:.75rem .9rem }
   .prompt p { margin-top:.25rem }
   .actions { padding-top:1rem }
@@ -403,6 +404,29 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .topic { gap:.6rem; font-size:.92rem }
   #progress { margin-top:1.4rem }
   .stats-head h1 { font-size:1.8rem }
+}
+/* The tab row is part of the header. Fixed navigation formerly covered
+   lesson actions and even the heading on short phones. */
+@media (max-width:43.99rem) {
+  .mast-inner {
+    display:grid; height:auto; grid-template-columns:1fr auto;
+    grid-template-areas:"brand coach" "navigation navigation";
+    grid-template-rows:var(--header) auto; gap:0 .4rem;
+    padding-top:env(safe-area-inset-top)
+  }
+  .wordmark { grid-area:brand }
+  .coach { grid-area:coach }
+  nav {
+    grid-area:navigation; display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr)); gap:0
+  }
+  nav button { min-height:2.75rem; min-width:0; font-size:.9rem; padding:0 }
+  nav button[aria-current]::after { left:5%; right:5% }
+  #work { row-gap:.45rem }
+  .content h1 { margin-top:.3rem }
+  .content .description { margin-top:.5rem; line-height:1.4 }
+  .prompt,.puzzle .prompt { margin-top:.65rem; padding:.65rem .85rem }
+  .actions { padding-top:.85rem }
 }
 @media (max-width:430px) {
   .web-edition { display:none }
@@ -426,7 +450,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .mast .wordmark { font-size:1.04rem }
   .mast .coach { padding-inline:.55rem }
   .mast .coach .icon { display:none }
-  nav button { font-size:.84rem; min-height:3.15rem }
+  nav button { font-size:.875rem; min-height:2.75rem }
   .meta { gap:.45rem }
   .meta .plain { padding-inline:.6rem }
   .section { gap:.3rem; font-size:.89rem }
@@ -448,18 +472,18 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .topic { grid-template-columns:minmax(0,1fr) auto; overflow-wrap:anywhere }
   .topic progress { display:none }
   nav { display:grid; grid-template-columns:repeat(2,1fr) }
-  nav button { width:100%; min-height:2.2rem }
+  nav button { width:100%; min-height:2.75rem }
   nav button .icon { display:none }
   .meta .section { white-space:normal }
 }
 /* On tablets the header fits all sections. Keep navigation off the lesson buttons. */
 @media (min-width:44rem) and (max-width:880px),
        (min-width:40rem) and (max-height:34rem) and (orientation:landscape) {
-  .mast-inner { width:min(72rem,100% - 2rem); display:flex; gap:.65rem; justify-content:space-between }
+  .mast-inner { width:min(72rem,100% - 2rem); height:var(--header); display:flex; gap:.65rem; justify-content:space-between }
   .mast .wordmark { font-size:1.12rem }
   .mast .wordmark img { width:2rem; height:2rem }
   .mast .web-edition,.mast nav .icon { display:none }
-  .mast nav { position:static; height:100%; border:0; gap:1.1rem; padding:0; background:transparent }
+  .mast nav { display:flex; height:100%; border:0; gap:1.1rem; padding:0; background:transparent }
   .mast nav button { font-size:.91rem; min-height:auto; width:auto }
   .mast nav button[aria-current]::after { top:auto; left:0; right:0; bottom:-1px }
   .mast .coach { padding:.54rem .8rem }
@@ -472,22 +496,22 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
     --header:2.95rem;
     --margin:.38rem;
     --width:min(72rem,100vw - 2rem);
-    --size:clamp(16rem,100svh - 6.65rem,min(49vw,100vw - 23rem))
+    --size:clamp(16rem,100svh - 7.25rem,min(49vw,100vw - 23rem))
   }
   body:not(.expanded) #work {
     display:grid; grid-template-columns:var(--size) minmax(0,1fr);
     grid-template-areas:"tools meta" "board panel"; gap:.3rem 1rem;
   }
-  #work .content { padding:.9rem 1.05rem }
+  #work .content { padding:.7rem 1.05rem }
   #work .content h1 { margin-top:.4rem; font-size:1.55rem }
   #work .prompt { margin-top:.55rem; padding:.6rem .8rem }
   #work .landscape { display:none }
-  #work .description { font-size:1rem }
-  #work .actions { padding-top:.7rem }
-  #work .actions button { min-height:2.55rem; padding-block:.55rem }
+  #work .description { font-size:1rem; line-height:1.35; margin-top:.4rem }
+  #work .actions { padding-top:.55rem }
+  #work .actions button { min-height:2.75rem; padding-block:.5rem }
   #work .panel { height:var(--size); overflow-y:auto; overscroll-behavior:contain }
   #work .score { min-height:5.5rem; margin-top:.55rem }
-  #work .meta { min-height:2.45rem }
+  #work .meta { min-height:2.75rem }
   #progress { margin-top:1rem }
 }
 @media (min-width:40rem) and (max-width:44rem) and (max-height:34rem) {

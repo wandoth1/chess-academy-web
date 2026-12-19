@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="manifest" href="./manifest.webmanifest">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f3">
   <title>Chess Academy Web · Aprende ajedrez</title>
@@ -36,7 +38,8 @@
           <div class="camera-controls">
             <span class="drag-help">Arrastra para girar</span>
             <label for="tilt">Inclinación</label>
-            <input id="tilt" type="range" min="32" max="78" value="64">
+            <input id="tilt" type="range" min="54" max="78" value="64">
+            <button id="inspect" type="button" aria-pressed="false">Ver piezas</button>
             <button type="button" class="tool" id="reset-camera" aria-label="Restablecer cámara" title="Restablecer cámara"></button>
           </div>
         </div>
@@ -50,6 +53,11 @@
     <p id="live" class="sr" role="status" aria-atomic="true">Preparando el tablero…</p>
   </main>
   <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <dialog id="decision" aria-labelledby="question">
+    <p id="question"></p>
+    <div class="actions"><button type="button" class="secondary" value="no" autofocus>Cancelar</button>
+    <button type="button" class="primary" value="yes">Aceptar</button></div>
+  </dialog>
   <input id="import" type="file" accept=".json,application/json" hidden>
 </body>
 </html>

@@ -3,6 +3,7 @@ import * as T from './vendor/three.module.min.js'
 export const files='abcdefgh'
 // In the promotion lesson a steeper default keeps e7 clear of the king on e6.
 export const startAngle=64
+export const playMinimum=54,displayMinimum=24
 export const clamp=(n,min,max)=>Math.min(max,Math.max(min,n))
 export function center(square,flipped) {
   const d=flipped?-1:1
@@ -14,14 +15,17 @@ export function squareAt(x,z,flipped) {
   return files[flipped?7-file:file]+(flipped?rank+1:8-rank)
 }
 export function resolveSquare(board,spot,hits) {
-  const ground=spot?squareAt(spot.x,spot.z,board.flipped):null
-  // Never send a click through a visible, playable piece into an empty
-  // destination behind it. An enemy piece we cannot take (e.g. the knight
-  // on f6 in Scholar's mate) may still overhang a legal capture.
-  const playable=hits.find(sq=>board.pieces[sq]?.[0]===board.turn || board.targets.includes(sq))
-  if(playable) return playable
-  if(ground && (board.targets.includes(ground) || board.pieces[ground]?.[0]===board.turn)) return ground
-  return hits[0] || ground
+  // The closest mesh always occludes everything behind it. In particular,
+  // a click on the knight on f6 must never capture the pawn on f7.
+  const first=hits[0]
+  if(first) return board.pieces[first]?.[0]===board.turn || board.targets.includes(first) ? first : null
+  return spot?squareAt(spot.x,spot.z,board.flipped):null
+}
+export function tapSquare(pointer,event,board,inspect,releaseSquare) {
+  if(!pointer || inspect || board.locked || pointer.board!==board ||
+      pointer.id!==event.pointerId || pointer.drag ||
+      Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>=6) return null
+  return releaseSquare===pointer.square ? releaseSquare : null
 }
 export function positionCamera(camera,aspect,azimuth,elevation) {
   const pitch=T.MathUtils.degToRad(elevation)

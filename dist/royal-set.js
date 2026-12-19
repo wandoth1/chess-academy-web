@@ -21,6 +21,13 @@ function combine(parts) {
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.BufferAttribute(pos,3))
   geo.setAttribute('normal',new T.BufferAttribute(norm,3))
+  const uv=new Float32Array(count*2)
+  for(let i=0;i<count;i++) {
+    const x=pos[i*3],y=pos[i*3+1],z=pos[i*3+2]
+    uv[i*2]=x+.39*z+.21*y
+    uv[i*2+1]=y-.26*z
+  }
+  geo.setAttribute('uv',new T.BufferAttribute(uv,2))
   geo.setIndex(new T.BufferAttribute(indices,1))
   geo.computeBoundingBox()
   geo.computeBoundingSphere()
@@ -30,20 +37,27 @@ function combine(parts) {
 // Small details require fewer segments than the body. Preserve every feature
 // (including the bishop's slit, mane and metal accents) at either resolution.
 function profiles(low) {
-  const lathe=low?24:44
+  const lathe=low?20:40
   const orb=(x,y,z,rx,ry=rx,rz=rx)=>{
     const n=rx<.07?(low?7:12):rx<.14?(low?12:18):(low?16:26)
     return new T.SphereGeometry(1,n,Math.ceil(n*.625)).scale(rx,ry,rz).translate(x,y,z)
   }
   const turn=(profile,scale=1)=>new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(scale*r,y)),lathe)
-  const band=(r,h,w)=>new T.TorusGeometry(r,w,low?4:6,low?20:36).rotateX(Math.PI/2).translate(0,h,0)
+  const band=(r,h,w)=>new T.TorusGeometry(r,w,low?4:6,low?18:32).rotateX(Math.PI/2).translate(0,h,0)
   const raised=(shape,depth,bevel=.012)=>new T.ExtrudeGeometry(shape,{
     depth,bevelThickness:bevel,bevelSize:bevel,bevelSegments:low?1:2,curveSegments:low?6:10
   }).translate(0,0,-depth/2)
   const cut=(points,depth,bevel)=>raised(new T.Shape(points.map(([x,y])=>new T.Vector2(x,y))),depth,bevel)
   return {low,orb,turn,band,raised,cut}
 }
-function horse(body,trim,detail,{low,orb,raised}) {
+function smoothShell(points,indices) {
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setIndex(indices)
+  geo.computeVertexNormals()
+  return geo
+}
+function horse(body,trim,detail,{low,orb}) {
   const sides=low?16:28
   // A sequence of horizontal oval sections forms the neck, jaw, muzzle and brow.
   const path=[
@@ -61,24 +75,40 @@ function horse(body,trim,detail,{low,orb,raised}) {
       if(i) indices.push(p-sides,p,q,q,q-sides,p-sides)
     }
   }
-  const neck=new T.BufferGeometry()
-  neck.setAttribute('position',new T.Float32BufferAttribute(points,3))
-  neck.setIndex(indices)
-  neck.computeVertexNormals()
-  body.push(neck)
+  body.push(smoothShell(points,indices))
   const face=orb(0,0,0,.24,.125,.117).rotateZ(.69).translate(-.19,.88,0)
   body.push(face,orb(-.324,.76,0,.105,.094,.116))
-  const mane=new T.Shape()
-  mane.moveTo(.014,1.104)
-  mane.bezierCurveTo(.222,1.066,.254,.849,.29,.69)
-  mane.lineTo(.255,.702);mane.lineTo(.306,.59);mane.lineTo(.256,.612)
-  mane.lineTo(.30,.493);mane.lineTo(.132,.525)
-  mane.lineTo(.108,.881);mane.closePath()
-  body.push(raised(mane,.092,.02))
+  // Carve an arched crest out of overlapping, swept locks. A lock narrows
+  // both in profile and across the poll, rather than forming a flat cutout.
+  const locks=[
+    [[-.048,1.083],[.064,1.141],[.171,1.07],[.225,.98],.057],
+    [[.03,1.05],[.133,1.073],[.211,.991],[.26,.889],.075],
+    [[.098,.99],[.204,1.012],[.253,.896],[.292,.786],.082],
+    [[.123,.905],[.211,.936],[.284,.797],[.317,.683],.088],
+    [[.141,.821],[.223,.825],[.287,.703],[.318,.579],.091],
+    [[.161,.721],[.23,.73],[.295,.58],[.285,.48],.098],
+    [[.17,.617],[.23,.641],[.272,.479],[.216,.412],.093]
+  ]
+  for(const [a,b,c,d,size] of locks) {
+    const curve=new T.CubicBezierCurve3(...[a,b,c,d].map(([x,y])=>new T.Vector3(x,y,0)))
+    const coords=[],faces=[],steps=low?5:9,cols=low?8:12
+    for(let i=0;i<=steps;i++) {
+      const t=i/steps,point=curve.getPoint(t),tangent=curve.getTangent(t)
+      const r=size*(.78+.22*Math.sin(Math.PI*t))*(1-.98*t**2)
+      for(let j=0;j<cols;j++){
+        const angle=TAU*j/cols,k=r*.74*Math.cos(angle)
+        coords.push(point.x-k*tangent.y,point.y+k*tangent.x,r*Math.sin(angle))
+        const p=i*cols+j,q=i*cols+(j+1)%cols
+        if(i) faces.push(p-cols,q-cols,q,p-cols,q,p)
+      }
+    }
+    body.push(smoothShell(coords,faces))
+  }
   for (const side of [-1,1]) {
-    const ear=new T.ConeGeometry(.072,.215,10).scale(.78,1,.62)
-    body.push(ear.rotateZ(.19).translate(-.077,1.115,side*.074))
-    trim.push(orb(-.17,.975,side*.124,.029,.026,.016))
+    const ear=orb(0,0,0,.042,.105,.032)
+    body.push(ear.rotateZ(.24).rotateX(side*.14).translate(-.073,1.105,side*.076))
+    trim.push(orb(-.166,.977,side*.12,.036,.028,.018))
+    detail.push(orb(-.17,.975,side*.136,.017,.016,.009))
     detail.push(orb(-.359,.781,side*.103,.024,.016,.009))
     const cheek=new T.CatmullRomCurve3([
       new T.Vector3(-.03,1.073,.089*side),new T.Vector3(-.058,.891,.155*side),
@@ -87,39 +117,60 @@ function horse(body,trim,detail,{low,orb,raised}) {
     trim.push(new T.TubeGeometry(cheek,low?10:18,.010,low?4:6,false),orb(-.058,.89,.16*side,.025))
   }
 }
-function bishop(body,trim,{low,orb,band}) {
-  // Two closed hemispheres taper into a mitre. Open the slit only above
-  // the shoulder so its diagonal is still visible from a tilted camera.
+function bishop(body,trim,{low,orb,band,turn}) {
+  // The mitre is a solid, turned lower bowl and two clipped sectors. Trace
+  // the oblique saw cut through each section; flat inner faces close it.
+  body.push(turn([[0,.803],[.131,.803],[.157,.836],[.185,.883],[.2,.944],[.202,.958],[0,.958]]))
+  const profile=[[.956,.202],[.976,.203],[1.008,.202],[1.045,.197],[1.084,.185],
+    [1.124,.165],[1.162,.142],[1.197,.117],[1.226,.095],[1.249,.077],[1.267,.06],[1.282,.041],[1.291,.005]]
   for(const side of [-1,1]) {
-    const start=side===1?0:Math.PI/2
-    const shell=new T.SphereGeometry(1,low?20:32,low?8:14,0,TAU,start,Math.PI/2)
-    const cap=new T.CircleGeometry(1,low?20:32).rotateX(side*Math.PI/2)
-    for (const geo of [shell,cap]) {
-      geo.rotateZ(-.95)
-      const xyz=geo.attributes.position
-      for (let i=0;i<xyz.count;i++) {
-        const x=xyz.getX(i), y=xyz.getY(i), z=xyz.getZ(i)
-        const slit=Math.max(0,Math.min(1,(y+.19)*6))*.022*side
-        const width=.203*(1-.38*y)
-        xyz.setXYZ(i,x*width+slit,1.03+.266*y+slit*.48,width*z)
+    const pos=[],idx=[],inside=[],walls=[]
+    const steps=low?16:30
+    for(const [y,r] of profile) {
+      const edge=.063-.57*(y-.956)+side*Math.min(.024,.005+(y-.956)*.3)
+      const x=Math.min(r,Math.max(-r,edge))
+      const half=Math.acos(side*x/r)
+      const start=(side<0?Math.PI:0)-half
+      const row=pos.length/3
+      for(let i=0;i<=steps;i++) {
+        const a=start+2*half*i/steps
+        pos.push(r*Math.cos(a),y,r*Math.sin(a))
+        if(row && i) {
+          const s=row+i-1,v=s-steps-1
+          idx.push(v,s,s+1,v,s+1,v+1)
+        }
       }
-      geo.computeVertexNormals()
-      body.push(geo)
+      const z=side*Math.sqrt(Math.max(0,r*r-x*x))
+      const i=inside.length/3
+      inside.push(x,y,-z,x,y,z)
+      if(i) walls.push(i-2,i-1,i,i-1,i+1,i)
     }
+    body.push(smoothShell(pos,idx),smoothShell(inside,walls))
   }
-  body.push(orb(0,1.302,0,.059))
-  trim.push(band(.171,.789,.016))
+  body.push(orb(0,1.295,0,.057))
+  trim.push(band(.171,.789,.016),band(.118,.846,.012))
 }
 function tower(body,trim,{low,turn,cut,band}) {
-  body.push(turn([[.19,.636],[.25,.693],[.263,.72],[.263,.747],[.28,.764],[.28,.806],[.259,.822],[.175,.822],[.165,.812],[.165,.8],[0,.8]]))
+  body.push(turn([[.19,.636],[.217,.675],[.252,.701],[.266,.721],[.266,.739],[.257,.749],
+    [.258,.766],[.281,.78],[.283,.795],[.278,.818],[.264,.827],[.186,.827],
+    [.166,.806],[.154,.749],[.147,.744],[0,.744]]))
+  // The inner wall drops into a recessed parapet. Shape the merlons from
+  // radial profiles, with rounded top edges on the exposed corners.
+  const arc=low?3:6
   for(let i=0;i<6;i++) {
-    const a=TAU*i/6
+    const a=TAU*i/6+Math.PI/6
     const points=[]
-    for(let j=-4;j<=4;j+=low?2:1) points.push([.266*Math.cos(a+.078*j),.266*Math.sin(a+.078*j)])
-    for(let j=4;j>=-4;j-=low?2:1) points.push([.185*Math.cos(a+.078*j),.185*Math.sin(a+.078*j)])
-    body.push(cut(points,.124,.01).rotateX(-Math.PI/2).translate(0,.881,0))
+    for(let j=-arc;j<=arc;j++) {
+      const t=a+.295*j/arc
+      points.push([.262*Math.cos(t),.262*Math.sin(t)])
+    }
+    for(let j=arc;j>=-arc;j--) {
+      const t=a+.278*j/arc
+      points.push([.189*Math.cos(t),.189*Math.sin(t)])
+    }
+    body.push(cut(points,.12,.012).rotateX(-Math.PI/2).translate(0,.881,0))
   }
-  trim.push(band(.261,.739,.011))
+  trim.push(band(.26,.755,.012),band(.14,.751,.009))
 }
 function queen(body,trim,{turn,orb,cut,band}) {
   body.push(turn([[.145,.939],[.174,1.022],[.208,1.108],[.239,1.165],[.225,1.202],[.148,1.25],[0,1.25]]))

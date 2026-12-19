@@ -16,7 +16,7 @@ function piece(kind) {
   return (kind === 'q' || kind === 'r' ? 'la ' : 'el ') + names[kind]
 }
 
-export function explainMove(fen, uci) {
+export function explainMove(fen, uci, {reply=false}={}) {
   const b = new Chess(fen)
   const escaping = b.inCheck()
   const m = play(b, uci)
@@ -31,23 +31,23 @@ export function explainMove(fen, uci) {
     if (m.isEnPassant()) action += ' y captura al paso el peón de '+m.to[0]+m.from[1]
     else if (m.captured) action += ' y captura '+piece(m.captured)
     if (m.promotion) action += ' y se convierte en '+names[m.promotion]
-    if (!m.captured && ['d4','e4','d5','e5'].includes(m.to)) action += ', en el centro'
   }
   const end = terminal(b)
   if (end) return action+'. '+endings[end]
   const replies = b.moves({verbose:true})
+  const can = reply ? 'Puedes' : 'El rival puede'
   const counterMate = replies.find(r=>r.san.endsWith('#'))
-  if (counterMate) return action+'. El rival puede dar mate con '+sanEs(counterMate.san)+'.'
+  if (counterMate) return action+'. '+can+' dar mate con '+sanEs(counterMate.san)+'.'
   if (b.inCheck()) {
     let detail = ''
     if (replies.length===1) detail = ' La única respuesta legal es '+sanEs(replies[0].san)+'.'
-    else if (replies.every(r=>r.piece==='k')) detail = ' El rival tiene que mover el rey.'
+    else if (replies.every(r=>r.piece==='k')) detail = (reply?' Tienes':' El rival tiene')+' que mover el rey.'
     return action+' y da jaque.'+detail
   }
   // Legal captures only. Being capturable does not imply a material loss.
   const capture = replies.find(r=>r.captured &&
     (r.isEnPassant() ? r.to[0]+r.from[1] : r.to) === m.to)
-  const detail = capture ? ' El rival puede capturar la pieza de '+m.to+' con '+sanEs(capture.san)+'.' : ''
+  const detail = capture ? ' '+can+' capturar la pieza de '+m.to+' con '+sanEs(capture.san)+'.' : ''
   return action+(escaping ? ' y resuelve el jaque.' : '.')+detail
 }
 
@@ -63,7 +63,7 @@ export function structuredAnalysis(fen, result) {
   const pv = result.pv?.length ? result.pv.slice() : [bestmove]
   if (pv[0] !== bestmove) throw Error('La variante no coincide con la recomendación.')
   const pvSan = pv.map(move => play(b, move).san)
-  const rated = Number.isSafeInteger(score?.value) &&
+  const rated = Number.isSafeInteger(score?.value) && !score.bound && !score.lowerbound && !score.upperbound &&
     (score.type === 'cp' || (score.type === 'mate' && score.value !== 0))
   return {
     turn, terminal:null, bestmove, bestSan:pvSan[0], pv, pvSan,
@@ -96,19 +96,22 @@ export function describeAnalysis(fen, result) {
 
 // Both searches start at the very same root. Restricting the first move keeps
 // UCI mate distances and the side used to score both choices comparable.
-async function compare(engine, root, {gameId,signal}, ms, answer) {
-  const {fen, played, start=fen, history=[]} = root
-  async function search(searchmove) {
+function evaluator(engine, root, {gameId,signal}, ms) {
+  const {fen, start=fen, history=[]} = root
+  // Compare choices with the same node budget, keeping a time ceiling for
+  // slow devices. Avoid favoring a choice merely because the CPU was free.
+  const budget = time => ({ms:time,nodes:time*200})
+  return async function search(searchmove) {
     signal?.throwIfAborted()
     let result = await engine.search(start, {
-      moves:history, level:20, ms, gameId, signal, searchmove
+      moves:history, level:20, ...budget(ms), gameId, signal, searchmove
     })
     signal?.throwIfAborted()
     // At the time limit the final move can differ from the last scored PV.
     // Ask for that exact move once, never borrow another line's evaluation.
     if(result.bestmove && !result.score) {
       result=await engine.search(start,{
-        moves:history,level:20,ms:Math.max(ms,180),gameId,signal,searchmove:searchmove??result.bestmove
+        moves:history,level:20,...budget(Math.max(ms,180)),gameId,signal,searchmove:searchmove??result.bestmove
       })
       signal?.throwIfAborted()
     }
@@ -116,9 +119,13 @@ async function compare(engine, root, {gameId,signal}, ms, answer) {
     if (searchmove && line.bestmove !== searchmove) throw Error('El motor no analizó la jugada solicitada.')
     return line
   }
+}
+
+async function compare(engine, root, options, ms, answer) {
+  const search = evaluator(engine,root,options,ms)
   const better = await search(answer)
-  if (!better.bestmove || better.bestmove === played) return null
-  const actual = await search(played)
+  if (!better.bestmove || better.bestmove === root.played) return null
+  const actual = await search(root.played)
   return {better,actual}
 }
 
@@ -130,36 +137,143 @@ function evaluations(better,actual) {
   return 'Stockfish estima '+estimate(better)+' y '+estimate(actual)+'.'
 }
 
-export async function compareMoves(engine, {fen,played,answer,gameId,signal}) {
+export async function compareMoves(engine, {fen,played,answer,original,personal=false,gameId,signal}) {
   signal?.throwIfAborted()
+  if (personal) played = original ?? played
   if (answer === played) throw Error('Elige dos jugadas distintas.')
   for (const move of [played,answer]) play(new Chess(fen),move)
   const pair = await compare(engine,{fen,played},{gameId,signal},350,answer)
   if (!pair) throw Error('No hay una comparación disponible.')
   const {better,actual} = pair
-  const explanation = 'Con la jugada del ejercicio, una línea posible es '+lineText(better)+'. '+
-    'Con tu alternativa, el motor propone '+lineText(actual)+'. '+evaluations(better,actual)
+  const explanation = (personal
+    ? 'En la partida jugaste '+sanEs(actual.bestSan)+'. Una línea posible era '+lineText(actual)+
+      '. Con la solución del reto, el motor propone '+lineText(better)+'. '
+    : 'Con la jugada del ejercicio, una línea posible es '+lineText(better)+
+      '. Con tu alternativa, el motor propone '+lineText(actual)+'. ')+evaluations(better,actual)
   return {explanation}
+}
+
+function facts(fen,uci) {
+  const b = new Chess(fen)
+  const m = play(b,uci)
+  const end = terminal(b)
+  const reply = !end && b.moves().find(san=>san.endsWith('#'))
+  return {san:sanEs(m.san), mate:end==='checkmate', reply:reply && sanEs(reply)}
+}
+
+const winsByMate = s => s.type==='mate' && s.value>0
+const losesByMate = s => s.type==='mate' && s.value<0
+const uncertain = () => ({
+  verdict:'unclear',
+  explanation:'No hay una comparación suficientemente clara para puntuar este intento.'
+})
+
+// Scores are always from the student's side of the same root. Use two searches
+// and leave a neutral interval to avoid grading small, unstable differences.
+async function classify(engine, {fen,played,answer,original,gameId,signal}, ms) {
+  const search = evaluator(engine,{fen},{gameId,signal},ms)
+  const rated = async move => {
+    const r = await search(move)
+    return r.depth>=8 ? r.score : null
+  }
+  const candidate = await rated(played)
+  if (!candidate) return 'unclear'
+  if (winsByMate(candidate) && played!==original) return 'mate'
+  const target = await rated(answer)
+  if (!target || losesByMate(target)) return 'unclear'
+  if (losesByMate(candidate)) return 'worse'
+  // Don't infer that a positive centipawn evaluation excludes a longer mate.
+  if (winsByMate(target) && candidate.value>0) return 'unclear'
+  const drop = winsByMate(target) ? Infinity : target.value - candidate.value
+  if (original && played!==original) {
+    const prior = await rated(original)
+    if (!prior || winsByMate(prior)) return 'unclear'
+    // A real improvement may still fall short of the reference. Don't penalize
+    // it for failing a different objective from the one stated in the exercise.
+    const improves = losesByMate(prior) || candidate.value-prior.value>=50
+    if (improves) return drop<=50 ? 'equivalent' : 'unclear'
+    if (drop<=50) return 'unclear'
+  }
+  if (drop>=100 && candidate.value<=250) return 'worse'
+  return drop<=50 && played!==original ? 'equivalent' : 'unclear'
+}
+
+export async function assessMove(engine, options) {
+  const {fen,played,answer,original,signal} = options
+  signal?.throwIfAborted()
+  const attempt = facts(fen,played)
+  const target = facts(fen,answer)
+  if (original) play(new Chess(fen),original)
+  if (attempt.mate) return {verdict:'equivalent',explanation:'Jaque mate con '+attempt.san+'.'}
+  if (played===answer) return {verdict:'equivalent',explanation:'Has encontrado la jugada de referencia.'}
+  if (original && target.mate) {
+    return {verdict:'worse',explanation:attempt.san+' no cumple el objetivo de dar mate en 1.'}
+  }
+  if (attempt.reply && !target.reply) {
+    return {verdict:'worse',explanation:'Tras '+attempt.san+' el rival puede dar mate con '+attempt.reply+'.'}
+  }
+  if (target.reply) return uncertain()
+  try {
+    const first = await classify(engine,options,170)
+    signal?.throwIfAborted()
+    if (first==='unclear') return uncertain()
+    const second = await classify(engine,options,330)
+    signal?.throwIfAborted()
+    if (first!==second) return uncertain()
+    if (second==='mate') return {verdict:'equivalent',
+      explanation:'Stockfish encuentra mate a tu favor con '+attempt.san+' en ambos cálculos.'}
+    if (second==='equivalent') return {verdict:second,
+      explanation:'Stockfish valora '+attempt.san+' cerca de la jugada de referencia o por encima en ambos cálculos.'}
+    return {verdict:'worse',
+      explanation:'En dos búsquedas, Stockfish valora '+attempt.san+' claramente por debajo de la jugada de referencia.'}
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (error?.name==='AbortError') throw error
+    return uncertain()
+  }
+}
+
+// Mate in one is a separate, exact goal. A different move may still be winning.
+function missedMate({fen,played,ply,answer}) {
+  const b = new Chess(fen)
+  if (!b.moves().some(san=>san.endsWith('#'))) return null
+  const original = play(b,played)
+  if (original.san.endsWith('#')) return null
+  b.undo()
+  const options = b.moves({verbose:true}).filter(m=>m.san.endsWith('#'))
+  const solution = options.find(m=>m.lan===answer) ?? options[0]
+  return {kind:'mateInOne',fen,played,ply,answer:solution.lan,line:[solution.lan],punishment:[played],
+    explanation:'Jugaste '+sanEs(original.san)+'. El objetivo de este reto es dar mate en 1. '+
+      'Una jugada que lo consigue es '+sanEs(solution.san)+'.'}
 }
 
 async function decisions(fen,moves,color,signal) {
   const b = new Chess(fen)
-  const candidates = []
+  const candidates = [], mates = []
   const seen = new Set()
   // Keep the reversible tail for repetition detection without replaying the
   // opening for each search after an irreversible move.
-  let start = fen, from = 0
+  let start = fen, from = 0, lastYield = performance.now()
   for (let i=0; i<moves.length; i++) {
-    if (i && i%32 === 0) await new Promise(done=>setTimeout(done,0))
+    if (performance.now()-lastYield>=8) {
+      await new Promise(done=>setTimeout(done,0))
+      lastYield = performance.now()
+    }
     signal?.throwIfAborted()
     const position = b.fen()
     const key = position.split(' ').slice(0,4).join(' ')
     const m = play(b,moves[i])
     // Avoid training on a draw claim that cannot be recovered from a FEN.
-    if (m.color === color && !seen.has(key) && Number(position.split(' ')[4]) < 99 &&
-        !m.san.endsWith('#') && !b.isThreefoldRepetition()) {
+    const half = Number(position.split(' ')[4])
+    if (m.color === color && !seen.has(key) && half<100 && !m.san.endsWith('#')) {
       seen.add(key)
-      candidates.push({fen:position,played:m.lan,ply:i+1,start,history:moves.slice(from,i)})
+      const root = {fen:position,played:m.lan,ply:i+1,start,history:moves.slice(from,i)}
+      const mate = missedMate(root)
+      if (mate) mates.push(mate)
+      else if (half<99 && !b.isThreefoldRepetition()) {
+        root.urgent = b.moves().some(san=>san.endsWith('#'))
+        candidates.push(root)
+      }
     }
     if (m.piece==='p' || m.captured) {
       start = b.fen()
@@ -167,16 +281,21 @@ async function decisions(fen,moves,color,signal) {
     }
   }
   const limit = 18
-  if (candidates.length <= limit) return candidates
-  return Array.from({length:limit},(_,i)=>candidates[Math.round(i*(candidates.length-1)/(limit-1))])
+  if (mates.length>=3) return {mates:mates.slice(0,3),roots:[]}
+  if (candidates.length<=limit) return {mates,roots:candidates}
+  const urgent = candidates.filter(r=>r.urgent).slice(0,limit)
+  const rest = candidates.filter(r=>!r.urgent)
+  const n = limit-urgent.length
+  const sample = Array.from({length:n},(_,i)=>rest[Math.round(i*(rest.length-1)/Math.max(1,n-1))])
+  return {mates,roots:[...urgent,...sample]}
 }
 
 // A conservative filter for practice suggestions, not a game adjudication.
-function impact({better,actual}) {
+function impact({better,actual}, minimum=100) {
   const value = s => s.type === 'mate' ? Math.sign(s.value)*2000 : s.value
   if (!better.score || !actual.score) return 0
   const a = value(better.score), b = value(actual.score)
-  if (a < -250 || b > 250 || a-b < 150) return 0
+  if (a < -250 || b > 250 || a-b < minimum) return 0
   return a-b
 }
 
@@ -187,42 +306,57 @@ function challenge(root, {better,actual}) {
     const b = new Chess(fen)
     play(b,played)
     explanation += 'El rival podía responder con '+sanEs(actual.pvSan[1])+'. '+
-      explainMove(b.fen(),actual.pv[1])+' '
+      explainMove(b.fen(),actual.pv[1],{reply:true})+' '
   }
-  explanation += 'Stockfish prefiere '+sanEs(better.bestSan)+'. '+explainMove(fen,better.bestmove)+' '
+  explanation += 'Stockfish valora mejor '+sanEs(better.bestSan)+'. '+explainMove(fen,better.bestmove)+' '
   if (better.pv.length>1) explanation += 'Una continuación posible es '+lineText(better)+'. '
   explanation += evaluations(better,actual)
-  return {fen,played,ply,answer:better.bestmove,line:better.pv,explanation}
+  return {kind:'improvement',fen,played,ply,answer:better.bestmove,line:better.pv,
+    punishment:actual.pv.slice(0,4),explanation}
 }
 
 // A backup carries legal moves, not a trusted engine assessment. Reanalyse
 // the position before offering any recommendation as a personal exercise.
-export async function verifyChallenge(engine,{fen,played,ply},{gameId,signal}) {
-  const root={fen,played,ply}
-  const pair=await compare(engine,root,{gameId,signal},350)
-  return pair && impact(pair) ? challenge(root,pair) : null
+export async function verifyChallenge(engine,{fen,played,answer,ply},{gameId,signal}={}) {
+  signal?.throwIfAborted()
+  const root = {fen,played,answer,ply}
+  const mate = missedMate(root)
+  if (mate) return mate
+  if (facts(fen,played).mate) return null
+  const options = {gameId,signal}
+  // Give the saved move a fair comparison first. The unconstrained best move
+  // can change between searches without invalidating the lesson or review.
+  const saved = answer && answer!==played && await compare(engine,root,options,350,answer)
+  if (saved && impact(saved)) return challenge(root,saved)
+  const pair = await compare(engine,root,options,350)
+  if (!pair || !impact(pair)) return null
+  if (saved && impact(saved,50) && !impact({better:pair.better,actual:saved.better},51)) {
+    return challenge(root,saved)
+  }
+  return challenge(root,pair)
 }
 
 export async function reviewGame(engine, {moves,color,gameId,signal,onProgress,fen=standard}) {
   signal?.throwIfAborted()
   if (!Array.isArray(moves) || !['w','b'].includes(color)) throw Error('Partida inválida.')
-  const roots = await decisions(fen,moves.slice(),color,signal)
+  const {roots,mates} = await decisions(fen,moves.slice(),color,signal)
   const ranked = []
   const options = {gameId:gameId ?? fen,signal}
-  onProgress?.(0,roots.length)
+  const total = roots.length + mates.length
+  onProgress?.(mates.length,total)
   for (const [i,root] of roots.entries()) {
     const pair = await compare(engine,root,options,90)
-    const loss = pair && impact(pair)
+    const loss = pair && impact(pair,75)
     if (loss) ranked.push({loss,root})
-    if (i+1 < roots.length) onProgress?.(i+1,roots.length)
+    if (i+1 < roots.length) onProgress?.(mates.length+i+1,total)
   }
   // Require a second, longer search to support each recommendation.
-  const challenges = []
-  for (const {root} of ranked.sort((a,b)=>b.loss-a.loss).slice(0,3)) {
-    const pair = await compare(engine,root,options,260)
+  const challenges = mates
+  for (const {root} of ranked.sort((a,b)=>b.loss-a.loss).slice(0,3-mates.length)) {
+    const pair = await compare(engine,root,options,350)
     if (pair && impact(pair)) challenges.push(challenge(root,pair))
   }
   signal?.throwIfAborted()
-  onProgress?.(roots.length,roots.length)
+  onProgress?.(total,total)
   return challenges
 }

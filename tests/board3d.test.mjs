@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {lessons} from '../dist/lessons.js'
 import * as T from '../dist/vendor/three.module.min.js'
-import {center,files,positionCamera,squareAt,startAngle,resolveSquare} from '../dist/camera.js'
+import {center,files,positionCamera,squareAt,startAngle,playMinimum,displayMinimum,resolveSquare,tapSquare} from '../dist/camera.js'
 import {geometrySet} from '../dist/royal-set.js'
+import {createTable} from '../dist/table.js'
 import {animationFrames,scenePieces,qualityLevel} from '../dist/board3d.js'
 import {enqueue,sample,tileAt,coords} from '../dist/visuals.js'
 import {createBoard,boardView,move,undo} from '../dist/game.js'
@@ -23,11 +24,11 @@ test('El tablero 2D, el laboratorio y la animación conservan las 64 casillas al
   }
 })
 
-test('Las 64 casillas coinciden con la cámara en ambas orientaciones y 60 encuadres',()=>{
+test('Las 64 casillas coinciden con la cámara de juego y exposición en ambas orientaciones',()=>{
   const camera=new T.PerspectiveCamera(26,1,.1,65)
   const ray=new T.Raycaster()
   const ground=new T.Plane(new T.Vector3(0,1,0),0)
-  for(const ratio of [.56,1,1.15,2.1]) for(const yaw of [-42,-18,0,19,42]) for(const pitch of [32,startAngle,78]) {
+  for(const ratio of [.56,1,1.15,2.1]) for(const yaw of [-132,-42,-18,0,19,42,90,180]) for(const pitch of [displayMinimum,playMinimum,startAngle,78]) {
     positionCamera(camera,ratio,yaw,pitch)
     for(const side of [true,false]) {
       for(const file of files) for(let rank=1;rank<=8;rank++) {
@@ -49,18 +50,33 @@ test('Las 64 casillas coinciden con la cámara en ambas orientaciones y 60 encua
   assert.deepEqual(center('a1',true),[3.5,-3.5])
 })
 
-test('El caballo de f6 no intercepta la captura en f7 al inclinar la cámara',()=>{
+test('Una pieza rival no capturable bloquea el clic incluso si hay otra pieza capturable detrás',()=>{
   const g=createBoard('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4')
   g.selected='h5'
   const b=boardView(g)
   for (const flipped of [false,true]) {
     b.flipped=flipped
     const [x,z]=center('f7',flipped)
-    assert.equal(resolveSquare(b,{x:x+.28,z:z+.32},['f6']),'f7')
-    assert.equal(resolveSquare(b,{x,z},['f6','f7']),'f7')
+    assert.equal(resolveSquare(b,{x:x+.28,z:z+.32},['f6']),null)
+    assert.equal(resolveSquare(b,{x,z},['f6','f7']),null)
+    assert.equal(resolveSquare(b,{x,z},[]),'f7')
     assert.equal(resolveSquare(b,null,['f7']),'f7')
   }
   assert.equal(resolveSquare(b,null,[]),null)
+})
+
+test('Girar, soltar fuera, cambiar de posición o contemplar nunca juega una pieza',()=>{
+  const b=boardView(createBoard())
+  const pointer={x:3,y:9,id:7,board:b,square:'g1',drag:false}
+  const up={clientX:3,clientY:9,pointerId:7}
+  assert.equal(tapSquare(pointer,up,b,false,'g1'),'g1')
+  assert.equal(tapSquare(pointer,up,b,true,'g1'),null)
+  assert.equal(tapSquare({...pointer,drag:true},up,b,false,'g1'),null)
+  assert.equal(tapSquare(pointer,{...up,clientX:35},b,false,'g1'),null)
+  assert.equal(tapSquare(pointer,up,b,false,'f3'),null)
+  assert.equal(tapSquare({...pointer,square:null},up,b,false,'g1'),null)
+  assert.equal(tapSquare(pointer,up,{...b},false,'g1'),null)
+  assert.equal(tapSquare(pointer,{...up,pointerId:8},b,false,'g1'),null)
 })
 
 test('Un segundo toque sobre el peón seleccionado lo desmarca sin jugar e3',()=>{
@@ -89,7 +105,7 @@ function setupRay(quality) {
       const hits=models.hits(raycaster)
       // Check the accelerated picker against full triangle intersections.
       const actual=raycaster.intersectObjects(scene.children.filter(m=>m.visible),true)
-      assert.deepEqual(hits,actual.map(hit=>hit.object.parent.userData.square))
+      assert.deepEqual(hits,actual.map(hit=>hit.object.userData.squares[hit.instanceId]))
       const spot=raycaster.ray.intersectPlane(ground,new T.Vector3())
       return {front:hits[0],below:squareAt(spot.x,spot.z,b.flipped),pick:resolveSquare(b,spot,hits)}
     }
@@ -97,6 +113,31 @@ function setupRay(quality) {
 }
 
 for(const quality of ['high','low']) {
+  test('A-03 · La malla rival en primer plano bloquea destinos ajenos en '+quality,()=>{
+    const project=setupRay(quality)
+    const italian=createBoard()
+    for(const m of ['e2e4','e7e5','g1f3','b8c6','f1c4','g8f6']) move(italian,m)
+    const lesson=id=>createBoard(lessons.find(x=>x.id===id).fen)
+    const skewer=lesson('enfilada')
+    move(skewer,'a1a7');move(skewer,'e7f6')
+    for(const [game,from,front,behind] of [
+      [italian,'c4','f6','f7'],[lesson('pastor'),'h5','f6','f7'],
+      [lesson('defensa-pastor'),'d8','h5','h4'],[skewer,'a7','f6','f7']
+    ]) {
+      game.selected=from
+      const b=boardView(game)
+      assert(!b.targets.includes(front))
+      assert(b.targets.includes(behind))
+      for(const angle of [playMinimum,startAngle]) {
+        const click=project(game,angle)
+        const blocked=click(front,1.12)
+        assert.deepEqual(blocked,{front,below:behind,pick:null})
+        const open=click(behind,0,.39,-.16)
+        assert.deepEqual(open,{front:undefined,below:behind,pick:behind})
+      }
+    }
+  })
+
   test('Rayos reales en calidad '+quality+': el peón propio, el alfil y las capturas mandan sobre el suelo',()=>{
     const project=setupRay(quality)
     const g=createBoard()
@@ -115,7 +156,7 @@ for(const quality of ['high','low']) {
     scholar.selected='h5'
     const tilted=project(scholar,56)
     assert.deepEqual(tilted('f7',.76),{front:'f7',below:'f8',pick:'f7'})
-    assert.deepEqual(tilted('f6',.82),{front:'f6',below:'f7',pick:'f7'})
+    assert.deepEqual(tilted('f6',.82),{front:'f6',below:'f7',pick:null})
     for (const flipped of [true,false]) {
       scholar.flipped=flipped
       for (const aspect of [.56,1,2.1]) {
@@ -148,6 +189,7 @@ test('Calidad automática, recuento por partida y reutilización al cambiar acab
   assert.equal(qualityLevel('low',false),'low')
   const scene=new T.Scene(),pieces=scenePieces(scene)
   const initial=boardView(createBoard())
+  const snapshots=new Map()
   for(const [quality,max] of [['low',90000],['high',190000]]) {
     pieces.configure('classic',quality)
     const roots=pieces.arrange(initial)
@@ -158,6 +200,7 @@ test('Calidad automática, recuento por partida y reutilización al cambiar acab
       resources.add(m.geometry)
     }
     const example=roots.get('e2').root.children[0]
+    snapshots.set(quality,example.geometry)
     const material=example.material
     for(const finish of ['walnut','alabaster','classic']) {
       pieces.configure(finish,quality)
@@ -165,10 +208,59 @@ test('Calidad automática, recuento por partida y reutilización al cambiar acab
       assert(resources.has(example.geometry))
     }
     assert.equal(resources.size,13)
-    assert.equal(scene.children.length,32)
+    assert.equal(scene.children.length,26)
+    assert(scene.children.every(mesh=>mesh.isInstancedMesh))
+    assert.equal(scene.children.reduce((sum,m)=>m.count+sum,0),68)
     assert(triangles<max&&triangles>60000)
-    t.diagnostic(quality+' = '+triangles+' triángulos para 32 piezas')
+    t.diagnostic(quality+' = '+triangles+' triángulos para 32 piezas en '+scene.children.length+' lotes')
   }
+  for(const quality of ['low','high']) {
+    pieces.configure('walnut',quality)
+    assert.equal(pieces.arrange(initial).get('e2').root.children[0].geometry,snapshots.get(quality))
+  }
+  pieces.dispose()
+  assert.equal(scene.children.length,0)
+})
+
+test('Cambiar acabado o calidad reutiliza las texturas y recoloca las sombras sin reconstruir el tablero',t=>{
+  // Keep the real Three geometries, textures, materials and draw batches.
+  // This canvas stub only provides a pixel buffer and no-op drawing calls.
+  const previous=globalThis.document
+  t.after(()=>{if(previous===undefined) delete globalThis.document;else globalThis.document=previous})
+  const canvas={
+    getContext() {
+      return {
+        canvas:this,
+        createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+        createRadialGradient:()=>({addColorStop(){}}),
+        putImageData(){},fillRect(){},clearRect(){},strokeText(){},fillText(){}
+      }
+    }
+  }
+  globalThis.document={createElement:()=>({...canvas})}
+  const scene=new T.Scene()
+  const table=createTable(scene)
+  const surface=scene.children.find(m=>m.geometry.parameters?.width===8)
+  const maps=new Map()
+  const count=scene.children.length
+  for(const low of [true,false,true]) for(const finish of ['classic','walnut','alabaster']) {
+    table.configure(finish,low)
+    const map=surface.material.map
+    if(maps.has(finish)) assert.equal(map,maps.get(finish))
+    maps.set(finish,map)
+    assert.equal(scene.children.length,count)
+  }
+  assert.equal(new Set(maps.values()).size,3)
+  const pieces=scenePieces(scene)
+  const game=createBoard()
+  const shadows=scene.children.find(m=>m.isInstancedMesh&&m.material.transparent)
+  pieces.arrange(boardView(game));pieces.contacts(table)
+  assert.equal(shadows.count,32)
+  move(game,'e2e4');move(game,'d7d5');move(game,'e4d5')
+  pieces.arrange(boardView(game));pieces.contacts(table)
+  assert.equal(shadows.count,31)
+  pieces.dispose()
+  table.dispose()
 })
 
 test('Una respuesta rápida del rival conserva la animación en curso de las dos vistas',()=>{
@@ -198,6 +290,7 @@ test('Modelos 3D con tamaño de base y altura acotados, sin vértices inválidos
       assert(min.x>-.49 && max.x<.49 && min.z>-.49 && max.z<.49,kind)
       assert(geo.attributes.position.array.every(Number.isFinite))
       assert(geo.attributes.normal.array.every(Number.isFinite))
+      assert(geo.attributes.uv.array.every(Number.isFinite))
       geo.dispose()
     }
   }

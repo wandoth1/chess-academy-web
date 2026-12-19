@@ -133,6 +133,59 @@ export const lessons = [
     summary: 'El signo # indica jaque mate. La partida termina con el rey aún en el tablero.'
   },
   {
+    id: 'valor-piezas', title: '¿Cuánto vale cada pieza?', section: 'Antes de practicar', level: 'Inicial',
+    description: 'Una guía para comparar capturas es contar 1 punto por peón, 3 por caballo o alfil, 5 por torre y 9 por dama.',
+    fen: '7k/8/8/1q3p2/3N4/5r2/6PP/6K1 w - - 0 29',
+    steps: [{
+      prompt: 'Tu caballo de d4 puede capturar tres piezas. Elige la de mayor valor.',
+      hint: 'Compara el peón de f5, la torre de f3 y la dama de b5. ¿Cuál vale más según la escala?',
+      answer: 'd4b5',
+      explanation: 'El caballo captura la dama de b5, unos 9 puntos. Ni la torre ni el peón negro pueden recapturar en b5.'
+    }],
+    summary: 'Estos valores son aproximados. El rey queda fuera de la cuenta porque dar mate decide la partida, aunque tengas menos material.'
+  },
+  {
+    id: 'sin-defensa', title: '¿Quién protege la pieza?', section: 'Antes de practicar', level: 'Inicial',
+    description: 'Tu torre ataca dos caballos. Valen lo mismo, pero uno de ellos tiene un defensor que podría llevarse tu torre.',
+    fen: '6k1/4p3/3n4/8/n2R4/8/7P/6K1 w - - 0 29',
+    steps: [{
+      prompt: 'Captura el caballo que está sin defensa.',
+      hint: 'El peón de e7 apunta a d6. ¿Hay alguna pieza negra que pueda capturar tu torre si llega a la casilla a4?',
+      answer: 'd4a4',
+      explanation: 'En a4 no hay recaptura legal. Si hubieras capturado en d6, el peón de e7 podría haber tomado tu torre.'
+    }],
+    summary: 'Antes de capturar, imagina tu pieza en la casilla de destino. ¿Qué respuesta tendría el rival?'
+  },
+  {
+    id: 'intercambios', title: 'Cuenta el intercambio', section: 'Antes de practicar', level: 'Básico',
+    description: 'Recapturar es tomar la pieza que acaba de capturar una tuya. Compara el valor de las piezas que salen del tablero en cada cambio.',
+    fen: '6k1/5rpp/2p5/1b6/2BN4/8/5PPP/6K1 w - - 0 25',
+    steps: [{
+      prompt: 'Captura con tu alfil la pieza que vale más que él, aunque el rey pueda recapturar.',
+      hint: 'El alfil de c4 alcanza un alfil y una torre. ¿Qué cambio mejora más tu balance de material?',
+      answer: 'c4f7', reply: 'g8f7',
+      explanation: 'El rey ha recapturado en f7. Cambiaste un alfil de unos 3 puntos por una torre de unos 5. Has recuperado unos 2 puntos de material.'
+    }, {
+      prompt: 'Ahora captura con el caballo la pieza que vale aproximadamente lo mismo que él.',
+      hint: 'El caballo alcanza el peón de c6 y el alfil de b5. ¿Cuál de los dos vale unos 3 puntos?',
+      answer: 'd4b5',
+      explanation: 'Si el peón de c6 recaptura en b5, el cambio será de caballo por alfil. Ambos valen unos 3 puntos y quedarán tres peones por bando.'
+    }],
+    summary: 'Un intercambio favorable puede servir para recuperar material cuando vas por detrás. Aquí el primer cambio igualó la cuenta aproximada.'
+  },
+  {
+    id: 'prevenir-mate', title: 'Anticípate al mate', section: 'Antes de practicar', level: 'Básico',
+    description: 'Si avanzas el peón de a2 una casilla, la torre negra puede dar mate en e1. Antes de atacar, busca una salida para tu rey.',
+    fen: '4r1k1/R4ppp/8/8/8/8/P4PPP/6K1 w - - 0 31',
+    steps: [{
+      prompt: 'Deja libre h2 para que tu rey pueda escapar. Hay dos avances válidos.',
+      hint: 'Selecciona el peón de h2. Comprueba qué casillas de su columna tiene libres.',
+      answer: 'h2h3', alternatives: ['h2h4'],
+      explanation: 'Tanto con h3 como con h4, si la torre da jaque en e1, tu rey tiene una salida en h2. Es la única respuesta legal a ese jaque.'
+    }],
+    summary: 'Antes de decidir, pregúntate qué haría el rival si ignorases su amenaza. Comprueba sus jaques y las salidas de tu rey.'
+  },
+  {
     id: 'pastor', title: 'El mate del pastor', section: 'Primeros pasos', level: 'Inicial',
     description: 'La dama y el alfil apuntan a la misma casilla. Juntos pueden cerrar la partida en la cuarta jugada.',
     fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4',
@@ -208,16 +261,21 @@ export const lessons = [
     summary: 'En el enroque largo b8 debe estar libre, pero un ataque sobre b8 por sí solo no impide enrocar.'
   },
   {
-    id: 'captura-peon', title: 'Cómo captura el peón', section: 'Primeros pasos', level: 'Inicial',
-    description: 'El peón avanza en línea recta hacia una casilla vacía. Para capturar, avanza una casilla en diagonal.',
+    id: 'captura-peon', title: 'Un cambio en la Siciliana', section: 'Primeros pasos', level: 'Básico',
+    description: 'En la defensa siciliana, las negras responden a e4 con c5. Ahora las blancas acaban de avanzar su peón de d2 a d4.',
     fen: 'rnbqkbnr/pp2pppp/3p4/2p5/3PP3/5N2/PPP2PPP/RNBQKB1R b KQkq - 0 3',
     steps: [{
-      prompt: 'Con negras, captura el peón blanco que acaba de llegar a d4.',
-      hint: 'Busca una de las dos diagonales delanteras del peón de c5. Las negras avanzan hacia la primera fila.',
-      answer: 'c5d4',
-      explanation: 'El peón negro pasa de c5 a d4 y retira el peón blanco. El caballo de f3 puede recapturar en d4.'
+      prompt: 'Con negras, cambia tu peón de la columna c por el peón central de d4.',
+      hint: 'El peón de c5 avanza hacia la primera fila. El caballo blanco de f3 puede recapturar en d4.',
+      answer: 'c5d4', reply: 'f3d4',
+      explanation: 'Las blancas recapturan con el caballo. Cada bando ha perdido un peón. Las negras conservan los dos peones centrales, en d6 y e7.'
+    }, {
+      prompt: 'Desarrolla un caballo negro para atacar el peón blanco de e4.',
+      hint: 'El caballo de g8 puede alcanzar una casilla desde la que se llega a e4 en otro salto.',
+      answer: 'g8f6',
+      explanation: 'El caballo sale a f6 y ataca e4. Las blancas pueden defender el peón sacando el caballo de b1 a c3.'
     }],
-    summary: 'Una captura es el comienzo de un posible intercambio. Mira qué piezas pueden responder en la misma casilla.'
+    summary: 'Tras un cambio en el centro, revisa qué peones quedan y qué pieza puedes desarrollar para atacarlos.'
   },
   {
     id: 'al-paso', title: 'La captura al paso', section: 'Primeros pasos', level: 'Básico',
@@ -258,7 +316,7 @@ export const lessons = [
       answer: 'e1e8',
       explanation: 'La torre domina la octava fila. El rey no puede bajar porque sus propios peones ocupan las tres casillas de salida.'
     }],
-    summary: 'Antes de alejar una torre de la última fila, comprueba si el rey conserva alguna salida.'
+    summary: 'Antes de alejar una torre de la fila de tu rey, comprueba si el rey conserva alguna salida.'
   },
   {
     id: 'doble', title: 'El ataque doble', section: 'Táctica', level: 'Básico',
@@ -359,7 +417,7 @@ export const lessons = [
   },
   {
     id: 'promocion', title: 'La promoción', section: 'Finales', level: 'Inicial',
-    description: 'Al llegar a la última fila, un peón se convierte en dama, torre, alfil o caballo de su color.',
+    description: 'Un peón blanco corona al alcanzar la fila 8 y uno negro al alcanzar la fila 1. Se convierte en dama, torre, alfil o caballo de su color.',
     fen: '8/4P3/4K3/8/8/8/7k/8 w - - 0 56',
     steps: [{
       prompt: 'Corona en una pieza que permita dar mate con la ayuda de tu rey.',
