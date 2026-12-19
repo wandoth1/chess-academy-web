@@ -3,10 +3,11 @@ export const standard = new Chess().fen()
 export const sides = {w:'blancas',b:'negras'}
 export const names = {p:'peón',q:'dama',r:'torre',k:'rey',b:'alfil',n:'caballo'}
 const key = b => b.fen().split(' ').slice(0,4).join(' ')
+let positionId=0
 
 export function createBoard(fen=standard) {
   const b = new Chess(fen)
-  return {b, flipped:b.turn()==='b',hints:0,hint:null,complete:false,step:0,
+  return {b, positionId:++positionId, flipped:b.turn()==='b',hints:0,hint:null,complete:false,step:0,
     moves:[],keys:[key(b)],last:[],failed:false,analysis:null,over:false,claimable:false,
     status:'', selected:null, marks:[], promotion:null}
 }
@@ -68,7 +69,9 @@ export function boardView(state,locked) {
     if (p.type==='k' && p.color===b.turn() && b.inCheck()) check=p.square
   }
   const targets = selected ? [...new Set(b.moves({square:selected,verbose:true}).map(m=>m.to))] : []
-  return {pieces,selected,flipped,last,marks,promotion:!!promotion,check,targets,turn:b.turn(),locked}
+  return {pieces,selected,flipped,last,marks,promotion:!!promotion,check,targets,turn:b.turn(),locked,
+    positionId:state.positionId,key:state.keys.at(-1),keys:state.keys.slice(-3),
+    ply:state.moves.length,recent:state.moves.slice(-2)}
 }
 export function describeLine(b,result) {
   const board = new Chess(b.fen())

@@ -6,6 +6,11 @@ const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'P
 const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
 let state, send, cursor='e2', lastMode
 const icons = {
+  flat:'M4 4h16v16H4zM4 12h16M12 4v16',
+  cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
+  camera:'M8 5l1-2h6l1 2h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  collapse:'M9 4v5H4m11-5v5h5m0 6h-5v5M4 15h5v5',
   learn:'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14',
   puzzles:'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-18v18M3 9h18M3 15h18',
   play:'M9 10a4 4 0 1 1 6 0q0 5 3 6H6q3-1 3-6ZM5 20h14M8 11h8',
@@ -64,6 +69,70 @@ function update(id,html) {
 }
 
 const squares=[]
+const pref='chess-academy-web.view'
+let use3d=false,scene=null,loading=false,messageTimer
+function message(text,timeout=0) {
+  clearTimeout(messageTimer)
+  const el=byId('scene-status')
+  el.hidden=!text
+  el.textContent=text
+  if(timeout) messageTimer=setTimeout(()=>message(''),timeout)
+}
+function expand(value) {
+  document.body.classList.toggle('expanded',value)
+  const el=byId('expand')
+  el.innerHTML=icon(value?'collapse':'expand')
+  el.title=value?'Reducir tablero':'Ampliar tablero'
+  el.setAttribute('aria-label',el.title)
+  el.setAttribute('aria-pressed',String(value))
+}
+function setLayout() {
+  const visible=use3d && !!scene && state.mode!=='progress'
+  if(!visible && document.body.classList.contains('expanded')) expand(false)
+  document.body.classList.toggle('gallery-mode',visible)
+  byId('gallery').hidden=!visible
+  for(const btn of document.querySelectorAll('[data-view]')) {
+    btn.setAttribute('aria-pressed',String(btn.dataset.view===(use3d?'3d':'2d')))
+  }
+  scene?.update(state.board,visible)
+}
+function failure(error) {
+  console.warn('Tablero 3D',error)
+  scene?.dispose()
+  scene=null
+  const canvas=byId('scene')
+  canvas.replaceWith(canvas.cloneNode(false))
+  use3d=false
+  try {localStorage.removeItem(pref)} catch {}
+  setLayout()
+  message('No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.',7500)
+}
+async function chooseView(next) {
+  use3d=next==='3d'
+  try {localStorage.setItem(pref,next)} catch {}
+  message('')
+  setLayout()
+  if(!use3d || scene) return
+  message('Preparando el tablero 3D…')
+  if(loading) return
+  loading=true
+  try {
+    const {createScene}=await import('./board3d.js')
+    if(!use3d) return
+    scene=createScene({canvas:byId('scene'),tilt:byId('tilt'),reset:byId('reset-camera'),
+      pick:sq=>{cursor=sq;send('square',sq)},failure})
+    setLayout()
+    message('')
+  } catch(error) {
+    if(use3d) failure(error)
+  } finally {loading=false}
+}
+function viewChoice() {
+  return `<div class="switch-view" role="group" aria-label="Vista del tablero">
+    <button data-view="2d" aria-label="2D clásico" title="2D clásico">${icon('flat')}2D</button>
+    <button data-view="3d" aria-label="3D" title="3D · Arrastra para girar la cámara">${icon('cube')}3D</button>
+  </div>`
+}
 function buildBoard() {
   for (let r=0;r<8;r++) {
     const row=document.createElement('div')
@@ -276,6 +345,15 @@ function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
   document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
   buildBoard()
+  byId('reset-camera').innerHTML=icon('camera')
+  expand(false)
+  byId('expand').addEventListener('click',()=>expand(!document.body.classList.contains('expanded')))
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && !modal.open && document.body.classList.contains('expanded')) expand(false)
+  })
+  board.addEventListener('focusin',e=>scene?.focus(e.target.dataset.square))
+  board.addEventListener('focusout',()=>scene?.focus(null))
+  try {if(localStorage.getItem(pref)==='3d') queueMicrotask(()=>chooseView('3d'))} catch {}
   modal.addEventListener('cancel',e=>{ e.preventDefault(); closeDialog() })
   modal.addEventListener('click',e=>{
     if(e.target!==modal) return
@@ -286,7 +364,9 @@ function initialize() {
     const button=e.target.closest('button')
     if(!button || button.disabled) return
     const data=button.dataset
-    if(data.mode) {
+    if(data.view) {
+      chooseView(data.view)
+    } else if(data.mode) {
       send('mode',data.mode)
       window.scrollTo({top:0,behavior:'instant'})
     } else if(data.square){
@@ -343,12 +423,17 @@ export function render(s,dispatch) {
     const over=play?s.play.over:s.mode==='learn'?s.lesson.complete:s.puzzle.complete
     const status=over?section('check',play?'Partida terminada':'Completado'):turn(s.board.turn)
     const control=play?tool('undo','undo','Deshacer jugada',over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset','Reiniciar posición')
-    update('tools', status+`<div class="controls">${control}${tool('flip','flip','Girar tablero')}</div>`)
+    update('tools', status+`<div class="controls">${viewChoice()}${control}${tool('flip','flip','Girar tablero')}</div>`)
     renderBoard(s.board)
     ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
+    const activity=play?s.play.status:s.mode==='learn'
+      ?(over?s.lesson.summary:s.lesson.prompt)
+      :(s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':s.puzzle.theme)
+    byId('arena-brief').textContent=s.notice?.text || (play?s.play.analysis:s.mode==='learn'?s.lesson.hint:s.puzzle.hint) || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }
+  setLayout()
   const msg=s.notice?.text||(s.mode==='play'?s.play.status:s.mode==='learn'?s.lesson.hint||s.lesson.prompt:s.mode==='puzzles'?s.puzzle.hint||s.puzzle.theme:'Mi progreso')
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

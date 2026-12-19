@@ -22,6 +22,12 @@ Abre [la vista previa local](http://127.0.0.1:4179/). Escribe `stop` y pulsa Int
 
 ## Cómo usarlo
 
+El tablero se abre en **2D clásico**. Pulsa **3D** para cambiar a las piezas de marfil y ónice, con cámara regulable. Puedes cambiar de vista durante una partida, una lección o un ejercicio sin perder la selección. Tu navegador recuerda la última vista elegida.
+
+- Pulsa la pieza y después su destino. En 3D, arrastra el escenario para girar la cámara o usa el control de inclinación.
+- El botón de cámara restablece el ángulo. El botón de ampliación permite jugar con el tablero a pantalla completa. Pulsa Esc para salir.
+- El modo 3D requiere WebGL 2 y carga sus recursos bajo demanda. Si el navegador no lo admite, se mantiene el tablero clásico. Se respeta la preferencia del dispositivo de reducir el movimiento.
+
 Aprender contiene 20 lecciones y 30 turnos guiados. Ejercicios ofrece 1.140 posiciones con tres niveles de pista. El sistema acepta mates inmediatos alternativos y sigue la variante de Lichess en otros temas. La clasificación temática procede de la selección de origen. Una desviación sin evaluar no se califica como error.
 
 Jugar usa Stockfish 18 Lite en un Worker local bajo demanda. Permite elegir nivel, color, deshacer, analizar la posición y descargar el PGN. Las partidas no sobreviven a la recarga. Las tablas se pueden reclamar en una posición ya alcanzada por triple repetición o 50 jugadas. El tablero detecta material insuficiente en los casos estándar de chess.js. No demuestra todas las posiciones muertas ni implementa reclamaciones anticipadas con jugada anunciada.
@@ -42,3 +48,4 @@ Las siete herramientas de [WebMCP](dist/mcp.js) identifican la posición que est
 - [chess.js 1.4.0](https://github.com/jhlywa/chess.js/tree/v1.4.0) proporciona las reglas y la notación de jugadas bajo [BSD de dos cláusulas](dist/licenses/chess-js.txt).
 - Los ejercicios proceden de [Lichess](https://database.lichess.org/#puzzles) (CC0). Las piezas [cburnett](https://github.com/lichess-org/lila/tree/master/public/piece/cburnett) son obra de Colin M. L. Burnett (GPL v2 o posterior).
 - [DM Sans](dist/fonts/dm-sans-OFL.txt) y [Fraunces](dist/fonts/fraunces-OFL.txt) se distribuyen bajo la SIL Open Font License.
+- [Three.js r169](https://github.com/mrdoob/three.js/tree/r169) se incluye en el proyecto bajo la [licencia MIT](dist/licenses/three.txt). Los modelos de las seis piezas, las texturas y la iluminación se generan en el navegador.

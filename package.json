@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node preview.mjs",
-    "test": "node --test tests/academy.test.mjs test-tools.mjs && node test-content.mjs",
+    "test": "node --test tests/academy.test.mjs tests/board3d.test.mjs test-tools.mjs && node test-content.mjs",
     "test:deep": "node test-content.mjs --deep"
   }
 }

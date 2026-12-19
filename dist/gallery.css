@@ -1,0 +1,121 @@
+#stage { grid-area:board; position:relative; min-width:0; aspect-ratio:1 }
+.switch-view { display:flex; background:#e8eee8; border:1px solid #dce5dc; padding:3px; border-radius:.8rem; gap:.1rem; margin-right:.4rem }
+.switch-view button { padding:.44rem .7rem; font-size:.9rem; gap:.32rem; color:#4b6258; border-radius:.6rem }
+.switch-view button:hover { color:#102d23 }
+.switch-view button[aria-pressed=true] { color:#124633; background:white; box-shadow:0 1px 5px #003d2721 }
+.switch-view .icon { width:1.04rem; height:1.04rem }
+#scene-status {
+  position:absolute; z-index:2; left:50%; bottom:1rem; transform:translateX(-50%);
+  width:max-content; max-width:90%; border:1px solid #ffffff25; background:#102f32f5;
+  color:#fff; font-size:.94rem; padding:.6rem .9rem; border-radius:.7rem;
+  text-align:center; pointer-events:none; box-shadow:0 4px 15px #13262144
+}
+.gallery-mode #board { position:absolute; inset:0; opacity:0; pointer-events:none }
+#gallery {
+  position:absolute; inset:0; isolation:isolate; display:grid;
+  grid-template-rows:minmax(0,1fr) 2.85rem;
+  background:radial-gradient(ellipse at 47% 20%,#2a5b64a8,transparent 58%),
+    radial-gradient(ellipse at 60% 83%,#15757b55,transparent 53%),
+    linear-gradient(165deg,#102933,#0a1720 55%,#071318);
+  border-radius:1rem; overflow:hidden;
+  box-shadow:inset 0 0 0 1px #98eee229,0 1rem 2rem #01081355;
+}
+#gallery::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:linear-gradient(116deg,transparent 5%,#bbffff07 19%,transparent 24%,#e0fff910 26%,transparent 40%),
+    radial-gradient(ellipse at 50% 36%,#2a9fa3aa 0%,transparent 61%),
+    radial-gradient(ellipse at 50% 80%,#091014 0%,transparent 64%);
+}
+.atmosphere { position:absolute; inset:0; width:100%; height:100%; z-index:-1; pointer-events:none }
+#scene {
+  width:100%; height:100%; min-width:0; min-height:0;
+  display:block; cursor:grab; touch-action:none; user-select:none;
+  filter:drop-shadow(0 1px 2px #010c11bb) drop-shadow(0 8px 11px #020507b5)
+}
+#scene.over-square { cursor:pointer }
+#scene.orbiting { cursor:grabbing }
+.camera-controls {
+  display:flex; align-items:center; justify-content:center; gap:.6rem; padding:0 .75rem .4rem;
+  font-size:.875rem; font-weight:550; color:#ceebea
+}
+#tilt { flex:1; min-width:4rem; max-width:12rem; margin:0 .4rem 0 0; cursor:ew-resize; accent-color:#87e8d1 }
+.camera-controls label { cursor:pointer }
+.drag-help { margin-right:auto; color:#b5cbc9 }
+@media (max-width:530px) { .drag-help { display:none } }
+@media (min-width:881px) and (max-height:750px) { .drag-help { display:none } }
+@media (min-width:881px) and (max-width:1040px) { .drag-help { display:none } }
+.camera-controls .tool { height:2.1rem;width:2.1rem }
+body.gallery-mode {
+  min-height:100svh;
+  background:radial-gradient(ellipse at 22% 25%,#163840,transparent 61%),#09161c;
+  background-attachment:fixed;
+  color:#edf6f1;
+}
+.gallery-mode :is(#work,.mast) {
+  --grass:#86dfca; --forest:#c7f5e3; --line:#2e494b; --muted:#bad0d0; --mint:#213c41;
+}
+.gallery-mode .mast { background:#09191ef0 }
+.gallery-mode .wordmark { color:#ffefd1 }
+.gallery-mode .wordmark img { filter:brightness(0) invert(92%) sepia(24%) }
+.gallery-mode .coach { background:#203e40; color:#adf1e2; box-shadow:inset 0 0 0 1px #49726c }
+.gallery-mode .coach:hover { background:#30524f }
+.gallery-mode .turn .disk { border-color:#c3dfda }
+.gallery-mode .tool:not(dialog *) { color:#c0ddda }
+.gallery-mode .tool:not(dialog *):hover:enabled,.gallery-mode #work .inline:hover { color:white; background:#325151 }
+.gallery-mode .switch-view { background:#0b1c22; border-color:#365155 }
+.gallery-mode .switch-view button { color:#d5e5e2 }
+.gallery-mode .switch-view button[aria-pressed=true] { background:#8be4c6; color:#09261e }
+.gallery-mode .panel { background:linear-gradient(150deg,#1b3338,#102329);box-shadow:0 1rem 2rem #01081344 }
+.gallery-mode .landscape { filter:brightness(.85) saturate(.9) hue-rotate(11deg) }
+.gallery-mode .description,.gallery-mode .prompt p { color:#daebe9 }
+.gallery-mode .content h1 { color:#fff0d6 }
+.gallery-mode .level .icon { color:var(--grass) }
+.gallery-mode .puzzle { background:linear-gradient(148deg,#28534d69,transparent 16rem) }
+.gallery-mode .prompt { background:#102328; box-shadow:inset 0 0 0 1px #75dec533 }
+.gallery-mode .solved { background:#1b443d }
+.gallery-mode .moves div:nth-child(even) { background:#20383e }
+.gallery-mode #work :is(.hint,.hint .icon) { color:#ffda8b }
+.gallery-mode #work .error { color:#ffb3a5 }
+.gallery-mode #work .info { color:#aed6ff }
+.gallery-mode #work :is(.secondary,.plain,select) { background:#20383f; border-color:#416261; color:#e4eeeb }
+.gallery-mode #work :is(.secondary,.plain):hover:enabled { background:#2b4a4b }
+.gallery-mode #work .primary { background:#8be4c6; color:#0a2b28 }
+.gallery-mode #work .primary:hover:enabled { background:#acedd4 }
+.gallery-mode .mast nav button[aria-current] { color:var(--grass) }
+.gallery-mode dialog { color:#192f29 }
+@media (max-width:880px) {
+  .gallery-mode nav { background:#0a191e; color:#edf6f1 }
+  #gallery { border-radius:.8rem }
+}
+@media (max-width:500px) {
+  .switch-view { margin-right:.1rem }
+  .switch-view button { padding:.45rem .6rem }
+  .switch-view .icon { display:none }
+  .tools { gap:.15rem }
+  .turn,.controls { gap:.25rem }
+  .tools .tool { width:2.1rem }
+}
+@media (max-width:365px) {
+  .tools .turn,.tools .section { font-size:.85rem }
+  .tools .section svg,.tools .disk { display:none }
+  .switch-view button { padding:.42rem .45rem }
+  .camera-controls { gap:.25rem }
+}
+body.expanded { overflow:hidden }
+#arena-brief { display:none }
+.expanded #arena-brief {
+  display:block; grid-area:brief; text-align:center; font-size:1rem;
+  line-height:1.35; padding:.45rem; max-height:5rem; overflow:auto;
+}
+.expanded :is(.mast,#meta,#panel) { display:none }
+.expanded #main { margin:0; width:100% }
+.expanded #work {
+  position:fixed; inset:0; z-index:5; margin:auto;
+  width:min(100%,125dvh); height:100dvh;
+  display:grid; grid-template-columns:100%; grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-areas:"tools" "board" "brief"; padding: .3rem .4rem max(.3rem,env(safe-area-inset-bottom));
+  gap:.25rem
+}
+.expanded #stage { aspect-ratio:auto; align-self:stretch }
+.expanded #board { aspect-ratio:auto; height:100% }
+.expanded #gallery { border-radius:.6rem }
