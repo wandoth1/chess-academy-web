@@ -67,11 +67,36 @@
 .moves span:first-child {font-size:.92rem}
 .actions [data-ply] {background:var(--forest);color:white;min-height:2.7rem;flex:1;padding:.4rem;border-radius:.65rem}
 .gallery-mode .actions [data-ply] {color:#143a32}
-.evaluation {margin:.75rem 0 0;color:var(--forest);font-size:.875rem;line-height:1.5}
+.analysis-detail { flex:none; margin-top:.3rem; overflow-wrap:anywhere }
+.analysis-detail summary {
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:.6rem;
+  min-height:2.75rem;
+  padding:.38rem .1rem;
+  border-radius:.4rem;
+  cursor:pointer;
+  list-style:none;
+  font-size:.94rem;
+  font-weight:680;
+  color:var(--grass);
+  touch-action:manipulation;
+}
+.analysis-detail summary::-webkit-details-marker { display:none }
+.analysis-detail summary:hover { text-decoration:underline; text-underline-offset:.2em }
+.analysis-detail summary:focus-visible { outline:3px solid #337cbb; outline-offset:2px }
+.gallery-mode .analysis-detail summary:focus-visible { outline-color:#ffda8b }
+.analysis-detail summary .icon { width:1.1rem; height:1.1rem; transition:transform .15s }
+.analysis-detail[open] summary .icon { transform:rotate(180deg) }
+.analysis-detail:not([open]) .analysis-extra { display:none }
+.analysis-extra { padding-left:.9rem; border-left:2px solid var(--line); margin-bottom:.45rem }
+.analysis-extra p { line-height:1.5; white-space:pre-line }
+.evaluation { margin:0 0 .65rem; color:var(--forest); font-size:.9rem; line-height:1.5 }
 .evaluation div {position:relative;margin-top:.25rem;overflow:hidden;background:#152b2d;border:1px solid #71857e;border-radius:.35rem}
 .evaluation div:after {content:"";position:absolute;inset:0 auto 0 50%;width:2px;background:#d19537}
 .evaluation i {display:block;height:.5rem;background:#fff9e8}
-#work .material+.score,#work .evaluation+.score {margin-top:.6rem}
+#work .material+.score {margin-top:.6rem}
 #decision .actions {justify-content:flex-end}
 #decision button {padding:.6rem 1rem}
 #modal[data-dialog="coach"] {max-height:92svh;padding:1.3rem}
@@ -104,4 +129,63 @@
   #modal[data-dialog="lab"] {padding:.75rem}
   .lab-board {width:min(100%,max(12rem,89svh - 17rem))}
   #lab p {font-size:.86rem}
+}
+
+/* Today's work stays in one list. The most useful action always comes first. */
+.training-today { container:training / inline-size }
+.training-today .stats-head { gap:.15rem 1rem; margin-bottom:1rem }
+.training-today .inline { min-height:2.75rem; padding:.45rem .55rem; margin:0 }
+.training-list {
+  padding-inline:clamp(1rem,2.4cqw,2rem);
+  background:white;
+  border:1px solid var(--line);
+  border-radius:1rem;
+  color:var(--forest);
+}
+.gallery-mode .training-list { background:linear-gradient(145deg,#1b373c,#10252c) }
+.training-row {
+  display:grid;
+  align-items:center;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  gap:.95rem 1.15rem;
+  padding-block:clamp(1rem,2cqw,1.5rem);
+  overflow-wrap:anywhere;
+}
+.training-row > .icon {
+  color:var(--grass);
+  background:var(--mint);
+  box-sizing:content-box;
+  padding:.8rem;
+  width:1.55rem;
+  height:1.55rem;
+  border-radius:50%;
+}
+.training-row h2 { font-size:clamp(1.3rem,2.25cqw,1.7rem); line-height:1.23 }
+#progress .training-row p { margin-top:.28rem; color:var(--muted); line-height:1.4 }
+.training-list > *+* { border-top:1px solid var(--line) }
+.training-list time { font-variant-numeric:tabular-nums }
+.training-schedule {
+  display:flex;
+  gap:.5rem;
+  align-items:center;
+  font-size:.94rem;
+  color:var(--muted);
+  padding-block:.8rem;
+}
+.training-schedule .icon { color:var(--grass); width:1.1rem; height:1.1rem }
+.training-row button { min-width:10.8rem }
+.gallery-mode .training-row button:focus-visible { outline-color:#ffda8b }
+@container training (width < 38rem) {
+  .training-today .stats-head { margin-bottom:.68rem }
+  .training-today .inline { font-size:.93rem; padding-inline:0 }
+  .training-row { grid-template-columns:auto minmax(0,1fr); gap:.8rem }
+  .training-row > .icon { padding:.55rem; width:1.22rem; height:1.22rem }
+  .training-row button { grid-column:1/-1; min-width:0; min-height:2.9rem; padding:.6rem .8rem }
+  #progress .training-row p { font-size:.925rem }
+  .training-schedule { font-size:.9rem }
+}
+@container training (width < 22rem) {
+  .training-today .stats-head h1 { font-size:1.65rem }
+  .training-row { gap:.7rem; grid-template-columns:minmax(0,1fr) }
+  .training-row > .icon { display:none }
 }

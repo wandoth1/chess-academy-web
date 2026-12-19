@@ -1,4 +1,5 @@
 import {checkChallenge,newMatch,snapshot} from './sessions.js'
+import {checkBookmark} from './bookmark.js'
 const day = 86400000
 export const gaps = [600000, day, 3 * day, 7 * day]
 const lastSeen=new WeakMap()
@@ -53,6 +54,21 @@ export function preferences(values) {
   if(!['classic','walnut','alabaster'].includes(finish) || !['auto','low','high'].includes(quality) ||
      typeof audio!=='boolean' || !['2d','3d'].includes(view)) throw Error('Ajustes inválidos')
   return {finish,quality,audio,view}
+}
+function resumeMark(value,profile,lessons,puzzles,now) {
+  const mark=checkBookmark(value,lessons,puzzles,profile.challenges)
+  if(mark?.mode!=='puzzles') return mark
+  const r=mark.personal ? profile.challenges.find(c=>c.fen===mark.id) : profile.records[mark.id]
+  // A bookmark never grants another scored attempt or changes a due date.
+  // An assisted attempt has already been charged. If its record is missing,
+  // let the student finish in practice mode without manufacturing a record.
+  if(mark.assisted) {
+    if(!r || (mark.personal && !r.due)) mark.free=true
+  } else if(mark.personal) {
+    if((r.solved || r.due) && !eligible(r,now)) mark.free=true
+  } else if(!eligible(r,now) || (mark.review && !r) ||
+      (mark.alternative && !profile.exploring.includes(mark.id))) mark.free=true
+  return mark
 }
 export function decode(x,lessonList,puzzles,now=Date.now(),report=null) {
   if (![1,2].includes(x?.version) || !Array.isArray(x.lessons) || !x.records ||
@@ -116,6 +132,12 @@ export function decode(x,lessonList,puzzles,now=Date.now(),report=null) {
       if(!y.challenges.some(v=>v.fen===item.fen)) y.challenges.push(item)
       else if(report) report.retired++
     })
+    const active=resumeMark(x.bookmark,y,lessonList,puzzles,now)
+    const paused=resumeMark(x.pausedStudy,y,lessonList,puzzles,now)
+    if(active || paused) y.bookmark=active || paused
+    if(active && paused && (active.mode!==paused.mode || active.personal!==paused.personal || active.id!==paused.id)) {
+      y.pausedStudy=paused
+    }
   }
   return y
 }

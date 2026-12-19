@@ -45,7 +45,7 @@ let positionId=0
 export function createBoard(fen=standard) {
   const b = new Chess(fen)
   return {b, positionId:++positionId, flipped:b.turn()==='b',hints:0,hint:null,complete:false,step:0,
-    moves:[],frames:[{fen:b.fen()}],keys:[key(b)],last:[],failed:false,analysis:null,over:false,claimable:false,
+    moves:[],frames:[{fen:b.fen()}],keys:[key(b)],last:[],failed:false,analysis:null,analysisDetail:null,over:false,claimable:false,
     status:'', selected:null, marks:[], promotion:null}
 }
 export function lookup(b,uci) {
@@ -60,7 +60,7 @@ export function move(state,uci) {
   state.evaluation=null
   state.keys.push(key(state.b))
   state.last = [m.from,m.to]
-  state.selected = state.promotion = state.hint = state.analysis = null
+  state.selected = state.promotion = state.hint = state.analysis = state.analysisDetail = null
   state.marks = []
   state.hints = 0
   return m
@@ -74,7 +74,7 @@ export function undo(state) {
     state.keys.pop()
   } while (state.b.turn()!==state.color && state.moves.length)
   state.marks = []
-  state.selected = state.promotion = state.analysis = null
+  state.selected = state.promotion = state.analysis = state.analysisDetail = null
   state.last = state.moves.length ? state.moves.at(-1).match(/../g).slice(0,2) : []
   state.failed = false
   state.evaluation=null
@@ -94,6 +94,10 @@ export function adjudicate(state,claim=false) {
   else if (claim && half>=100) message = 'Tablas reclamadas por la regla de las 50 jugadas.'
   state.claimable = !message && (reps>=3 || half>=100) && b.turn()===state.color
   state.over = Boolean(message)
+  if(state.over) {
+    state.analysis=state.analysisDetail=state.evaluation=state.selected=state.promotion=null
+    state.marks=[]
+  }
   const opponent = state.level===1?'Aprendiz':state.level===2?'Aficionado':'Stockfish'
   state.status = message || (b.inCheck()?'Jaque. ':'') + (b.turn()===state.color?'Tu turno':'Turno de '+opponent)
   state.b.setHeader('Result',message?result:'*')

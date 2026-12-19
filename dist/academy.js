@@ -2,12 +2,14 @@ import {fresh,decode,summary,pending,record,schedule,syncClock,eligible,clockAdj
 import {createBoard,boardView,move,lookup,adjudicate,undo,standard,names,sanEs,traceLine,automaticEnd,endings} from './game.js'
 import {newMatch,snapshot,addChallenges,checkChallenge} from './sessions.js'
 import {beginnerMove} from './beginner.js'
-import {reviewGame,verifyChallenge,explainMove,describeAnalysis,compareMoves,assessMove} from './coach.js'
+import {reviewGame,verifyChallenge,explainMove,compareMoves,assessMove} from './coach.js'
 import {guidedQuestion,teachingNote,threatAfter} from './tutor.js'
 import {today,dailyPlan,startingPool,previousPosition,material,evaluation} from './training.js'
 import {Chess} from './vendor/chess.js'
 import {lastMoveReview,attackedPieces} from './move-review.js'
 import {finishReview} from './finish-review.js'
+import {analysisLayers} from './analysis-layers.js'
+import {rememberStudy,nextLesson,todayTraining,firstReview,continuation,isReview} from './study-session.js'
 
 export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,initialNotice=null,
   recovery,blocked=false}) {
@@ -32,8 +34,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   const canMove=()=>!restoring && !preview && job?.kind!=='assess' && !needsCheck() && mode!=='progress' && !active().promotion && (mode==='play'
     ? !play.over && play.b.turn()===play.color : !active().complete)
   const info=(text,type='info')=>notice={text,type}
-  function data() {
-    const stats=summary(profile,puzzles)
+  function data(now=Date.now()) {
+    const stats=summary(profile,puzzles,now)
     if(!restoring && clockAdjusted(profile)) save()
     return stats
   }
@@ -89,20 +91,21 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }).catch(()=>{})
   }
   function show() {
-    const stats=data()
+    const now=Date.now(), stats=data(now)
     const terminal=active().over || !!(active().complete && automaticEnd(active().b,active().keys))
     const trainer=trainerState(terminal)
     const board=boardView(active(),!canMove())
     if(trainer.report) board.marks=trainer.report.squares
     render({
       mode,notice,trainer,mcp:available,version:version(),fen:active().b.fen(),
-      plan:plan(),doingPlan,
+      plan:plan(),doingPlan,training:mode==='progress'?todayTraining(profile,stats,lessons,puzzles,now,unconfirmed):null,
       stats:{...stats,saved,conflict,restoring,blocked,
         original:recovery!==undefined || store?.recovery!==undefined},
       challenges:profile.challenges.map(c=>({ply:c.ply,played:challengeTitle(c),
-        solved:c.solved,review:cardDue(c),color:c.fen.split(' ')[1]})),
+        solved:c.solved,review:cardDue(c)&&!unconfirmed.has(c),unconfirmed:unconfirmed.has(c),color:c.fen.split(' ')[1]})),
       historyKeys:active().keys.slice(),terminal,
       analysis:trainer.report?null:active().analysis, analyzing:job?.kind==='analysis',comparing:job?.kind==='compare',
+      analysisDetail:!trainer.report&&active().analysis?active().analysisDetail:null,
       board,
       lesson:{index:lesson.index,items:lessons.map(({id,title,section,level,description})=>
         ({id,title,section,level,description,done:profile.lessons.includes(id)})),
@@ -148,6 +151,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function save() {
     if(store && !blocked && !conflict) write(profile)
   }
+  function checkpoint(changed=false) {
+    if(rememberStudy(profile,mode,active(),{filter,band,count}) || changed) save()
+  }
   function saveMatch() {
     profile.match=snapshot(play)
     save()
@@ -174,11 +180,14 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(recent.length>24) recent.shift()
     }
   }
+  function loadChallenge(card) {
+    loadPuzzle({fen:card.fen,theme:'Tu jugada',moves:[null,card.answer]},false,false,card)
+  }
   function openChallenge(i) {
     const card=profile.challenges[i]
     if(!card) throw Error()
     enter('puzzles')
-    loadPuzzle({fen:card.fen,theme:'Tu jugada',moves:[null,card.answer]},false,false,card)
+    loadChallenge(card)
   }
   function verifyCard() {
     const card=puzzle.card
@@ -199,6 +208,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       }
       unconfirmed.delete(card)
       challengeNotes.set(card,current)
+      if(puzzle.hints) paintHint(puzzle,false,puzzle.hints)
       revision++
     })
   }
@@ -253,7 +263,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     } catch (error) {
       if(job===token) {
         if(kind==='reply') play.failed=true
-        if(kind==='verify') puzzle.failed=true
+        if(kind==='verify') {
+          puzzle.failed=true
+          unconfirmed.add(puzzle.card)
+        }
         info('No se pudo completar el cálculo. Vuelve a intentarlo.','error')
       }
       throw error
@@ -282,6 +295,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const {b,san,end,keys}=traceLine({fen:s.b.fen(),historyKeys:s.keys,over:s.over},moves)
     report=undefined
     s.analysis=null
+    s.analysisDetail=null
     s.evaluation=null
     s.marks=[]
     const marksAtStart=s.marks
@@ -290,17 +304,20 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       const result=terminal||end?null:await engine.search(root,{
         level:20,ms:900,signal,gameId:s.positionId,moves:s.moves.concat(moves)})
       check()
-      const explanation=terminal?s.status:end?endings[end]:describeAnalysis(b.fen(),result)
-      const note=result?.bestmove?teachingNote(b.fen(),result.bestmove,{historyKeys:keys}):''
-      const text=(moves.length?'Si se juega '+san.map(sanEs).join(' ')+' · ':'')+explanation+(note?' '+note:'')
-      s.analysis=text
-      if(!moves.length) s.evaluation=evaluation(b.turn(),result?.score)
+      const {simple,detail,score}=terminal||end?{simple:terminal?s.status:endings[end],detail:''}:
+        analysisLayers(b.fen(),result,{historyKeys:keys})
+      s.analysis=(moves.length?'Tu variante termina con '+sanEs(san.at(-1))+'. ':'')+simple
+      s.analysisDetail=[moves.length?'Has probado '+san.map(sanEs).join(' ')+'.':'',detail].filter(Boolean).join(' ')||null
+      if(!moves.length) s.evaluation=evaluation(b.turn(),score)
       // An explicit choice of squares made during the search takes precedence.
-      if(!moves.length && result?.bestmove && s.marks===marksAtStart)
+      const legal=typeof result?.bestmove==='string' && lookup(b,result.bestmove)
+      if(!moves.length && legal && s.marks===marksAtStart)
         s.marks=[result.bestmove.slice(0,2),result.bestmove.slice(2,4)]
       if(mode==='play'&&!s.over) {s.helped=true;saveMatch()}
       revision++
-      return {version:version(),analysis:text,result}
+      // WebMCP may only relay the evidence accepted for this position and history.
+      const verified=legal?{bestmove:legal.lan,depth:result.depth,score,pv:score?result.pv.slice():[legal.lan]}:null
+      return {version:version(),analysis:[s.analysis,s.analysisDetail].filter(Boolean).join(' '),result:verified}
     })
   }
   function compare() {
@@ -337,6 +354,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function refresh() {
     revision++
+    checkpoint()
     if(needsCheck() && !job && !puzzle.failed) {
       return verifyCard().catch(()=>{})
     } else if(mode==='play'&&!preview&&!job&&!play.over&&!play.failed&&play.color!==play.b.turn()) {
@@ -367,7 +385,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       lesson.complete=true
       if(!profile.lessons.includes(lesson.item.id)) profile.lessons.push(lesson.item.id)
       today(profile).lesson=true
-      save()
+      checkpoint(true)
     } else lesson.step++
   }
   function assist(reason) {
@@ -376,7 +394,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(puzzle.free) return
     if(puzzle.card) schedule(puzzle.card,false)
     else record(profile,puzzle.item,false,false,Date.now(),reason)
-    save()
+    if(reason!=='hint') checkpoint(true)
   }
   function solvePuzzle(uci,m) {
     const {item,step,card,free}=puzzle
@@ -399,7 +417,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
     // A cancelled or failed evaluation is never scored as a clean first try.
     const first=!card && !free && !puzzle.assisted && !profile.exploring.includes(item.id)
-    if(first) {profile.exploring.push(item.id);save()}
+    if(first) {profile.exploring.push(item.id);checkpoint(true)}
     const uncertain='No puedo confirmar si esta jugada es igual de buena. No te resta puntos. Prueba otra continuación.'
     if(!engine?.search) {info(uncertain);return}
     return run('assess',async(signal,check)=>{
@@ -461,7 +479,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         result+=retried?' Tu nivel se mantiene tras el intento sin evaluar.':' Acertaste a la primera.'
       }
     }
-    save()
+    checkpoint(true)
     info(result,'success')
   }
   function attempt(uci) {
@@ -504,18 +522,101 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(!['learn','puzzles'].includes(mode)||!canMove()||active().hints===3)
       throw Error('No hay otra pista disponible en esta posición.')
     const state=active()
-    const step=mode==='learn'?lesson.item.steps[lesson.step]:null
-    const uci=step?.answer || puzzle.item.moves[puzzle.step*2+1]
-    const m=lookup(state.b,uci)
     if(mode==='puzzles') assist('hint')
+    paintHint(state,mode==='learn',state.hints+1)
+  }
+  // Recreate a previously earned hint without counting a second attempt.
+  function paintHint(state,learning,level) {
+    const step=learning?state.item.steps[state.step]:null
+    const uci=step?.answer || state.item.moves[state.step*2+1]
+    const m=lookup(state.b,uci)
     const guide=step?null:guidedQuestion(state.b.fen(),uci)
     const hints=[
       step?.hint || guide?.text || '¿Qué puede hacer '+('qr'.includes(m.piece)?'la ':'el ')+names[m.piece]+'?',
       'Fíjate en la pieza de '+m.from+'.',
       'Prueba '+sanEs(m.san)+' ('+m.from+' a '+m.to+').'
     ]
-    state.hint=hints[state.hints++]
+    state.hints=level
+    state.hint=hints[level-1]
     state.marks=state.hints===1?(guide?.squares??[]):state.hints===2?[m.from]:[m.from,m.to]
+  }
+  // Replay only catalogue moves. Calling solveLesson/solvePuzzle here would
+  // grant credit twice and schedule a new review on every page load.
+  function resumeLesson(mark) {
+    const index=mark?lessons.findIndex(l=>l.id===mark.id):-1
+    loadLesson(index<0?Math.max(0,nextLesson(profile,lessons)):index)
+    if(index<0) return
+    for(const step of lesson.item.steps.slice(0,mark.step)) {
+      move(lesson,step.answer)
+      if(step.reply) move(lesson,step.reply)
+      lesson.step++
+    }
+    lesson.flipped=mark.flipped
+    if(mark.hints) paintHint(lesson,true,mark.hints)
+  }
+  function resumeExercise(mark) {
+    if(!mark) {choose();return}
+    const item=mark.personal?profile.challenges.find(c=>c.fen===mark.id):puzzles.find(p=>p.id===mark.id)
+    if(!item) {choose();return}
+    filter=mark.filter
+    band=mark.band
+    if(mark.personal) loadChallenge(item)
+    else {
+      loadPuzzle(item,mark.review)
+      for(const uci of item.moves.slice(1,1+2*mark.step)) move(puzzle,uci)
+      puzzle.step=mark.step
+    }
+    count=mark.count
+    puzzle.flipped=mark.flipped
+    puzzle.assisted=mark.assisted
+    // A scheduled date after using a hint belongs to this very attempt.
+    // Keep its assisted status instead of reclassifying it as free practice.
+    puzzle.free=mark.free || (!mark.assisted && puzzle.free)
+    puzzle.alternative=mark.alternative??null
+    if(mark.hints) {
+      if(puzzle.card&&!challengeNotes.has(puzzle.card)) puzzle.hints=mark.hints
+      else paintHint(puzzle,false,mark.hints)
+    }
+  }
+  function initStudy() {
+    recent=[]; count=0; filter='Todos'; band='auto'
+    const marks=[profile.bookmark,profile.pausedStudy]
+    resumeLesson(marks.find(m=>m?.mode==='learn'))
+    resumeExercise(marks.find(m=>m?.mode==='puzzles'))
+  }
+  function continueStudy() {
+    doingPlan=false
+    const mark=continuation(profile,Date.now(),unconfirmed)
+    if(mark?.mode==='puzzles') {
+      enter('puzzles')
+      resumeExercise(mark)
+    } else if(mark||nextLesson(profile,lessons)>=0) {
+      enter('learn')
+      resumeLesson(mark)
+    } else {
+      enter('puzzles')
+      filter='Todos';band='auto'
+      choose()
+    }
+  }
+  function reviewDue() {
+    const first=firstReview(profile,Date.now(),unconfirmed)
+    if(!first) {info('Ya no hay repasos pendientes.');return}
+    doingPlan=false
+    openReview(first)
+  }
+  function openReview(first) {
+    const mark=[profile.bookmark,profile.pausedStudy].find(m=>isReview(m,first,profile))
+    if(mark && !mark.assisted && !mark.free) {
+      enter('puzzles')
+      resumeExercise(mark)
+      if(!mark.personal) puzzle.review=true
+    } else if(first.index!==undefined) openChallenge(first.index)
+    else {
+      enter('puzzles')
+      filter='Todos';band='auto'
+      loadPuzzle(puzzles.find(p=>p.id===first.id),true)
+    }
   }
   async function restore(file) {
     if(!store||conflict) {
@@ -541,9 +642,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       profile=next
       doingPlan=false
       if(profile.preferences) io.applyPreferences?.(profile.preferences)
-      recent=[]; count=0; filter='Todos'; band='auto'
-      choose()
-      loadLesson(0)
+      initStudy()
       play=newMatch(profile.match??{color:'w',level:1})
       info(warning+'Copia restaurada y guardada.','success')
     } catch { info('Esta copia está dañada o corresponde a otra versión. Se conserva tu progreso.','error') }
@@ -553,16 +652,19 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const task=plan().find(t=>t.type===type&&!t.done)
     if(!task) return
     doingPlan=true
-    if(type==='lesson') {enter('learn');loadLesson(task.index)}
+    if(type==='lesson') {
+      enter('learn')
+      if(lesson.index!==task.index||lesson.complete) loadLesson(task.index)
+    }
     if(type==='tactics') {
       enter('puzzles')
       filter='Todos';band='auto'
       const used=today(profile).tactics
       const due=pending(profile).find(id=>!used.includes(id))
-      if(due) loadPuzzle(puzzles.find(p=>p.id===due),true)
+      if(due) openReview({id:due})
       else choose(false,used[0])
     }
-    if(type==='personal') openChallenge(task.index)
+    if(type==='personal') openReview({index:task.index})
     if(type==='turns') enter('play')
   }
   function dispatch(action,value) {
@@ -573,6 +675,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     try {
       switch(action) {
         case 'mode': doingPlan=false;enter(value);break
+        case 'continueStudy': continueStudy();break
+        case 'reviewDue': reviewDue();break
         case 'daily': startTask(value);break
         case 'jump':
           if(mode!=='play'||play.promotion||job?.kind==='reply') return
@@ -597,7 +701,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           if(!['auto','700','1200','1750'].includes(value)) return
           enter('puzzles');band=value;choose();break
         case 'nextPuzzle': enter('puzzles');choose(puzzle.review,puzzle.item.id);break
-        case 'review': enter('puzzles');choose(true);break
+        case 'review': {
+          const id=pending(profile)[0]
+          if(id) openReview({id})
+          else {enter('puzzles');choose(true)}
+          break
+        }
         case 'challenge': openChallenge(value);break
         case 'retry':
           if(mode==='play') return
@@ -626,7 +735,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
             stop();report=undefined;undo(play);play.helped=true;saveMatch()
           }
           break
-        case 'claim': if(mode==='play'&&!preview&&play.claimable) {stop();report=undefined;finishGame(true)} break
+        case 'claim':
+          if(mode==='play'&&!preview&&play.claimable) {stop();report=undefined;finishGame(true)}
+          break
         case 'analyze': analysis().catch(()=>{});return
         case 'line':
           check(value.version)
@@ -713,9 +824,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         ' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',()=>analysis(line))
     }
   }
-  loadLesson(0)
-  choose()
-  show()
+  initStudy()
+  mode=profile.bookmark?.mode??'learn'
+  if(needsCheck()) verifyCard().catch(()=>{})
+  else show()
   function updateTime() {
     syncClock(profile)
     if(!restoring && clockAdjusted(profile)) save()

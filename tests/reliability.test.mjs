@@ -137,12 +137,20 @@ test('Una restauración solo sustituye los datos y anuncia éxito después de pe
     assert.equal(ui.view.stats.saved,false)
   }
   let resolve,written
+  // Opening the exercise now writes its bookmark before the import. Keep
+  // both writes pending to verify that the restore cannot overtake it.
   const ui=start(mate,{store:{write:x=>new Promise(r=>{written=x;resolve=r})}})
   ui.act('mode','progress')
   const importing=ui.act('import',file(backup))
   await tick()
   assert.equal(ui.view.stats.lessons,0)
   assert.equal(ui.view.stats.restoring,true)
+  assert.equal(written.bookmark.id,mate.id)
+  resolve()
+  await tick()
+  assert.equal(ui.view.stats.lessons,0)
+  assert.equal(ui.view.stats.restoring,true)
+  assert.equal(written.bookmark,undefined)
   resolve()
   await importing
   assert.equal(ui.view.notice.type,'success')
@@ -295,7 +303,9 @@ test('La corrección del reloj queda guardada aunque solo se consulte Progreso',
   const ui=start(mate,{profile:corrected,store:{write:async data=>writes.push(data)}})
   ui.act('mode','progress')
   await tick()
-  assert.equal(writes.length,1)
+  assert.equal(writes.length,2)
+  assert.equal(writes[1].bookmark.id,mate.id)
+  assert.deepEqual(writes[0].records,writes[1].records)
   let current=writes[0]
   for(let i=1;i<=4;i++) {
     const now=Date.now()+gaps[1]*i
@@ -365,6 +375,48 @@ test('Dh6+ resuelve el reto y la siguiente sesión respeta su repaso aunque camb
   assert.equal(next.answer,'d8d4')
   assert.deepEqual([next.due,next.stage,next.solved],[due,stage,solved])
   assert(again.view.puzzle.free)
+})
+test('Un motor no disponible deja pasar el ejercicio siguiente y permite volver a verificar a mano',async()=>{
+  const profile=fresh()
+  addChallenges(profile,[simpleChallenge()])
+  record(profile,mate,false,false,Date.now()-620000)
+  profile.challenges[0].due=Date.now()-30000
+  const engine={async search(){throw Error('offline')}}
+  const u=start(mate,{profile,engine})
+  u.act('mode','progress')
+  await u.act('reviewDue')
+  u.act('mode','progress')
+  assert.equal(u.view.training.due,1)
+  await u.act('reviewDue')
+  assert.equal(u.view.puzzle.id,mate.id)
+  engine.search=reviewEngine('e2e4').search
+  await u.act('challenge',0)
+  u.act('mode','progress')
+  assert.equal(u.view.training.due,2)
+})
+test('Repasar ahora y Continuar saltan los retos no confirmados sin cambiar su fecha',async()=>{
+  const profile=fresh()
+  addChallenges(profile,[simpleChallenge()])
+  record(profile,mate,false,false,Date.now()-620000)
+  const due=profile.challenges[0].due=Date.now()-30000
+  const u=start(mate,{profile,engine:reviewEngine('a2a3')})
+  u.act('mode','progress')
+  assert.equal(u.view.training.due,2)
+  await u.act('reviewDue')
+  assert.equal(u.view.puzzle.unverified,true)
+  u.act('mode','progress')
+  assert.equal(u.view.training.due,1)
+  assert.equal(u.view.training.resume.mode,'learn')
+  await u.act('reviewDue')
+  assert.equal(u.view.puzzle.id,mate.id)
+  u.play(mate.moves[1])
+  u.act('mode','progress')
+  assert.equal(u.view.training.due,0)
+  u.act('continueStudy')
+  assert.equal(u.view.mode,'learn')
+  assert.equal(profile.challenges[0].due,due)
+  await u.act('challenge',0)
+  assert.equal(u.view.puzzle.unverified,true)
 })
 test('El plan diario salta los retos sin confirmar y conserva su calendario',async()=>{
   const profile=fresh()

@@ -5,6 +5,7 @@ import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
+import {advancedAnalysis,analysisKey,trainingToday} from './study-view.js'
 
 // The controller owns all game state. The view handles focus, dialogs and the trainer panel.
 const byId = id => document.getElementById(id)
@@ -61,14 +62,25 @@ const liveNotice = n => n?.text ? `<p class="notice ${n.type}">${icon(n.type==='
 const select = (name,label,options) => `<label class="select"><span class="sr">${label}</span><select name="${name}" aria-label="${label}">${options}</select>${icon('chevron')}</label>`
 function update(id,html) {
   const box=byId(id)
-  if (box._rendered===html) return
+  const analysis=id==='panel'?analysisKey(state):null
+  if (box._rendered===html && box._analysisKey===analysis) return
   const active = document.activeElement
+  const detail=analysis&&box._analysisKey===analysis?box.querySelector('.analysis-detail'):null
+  const summaryFocused=detail?.querySelector('summary')===active
   const previous = box.contains(active) && active.closest('[data-action],[data-ui],[data-ply],select')
   const history=box.querySelector('.moves')
   const scrollTop=history?.scrollTop
   const atBottom=!history || history.scrollHeight-history.clientHeight-scrollTop<8
   box.innerHTML=html
   box._rendered=html
+  box._analysisKey=analysis
+  if(detail) {
+    const replacement=box.querySelector('.analysis-detail')
+    if(replacement) {
+      replacement.open=detail.open
+      if(summaryFocused) replacement.querySelector('summary').focus({preventScroll:true})
+    }
+  }
   if (previous) {
     const key = previous.hasAttribute('data-ply')?'data-ply':previous.getAttribute('data-action') ? 'data-action' : previous.getAttribute('data-ui') ? 'data-ui' : 'name'
     box.querySelector(`[${key}="${CSS.escape(previous.getAttribute(key))}"]`)?.focus({preventScroll:true})
@@ -263,7 +275,7 @@ function studyControls(s) {
   return '<div class="study-actions">'+(busy?linkButton('cancel','Cancelar el análisis','close','inline'):
     linkButton('analyze','Analizar posición','search','inline')+uiButton('lab','Probar variante','star','inline'))+'</div>'+
     (busy?'<p class="hint">Calculando con Stockfish…</p>':'')+
-    (s.analysis?'<p class="analysis">'+esc(s.analysis)+'</p>':'')
+    positionAnalysis(s)
 }
 function renderPuzzle(s) {
   const p=s.puzzle
@@ -319,9 +331,8 @@ function materialRow({taken,balance}) {
     '<span aria-label="Capturas de las blancas">'+icons('w')+'</span><b>Material · '+lead+'</b>'+
     '<span aria-label="Capturas de las negras">'+icons('b')+'</span></div>'
 }
-function evaluationBar(score) {
-  return score?`<div class="evaluation">Stockfish · ${esc(score.label)}
-    <div aria-hidden="true"><i style="width:${score.width}%"></i></div></div>`:''
+function positionAnalysis(s) {
+  return s.analysis?'<p class="analysis">'+esc(s.analysis)+'</p>'+advancedAnalysis(s,{esc,icon}):''
 }
 function renderGame(s) {
   const p=s.play
@@ -345,7 +356,6 @@ function renderGame(s) {
     <h1>${p.browsing?'Historial':p.over?'Fin de la partida':p.level<=2?'Contra '+rival:rival}</h1>
     <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?'Revisando tu partida'+done:p.analyzing?'Analizando…':p.status)}</p>
     ${p.history.length?materialRow(p.material):''}
-    ${evaluationBar(p.evaluation)}
     <div class="score">
       <div class="legend"><span>#</span><span>Blancas</span><span>Negras</span></div>
       <div class="moves" tabindex="0" role="region" aria-label="Jugadas en notación española">${list}</div>
@@ -353,7 +363,7 @@ function renderGame(s) {
     ${p.history.length?`<div class="timeline" role="group" aria-label="Recorrer la partida">
       ${jump(0,'Inicio',!p.ply)}${jump(p.ply-1,'Anterior',!p.ply)}${jump(p.ply+1,'Siguiente',!p.browsing)}
       ${jump(p.history.length,'Final',!p.browsing)}</div>`:''}
-    ${p.analysis?'<p class="analysis">'+esc(p.analysis)+'</p>':''}
+    ${positionAnalysis(s)}
     ${liveNotice(s.notice)}
     ${p.claimable&&!p.browsing?linkButton('claim','Reclamar tablas','check','inline'):''}
     <div class="actions">${action}${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
@@ -373,13 +383,11 @@ function renderStats(s) {
     ['A la primera',x.correct,'de '+counted(x.attempts,'intento puntuado','intentos puntuados')],
     ['Partidas',x.played,x.wins===1?'1 victoria':num(x.wins)+' victorias'],
   ]
-  update('progress',`<div class="stats-head"><h1>Mi progreso</h1>
-    ${x.due?linkButton('review',`Repasar ahora (${x.due})`,'clock','primary'):section('clock','Sin ejercicios pendientes')}</div>
+  update('progress',`${trainingToday(s,{icon,esc,linkButton,uiButton})}
     ${liveNotice(s.notice)}
     <div class="metrics">${metrics.map(([label,count,sub])=>`<div><span>${label}</span><strong>${num(count)}</strong><small>${sub}</small></div>`).join('')}</div>
     <div class="overview">
       <section class="block">
-        ${uiButton('plan','Sesión de hoy','clock','inline')}
         <h2>Ejercicios por tema</h2>
         ${x.themes.map(t=>`<div class="topic"><span>${esc(t.theme)}</span><progress value="${t.solved}" max="${t.total}" aria-label="${esc(t.theme)}"></progress><span>${num(t.solved)} / ${num(t.total)}</span></div>`).join('')}
       </section>
@@ -396,7 +404,6 @@ function renderStats(s) {
           <div class="topic"><span>Intentos con pista inicial</span><span></span><b>${num(x.hints)}</b></div>
           ${x.prior?'<small>En el historial hay '+counted(x.prior,'acierto anterior','aciertos anteriores')+' sin clasificar.</small>':''}
           <p>Los repasos llegan en 10 minutos si necesitas ayuda o vuelves a intentar. Al acertar a la primera, pasan a 1, 3 y 7 días.</p>
-          ${x.upcoming?'<small>'+counted(x.upcoming,'repaso programado','repasos programados')+'. Próximo el '+new Date(x.nextDue).toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'})+'.</small>':''}
           ${x.helpedWins?'<small>'+counted(x.helpedWins,'victoria','victorias')+' con ayuda o jugadas deshechas.</small>':''}
         </section>
         <section class="block">
@@ -464,7 +471,7 @@ function applySettings() {
 function challenges() {
   const cards=state.challenges.map((c,i)=>`<button data-challenge="${i}"><span class="index">${c.review?icon('clock'):c.solved?icon('check'):i+1}</span>
     <span>Jugada ${Math.ceil(c.ply/2)} · ${side(c.color)} · ${esc(c.played)}
-    <small>${c.review?'Repasar ahora':c.solved?'Resuelto · Práctica libre':'Encuentra otra continuación'}</small></span></button>`)
+    <small>${c.unconfirmed?'Volver a comprobar con el motor':c.review?'Repasar ahora':c.solved?'Resuelto · Práctica libre':'Encuentra otra continuación'}</small></span></button>`)
   showDialog('challenges','Mis retos',`<div class="explain">
     <p>${cards.length?'Estas posiciones proceden de tus partidas. No cambian tu nivel.':'Juega una partida y pulsa Revisar partida. Si el motor encuentra una mejora clara, podrás practicarla aquí.'}</p>
     <div class="lessons">${cards.join('')}</div>
@@ -534,6 +541,15 @@ function closeDialog() {
   modal.close()
   if(promotion) send('promote',null)
 }
+function revealActivity() {
+  window.scrollTo({top:0,behavior:'instant'})
+  if(state.mode==='progress'||modal.open) return
+  byId('main').focus({preventScroll:true})
+  if(matchMedia('(max-width:880px)').matches) {
+    // On stacked layouts the action row can start below the board and viewport.
+    byId('panel').querySelector('.actions')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+  }
+}
 function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
   document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
@@ -571,15 +587,19 @@ function initialize() {
       modal.close()
       send('daily',data.task)
       if(data.task==='turns' && state.play.over) game()
-      window.scrollTo({top:0,behavior:'instant'})
+      revealActivity()
     } else if(data.challenge!==undefined) {
       modal.close()
+      const fromProgress=state.mode==='progress'
       send('challenge',Number(data.challenge))
+      if(fromProgress) revealActivity()
     } else if(data.view) {
       chooseView(data.view)
     } else if(data.mode) {
+      const fromProgress=state.mode==='progress'
       send('mode',data.mode)
-      window.scrollTo({top:0,behavior:'instant'})
+      if(fromProgress) revealActivity()
+      else window.scrollTo({top:0,behavior:'instant'})
     } else if(data.square){
       if(state.board.locked) return
       cursor=data.square
@@ -596,6 +616,7 @@ function initialize() {
       if(data.action==='import') return byId('import').click()
       if(modal.open) modal.close()
       send(data.action)
+      if(data.action==='reviewDue'||data.action==='continueStudy') revealActivity()
     }
   })
   document.addEventListener('change',e=>{

@@ -67,7 +67,19 @@ async function start() {
     initialNotice={type:'error',text:'No se pudo abrir el progreso local. Puedes practicar y guardar una copia en Progreso.'}
   }
   const engine=new Engine()
-  const app=academy({lessons,puzzles,profile,store,engine,render,io,initialNotice,recovery,blocked})
+  let reviewTimer
+  function display(state,dispatch) {
+    render(state,dispatch)
+    clearTimeout(reviewTimer)
+    // The regular clock check is every 30 s. Wake the progress view at
+    // the actual deadline too, without polling every second.
+    const due=state.training?.nextDue
+    if(due) {
+      const delay=due-Date.now()
+      if(delay<=30000) reviewTimer=setTimeout(()=>{if(!document.hidden) app.updateTime()},Math.max(1,delay))
+    }
+  }
+  const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked})
   registerTutor(app.bridge)
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) app.show()

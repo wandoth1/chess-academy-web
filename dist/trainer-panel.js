@@ -1,3 +1,5 @@
+import {advancedAnalysis} from './study-view.js'
+
 // Render only the position the student is looking at. The controller decides
 // which engine actions are legal and whether a first use requires consent.
 const side=color=>color==='w'?'blancas':'negras'
@@ -117,8 +119,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
   if(!working) {
     if(learning) dialog('library','Temario','list')
     if(s.challenges.length) dialog('challenges','Mis retos','target')
-    const analysis=s.analysis||(playing?p.analysis:null)
-    if(!report&&analysis) report={title:'Análisis de Stockfish',text:analysis}
+    if(!report&&s.analysis) report={title:'Análisis de Stockfish',text:s.analysis,position:true}
     if(s.mode==='puzzles'&&task.complete&&task.comparison) {
       const comparison={title:'Comparación',text:task.comparison}
       report=report?{...report,comparison}:comparison
@@ -138,8 +139,9 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       ${goal?'<p class="trainer-goal">'+esc(goal)+'</p>':''}
       ${navigation}
       ${working?`<p class="trainer-working" role="status"><i class="spinner" aria-hidden="true"></i>${esc(working)}</p>`:''}
-      ${report?`<div id="trainer-report" role="status" tabindex="-1">
+      ${report?`<div id="trainer-report" ${report.position?'':'role="status"'} tabindex="-1">
         <h2>${esc(report.title)}</h2><p>${esc(report.text)}</p>
+        ${report.position?advancedAnalysis(s,{icon,esc}):''}
         ${report.comparison?'<h2>Comparación</h2><p>'+esc(report.comparison.text)+'</p>':''}
       </div>`:''}
       ${feedback?`<p class="notice ${tone}">${icon(tone==='success'?'check':'info')}<span>${esc(notice.text)}</span></p>`:''}
