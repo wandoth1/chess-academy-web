@@ -1,0 +1,11 @@
+vendor-src/
+outputs/
+.openai/
+.sites-*/
+.env
+.env.*
+*.log
+*.zip
+*.tgz
+node_modules/
+.DS_Store

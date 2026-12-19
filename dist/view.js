@@ -1,0 +1,354 @@
+// The controller owns all game state. Only focus and transient dialogs live here.
+const byId = id => document.getElementById(id)
+const board = byId('board')
+const modal = byId('modal')
+const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'Progreso'}
+const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
+let state, send, cursor='e2', lastMode
+const icons = {
+  learn:'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14',
+  puzzles:'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-18v18M3 9h18M3 15h18',
+  play:'M9 10a4 4 0 1 1 6 0q0 5 3 6H6q3-1 3-6ZM5 20h14M8 11h8',
+  progress:'M3 20h18M5 16v-4h3v4m3 0V8h3v8m3 0V4h3v12',
+  star:'M10 5q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8ZM19 2v6m-3-3h6',
+  list:'M9 6h12M9 12h12M9 18h12M3 6h1m-1 6h1m-1 6h1',
+  flip:'M3 12h18M5 9l2-6h10l2 6zM5 15l2 6h10l2-6z',
+  reset:'M3 4v5h5M3 9a9 9 0 1 1 1 9',
+  undo:'M9 5 3 11l6 6M3 11h12q6 0 6 7',
+  check:'m5 12 4 4L19 6',
+  close:'m6 6 12 12M6 18 18 6',
+  target:'M21 12a9 9 0 1 1-9-9m4 9a4 4 0 1 1-4-4m0 4 5-5V5l3-3v2h2l-3 3h-2',
+  bulb:'M9 18c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
+  skip:'M5 5v14l11-7zM19 5v14',
+  new:'M12 5v14M5 12h14',
+  search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
+  save:'M6 3h11l4 4v14H3V3zM8 3v6h7V3M7 21v-8h10v8',
+  copy:'M9 9h12v12H9zM5 15H3V3h12v2',
+  file:'M6 3h8l5 5v13H6zM14 3v5h5m-10 5h7m-7 4h5',
+  folder:'M3 6V4h6l2 3h9v3M3 6v14h16l3-9H6l-3 9',
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-5v5l3 2',
+  info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-1v5m0-9v.3',
+  level:'M5 18v-3m6 3v-8m6 8V5',
+  chevron:'M6 9l6 6 6-6',
+}
+const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
+const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const num = n => new Intl.NumberFormat('es-ES',{useGrouping:'always'}).format(n)
+const side = color => color === 'w' ? 'blancas' : 'negras'
+const turn = color => `<span class="turn"><i class="disk ${color}"></i>Juegan ${side(color)}</span>`
+const section = (iconName, label) => `<span class="section">${icon(iconName)}${esc(label)}</span>`
+const linkButton = (action, text, glyph, cls='secondary', disabled=false) =>
+  `<button class="${cls}" data-action="${action}" ${disabled?'disabled':''}>${glyph?icon(glyph):''}${esc(text)}</button>`
+const uiButton = (ui,text,glyph,cls='secondary') =>
+  `<button class="${cls}" data-ui="${ui}" aria-haspopup="dialog">${icon(glyph)}${esc(text)}</button>`
+const tool = (action,glyph,text,disabled=false) =>
+  `<button class="tool" data-action="${action}" aria-label="${text}" title="${text}" ${disabled?'disabled':''}>${icon(glyph)}</button>`
+const liveNotice = n => n?.text ? `<p class="notice ${n.type}">${icon(n.type==='success'?'check':'info')}<span>${esc(n.text)}</span></p>` : ''
+const select = (name,label,options) => `<label class="select"><span class="sr">${label}</span><select name="${name}" aria-label="${label}">${options}</select>${icon('chevron')}</label>`
+function update(id,html) {
+  const box=byId(id)
+  if (box._rendered===html) return
+  const active = document.activeElement
+  const previous = box.contains(active) && active.closest('[data-action],[data-ui],select')
+  const history=box.querySelector('.moves')
+  const scrollTop=history?.scrollTop
+  const atBottom=!history || history.scrollHeight-history.clientHeight-scrollTop<8
+  box.innerHTML=html
+  box._rendered=html
+  if (previous) {
+    const key = previous.getAttribute('data-action') ? 'data-action' : previous.getAttribute('data-ui') ? 'data-ui' : 'name'
+    box.querySelector(`[${key}="${CSS.escape(previous.getAttribute(key))}"]`)?.focus({preventScroll:true})
+  }
+  const next=box.querySelector('.moves')
+  if(next) next.scrollTop=atBottom ? next.scrollHeight : scrollTop
+}
+
+const squares=[]
+function buildBoard() {
+  for (let r=0;r<8;r++) {
+    const row=document.createElement('div')
+    row.setAttribute('role','row')
+    for(let f=0;f<8;f++) {
+      const cell=document.createElement('button')
+      cell.setAttribute('role','gridcell')
+      row.append(cell)
+      squares.push(cell)
+    }
+    board.append(row)
+  }
+  board.addEventListener('keydown', e=>{
+    const delta={ArrowDown:8,ArrowUp:-8,ArrowRight:1,ArrowLeft:-1}[e.key]
+    const i=squares.indexOf(e.target)
+    if(!delta || i===-1) return
+    e.preventDefault()
+    if((delta===1&&i%8===7)||(delta===-1&&i%8===0)) return
+    const next=squares[i+delta]
+    if(next) {
+      cursor=next.dataset.square
+      e.target.tabIndex=-1
+      next.tabIndex=0
+      next.focus()
+    }
+  })
+}
+function renderBoard(b) {
+  const focused=board.contains(document.activeElement)
+  squares.forEach((cell,i)=>{
+    const pos=b.flipped?63-i:i
+    const file='abcdefgh'[pos%8],rank=8-Math.floor(pos/8)
+    const sq=file+rank, piece=b.pieces[sq]
+    const color=(i+Math.floor(i/8))%2?'dark':'light'
+    const target=b.targets.includes(sq)
+    const mark=b.marks.includes(sq)
+    const selected=b.selected===sq
+    const last=b.last.includes(sq)
+    const check=b.check===sq
+    const tags=[target&&'destino legal',mark&&'resaltada',last&&'última jugada',check&&'jaque']
+    const pieceName=piece?names[piece[1]]+' '+(piece[0]==='w'?'blanc':'negr')+('QR'.includes(piece[1])?'a':'o'):'vacía'
+    cell.dataset.square=sq
+    cell.tabIndex=cursor===sq?0:-1
+    cell.setAttribute('aria-selected', String(selected))
+    cell.setAttribute('aria-label',[sq,pieceName,...tags].filter(Boolean).join(', '))
+    cell.className=['sq',color,last&&'last',mark&&'mark',selected&&'selected',check&&'check',target&&(piece?'capture':'target')].filter(Boolean).join(' ')
+    const content=(piece?`<img draggable="false" alt="" src="./pieces/${piece}.svg">`:'')+
+      (i%8===0?`<span aria-hidden="true" class="rank">${rank}</span>`:'')+
+      (i>=56?`<span aria-hidden="true" class="file">${file}</span>`:'')
+    if(cell._content!==content) {
+      cell.innerHTML=content
+      cell._content=content
+    }
+  })
+  board.classList.toggle('locked',b.locked)
+  if(focused) squares.find(x=>x.tabIndex===0)?.focus({preventScroll:true})
+}
+const image='<img class="landscape" src="./landscape.svg" alt="" width="500" height="194">'
+function promptBox(prompt,complete,heading) {
+  return `<div class="prompt${complete?' solved':''}">
+    <div>${icon(complete?'check':'target')}${esc(heading)}</div><p>${esc(prompt)}</p>
+  </div>`
+}
+function hints(t) {
+  return t.hint?`<p class="hint">${icon('bulb')}<span>${esc(t.hint)}</span></p>`:''
+}
+function hintButton(t) {
+  return linkButton('hint',t.hints>=3?'Pistas agotadas':t.hints?'Otra pista':'Pedir pista','bulb','primary',t.hints>=3)
+}
+function renderLesson(s) {
+  const l=s.lesson, item=l.items[l.index]
+  const last=l.index===l.items.length-1
+  update('meta',section('learn',`Lección ${l.index+1} de ${l.items.length}`)+uiButton('library','Temario','list','plain'))
+  const heading=l.complete?'Lección completada':l.total>1?`Tu objetivo · Paso ${l.step+1} de ${l.total}`:'Tu objetivo'
+  const next=last?uiButton('library','Ver temario','list','primary'):linkButton('nextLesson','Siguiente lección',null,'primary')
+  const actions=l.complete?next+linkButton('retry','Repetir','reset'):
+    hintButton(l)+(last?uiButton('library','Temario','list'):linkButton('nextLesson','Saltar','skip'))
+  update('panel',`${image}<div class="content">
+    <div class="category">${esc(item.section)}<span class="level">${icon('level')}${esc(item.level)}</span></div>
+    <h1>${esc(item.title)}</h1>
+    ${!l.complete?`<p class="description">${esc(item.description)}</p>`:''}
+    ${promptBox(l.complete?l.summary:l.prompt,l.complete,heading)}
+    ${l.complete?'':hints(l)}
+    ${liveNotice(s.notice)}
+    <div class="actions">${actions}</div>
+  </div>`)
+}
+function renderPuzzle(s) {
+  const p=s.puzzle
+  const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?'Todos los temas':t)}</option>`).join('')
+  update('meta',section('puzzles','Táctica')+select('theme','Tema de los ejercicios',options))
+  const actions= p.complete?linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')+linkButton('retry','Repetir','reset'):hintButton(p)+linkButton('nextPuzzle','Saltar','skip')
+  const review = p.due?linkButton('review',`Repasar ahora (${p.due})`,'clock','inline'): ''
+  update('panel',`<div class="content puzzle">
+    <div class="category">${p.review?'Repaso':'Ejercicio '+num(p.number)}<span class="level">${icon('level')}${num(p.rating)} puntos</span></div>
+    <h1>${p.theme==='Mate en 2' && p.step===1 && !p.complete?'Ahora, mate en una':esc(p.theme)}</h1>
+    <p class="description">Lichess · #${esc(p.id)}</p>
+    ${promptBox(p.complete?'Has resuelto el ejercicio.':`Juegan ${side(s.board.turn)}. Busca la continuación de la variante de Lichess.`,p.complete,p.complete?'¡Bien hecho!':'Tu objetivo')}
+    ${p.complete?'':hints(p)}
+    ${liveNotice(s.notice)}
+    <div class="actions">${actions}</div>
+    ${review}
+  </div>`)
+}
+function renderGame(s) {
+  const p=s.play
+  update('meta', section('play','Partida')+uiButton('game','Nueva partida','new','plain'))
+  const rows=[]
+  for(let i=0;i<p.history.length;i+=2) {
+    rows.push(`<div><span>${i/2+1}.</span><span>${esc(p.history[i])}</span><span>${esc(p.history[i+1])}</span></div>`)
+  }
+  const list=rows.length ? rows.join('') : '<p class="empty">Las jugadas aparecerán aquí.</p>'
+  const actions = p.failed?linkButton('resume','Reintentar','reset','primary'):
+    linkButton('analyze',p.analyzing?'Analizando…':'Analizar','search','primary',p.thinking||p.analyzing||p.over)
+  update('panel',`<div class="content game">
+    <div class="category">Juegas con ${side(p.color)}<span class="level">${icon('level')}Nivel ${p.level}</span></div>
+    <h1>${p.over?'Fin de la partida':'Contra el motor'}</h1>
+    <p class="description">${p.thinking?'<i class="spinner"></i>':''}${esc(p.status)}</p>
+    <div class="score">
+      <div class="legend"><span>#</span><span>Blancas</span><span>Negras</span></div>
+      <div class="moves" tabindex="0" role="region" aria-label="Jugadas">${list}</div>
+    </div>
+    ${p.analysis?`<p class="analysis">${esc(p.analysis)}</p>`:''}
+    ${liveNotice(s.notice)}
+    ${p.claimable?linkButton('claim','Reclamar tablas','check','inline'):''}
+    <div class="actions">${p.over?uiButton('game','Jugar de nuevo','new','primary'):actions}
+      ${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
+  </div>`)
+}
+
+function renderStats(s) {
+  const x=s.stats, sum=x.themes.reduce((a,t)=>a+t.total,0)
+  const metrics=[
+    ['Lecciones',x.lessons,'de '+s.lesson.items.length],['Ejercicios',x.solved,'de '+num(sum)],
+    ['Aciertos sin ayuda',x.correct,'de '+num(x.attempts)+' intentos puntuados'],
+    ['Partidas',x.played,x.wins===1?'1 victoria':num(x.wins)+' victorias'],
+  ]
+  update('progress',`<div class="stats-head"><h1>Mi progreso</h1>
+    ${x.due?linkButton('review',`Repasar ahora (${x.due})`,'clock','primary'):section('clock','Sin repasos pendientes')}</div>
+    ${liveNotice(s.notice)}
+    <div class="metrics">${metrics.map(([label,count,sub])=>`<div><span>${label}</span><strong>${num(count)}</strong><small>${sub}</small></div>`).join('')}</div>
+    <div class="overview">
+      <section class="block">
+        <h2>Ejercicios por tema</h2>
+        ${x.themes.map(t=>`<div class="topic"><span>${esc(t.theme)}</span><progress value="${t.solved}" max="${t.total}" aria-label="${esc(t.theme)}"></progress><span>${num(t.solved)} / ${num(t.total)}</span></div>`).join('')}
+      </section>
+      <div>
+        <section class="block">
+          <h2>Nivel de entrenamiento</h2><strong>${num(x.rating)} puntos</strong>
+          <p>Es una estimación interna para elegir ejercicios. Si usas una pista, repasa en 10 minutos. Si aciertas sin ayuda, los intervalos pasan a 1, 3 y 7 días.</p>
+        </section>
+        <section class="block">
+          <h2>Datos de estudio</h2>
+          <p>${x.saved?'El progreso se guarda en este navegador. Exporta una copia para conservarlo al cambiar de dispositivo.':'El guardado local está desactivado o ha fallado. Exporta una copia antes de cerrar esta página.'}</p>
+          <div class="backup">${linkButton('export','Exportar','save')}${linkButton('import','Restaurar','folder')}</div>
+          <small>Al restaurar una copia se reemplaza el progreso actual.</small>
+          <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>
+        </section>
+      </div>
+    </div>`)
+}
+function showDialog(kind,title,html) {
+  modal.dataset.dialog=kind
+  modal.innerHTML=`<div class="dialog-head"><h2 id="modal-heading">${title}</h2><button class="tool" aria-label="Cerrar" data-ui="close">${icon('close')}</button></div>${html}`
+  if(!modal.open) modal.showModal()
+  modal.scrollTop=0
+}
+function library() {
+  const l=state.lesson
+  const items=l.items.map((item,i)=>`<button data-index="${i}" ${l.index===i?'aria-current="true"':''}>
+    <span class="index">${item.done?icon('check')+'<span class="sr">Completada</span>':i+1}</span>
+    <span>${esc(item.title)}<small>${esc(item.section)} · ${esc(item.level)}</small></span></button>`)
+  showDialog('library','Temario',`<div class="lessons">${items.join('')}</div>`)
+  modal.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+}
+function game() {
+  const p=state.play
+  const choices=['w','b'].map(c=>`<label class="choice"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''}>
+    <span><i class="disk ${c}"></i>${c==='w'?'Blancas':'Negras'}</span></label>`)
+  const options=[1,2,3,4,5].map(level=>`<option value="${level}" ${level===p.level?'selected':''}>Nivel ${level}</option>`)
+  showDialog('game','Nueva partida',`<form id="new-game">
+    <fieldset><legend>Juega con</legend><div class="colors">${choices.join('')}</div></fieldset>
+    <label for="level">Dificultad del motor</label>
+    ${select('level','Dificultad',options.join('')).replace('<select ','<select id="level" ')}
+    ${!p.over&&p.history.length?'<p>La partida actual se cerrará al empezar la nueva.</p>':''}
+    <button class="primary" type="submit">Empezar partida</button></form>`)
+}
+function promote() {
+  const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="./pieces/${state.board.turn}${p}.svg" alt="">${names[p]}</button>`)
+  showDialog('promote','Elige la promoción',`<div class="promotions">${choices.join('')}</div>`)
+}
+function coach() {
+  const status=state.mcp?'Esta página tiene activas las herramientas de WebMCP.':'Este navegador no tiene activas las herramientas de WebMCP.'
+  const progress=state.mode==='progress'
+  const example=progress?'Revisa mis estadísticas y sugiéreme una sesión de diez minutos para practicar lo que más me cuesta.':'Mira mi posición. Guíame con una pregunta cada vez, sin revelar la solución. Comprueba las jugadas antes de explicar la idea.'
+  showDialog('coach','Entrenador con ChatGPT',`
+    <div class="explain"><p>${status} En el navegador de escritorio compatible de ChatGPT, abre esta página y escribe en el chat con tu cuenta.</p>
+    <blockquote>«${example}»</blockquote>
+    <p>En otros navegadores puedes copiar ${progress?'tus estadísticas y pegarlas en tu chat.':'la posición y pegarla en tu chat. Será una instantánea del tablero.'}</p>
+    ${linkButton('copy',progress?'Copiar estadísticas':'Copiar posición','copy','primary')}
+    <small>La IA puede equivocarse. Comprueba la variante en el tablero.</small>
+    <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a></div>`)
+}
+function closeDialog() {
+  const promotion=modal.dataset.dialog==='promote'
+  modal.close()
+  if(promotion) send('promote',null)
+}
+function initialize() {
+  byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
+  document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
+  buildBoard()
+  modal.addEventListener('cancel',e=>{ e.preventDefault(); closeDialog() })
+  modal.addEventListener('click',e=>{
+    if(e.target!==modal) return
+    const box=modal.getBoundingClientRect()
+    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom) closeDialog()
+  })
+  document.addEventListener('click',e=>{
+    const button=e.target.closest('button')
+    if(!button || button.disabled) return
+    const data=button.dataset
+    if(data.mode) {
+      send('mode',data.mode)
+      window.scrollTo({top:0,behavior:'instant'})
+    } else if(data.square){
+      if(state.board.locked) return
+      cursor=data.square
+      send('square',cursor)
+    } else if(data.ui) {
+      ({library,coach,game,close:closeDialog})[data.ui]()
+    } else if(data.index!==undefined) {
+      modal.close()
+      send('lesson',Number(data.index))
+    } else if(data.promote) {
+      modal.close()
+      send('promote',data.promote)
+    } else if(data.action) {
+      if(data.action==='import') return byId('import').click()
+      if(modal.open) modal.close()
+      send(data.action)
+    }
+  })
+  document.addEventListener('change',e=>{
+    if(e.target.name==='theme') send('theme',e.target.value)
+    if(e.target.id==='import') {
+      const file=e.target.files[0]
+      e.target.value=''
+      if(file) send('import',file)
+    }
+  })
+  modal.addEventListener('submit',e=>{
+    e.preventDefault()
+    const form=new FormData(e.target)
+    modal.close()
+    send('newGame',{color:form.get('color'),level:Number(form.get('level'))})
+  })
+}
+export function render(s,dispatch) {
+  state=s
+  send=dispatch
+  if(!squares.length) initialize()
+  if(lastMode!==s.mode) {
+    if(modal.open) modal.close()
+    for(const button of byId('nav').children) {
+      if(button.dataset.mode===s.mode) button.setAttribute('aria-current','page')
+      else button.removeAttribute('aria-current')
+    }
+    byId('work').hidden=s.mode==='progress'
+    byId('progress').hidden=s.mode!=='progress'
+    document.body.dataset.mode=s.mode
+    lastMode=s.mode
+  }
+  if(s.mode==='progress') renderStats(s)
+  else {
+    const play=s.mode==='play'
+    const over=play?s.play.over:s.mode==='learn'?s.lesson.complete:s.puzzle.complete
+    const status=over?section('check',play?'Partida terminada':'Completado'):turn(s.board.turn)
+    const control=play?tool('undo','undo','Deshacer jugada',over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset','Reiniciar posición')
+    update('tools', status+`<div class="controls">${control}${tool('flip','flip','Girar tablero')}</div>`)
+    renderBoard(s.board)
+    ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
+    if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
+    else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
+  }
+  const msg=s.notice?.text||(s.mode==='play'?s.play.status:s.mode==='learn'?s.lesson.hint||s.lesson.prompt:s.mode==='puzzles'?s.puzzle.hint||s.puzzle.theme:'Mi progreso')
+  if(byId('live').textContent!==msg) byId('live').textContent=msg
+}

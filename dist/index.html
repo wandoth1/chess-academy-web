@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f3">
+  <title>Chess Academy Web · Aprende ajedrez</title>
+  <meta name="description" content="Aprende ajedrez sobre el tablero con lecciones guiadas, ejercicios tácticos y partidas contra el motor. Tu progreso se guarda en este navegador.">
+  <link rel="icon" href="./knight.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir a la actividad</a>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="wordmark"><img src="./knight.svg" alt="" width="42" height="42"><span>Chess Academy<span class="web-edition"> Web</span></span></div>
+      <nav id="nav" aria-label="Secciones"></nav>
+      <button class="coach" type="button" data-ui="coach" aria-haspopup="dialog">Entrenador</button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <noscript>Activa JavaScript para jugar y acceder a las lecciones.</noscript>
+    <div id="work" hidden>
+      <div id="tools" class="tools"></div>
+      <div id="meta" class="meta"></div>
+      <section id="board" aria-label="Tablero de ajedrez" aria-describedby="instructions" role="grid"></section>
+      <p class="sr" id="instructions">Usa las flechas para recorrer el tablero. Pulsa Intro o espacio para seleccionar una pieza y su destino.</p>
+      <section id="panel" class="panel" aria-label="Actividad"></section>
+    </div>
+    <section id="progress" hidden aria-label="Mi progreso"></section>
+    <p id="live" class="sr" role="status" aria-atomic="true">Preparando el tablero…</p>
+  </main>
+  <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <input id="import" type="file" accept=".json,application/json" hidden>
+</body>
+</html>
