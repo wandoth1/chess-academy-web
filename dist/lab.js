@@ -1,6 +1,7 @@
 import {Chess} from './vendor/chess.js'
 import {sanEs,names,automaticEnd,key,endings} from './game.js'
 import {tileAt} from './visuals.js'
+import {pieceArt} from './piece-art.js'
 
 // A sandbox for variations. Its moves are never dispatched to the match.
 export function laboratory(root,{fen,version,board,historyKeys},{evaluate,replay}) {
@@ -69,7 +70,7 @@ export function laboratory(root,{fen,version,board,historyKeys},{evaluate,replay
       }
       if(piece) {
         const img=document.createElement('img')
-        img.src='./pieces/'+piece.color+piece.type.toUpperCase()+'.svg'
+        img.src=pieceArt[piece.color+piece.type.toUpperCase()]
         img.alt=''
         img.draggable=false
         cell.append(img)

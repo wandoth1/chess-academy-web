@@ -1,4 +1,5 @@
 import {Chess} from './vendor/chess.js'
+import {pieceArt} from './piece-art.js'
 
 // Only interpolate moves that have already been validated and executed by the
 // controller. Undo, setup changes, retries and different activities snap to state.
@@ -98,7 +99,7 @@ function prepare(board,step) {
   }
   for(const [sq,code] of Object.entries(step.board.pieces)) {
     const img=document.createElement('img')
-    img.src='./pieces/'+code+'.svg'
+    img.src=pieceArt[code]
     img.alt=''
     const [x,y]=coords(sq,step.board.flipped)
     img.style.left=(x*12.5+.75)+'%'

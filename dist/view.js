@@ -1,4 +1,5 @@
 import {animateBoard,tileAt} from './visuals.js'
+import {pieceArt} from './piece-art.js'
 import {rivals} from './sessions.js'
 import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
@@ -221,17 +222,17 @@ function renderBoard(b) {
     const check=b.check===sq
     const tags=[target&&'destino legal',mark&&'resaltada',last&&'última jugada',check&&'jaque']
     const pieceName=piece?names[piece[1]]+' '+(piece[0]==='w'?'blanc':'negr')+('QR'.includes(piece[1])?'a':'o'):'vacía'
+    const redraw=cell.dataset.square!==sq || cell._piece!==piece
     cell.dataset.square=sq
     cell.tabIndex=cursor===sq?0:-1
     cell.setAttribute('aria-selected', String(selected))
     cell.setAttribute('aria-label',[sq,pieceName,...tags].filter(Boolean).join(', '))
     cell.className=['sq',color,!b.locked&&piece?.[0]===b.turn&&'movable',last&&'last',mark&&'mark',selected&&'selected',check&&'check',target&&(piece?'capture':'target')].filter(Boolean).join(' ')
-    const content=(piece?`<img draggable="false" alt="" src="./pieces/${piece}.svg">`:'')+
-      (i%8===0?`<span aria-hidden="true" class="rank">${rank}</span>`:'')+
-      (i>=56?`<span aria-hidden="true" class="file">${file}</span>`:'')
-    if(cell._content!==content) {
-      cell.innerHTML=content
-      cell._content=content
+    if(redraw) {
+      cell.innerHTML=(piece?`<img draggable="false" alt="" src="${pieceArt[piece]}">`:'')+
+        (i%8===0?`<span aria-hidden="true" class="rank">${rank}</span>`:'')+
+        (i>=56?`<span aria-hidden="true" class="file">${file}</span>`:'')
+      cell._piece=piece
     }
   })
   board.classList.toggle('locked',b.locked)
@@ -324,7 +325,7 @@ function renderPuzzle(s) {
 function materialRow({taken,balance}) {
   const icons=color=>taken[color].map(type=>{
     const piece=type.toUpperCase()
-    return '<img src="./pieces/'+(color==='w'?'b':'w')+piece+'.svg" alt="'+names[piece]+'">'
+    return '<img src="'+pieceArt[(color==='w'?'b':'w')+piece]+'" alt="'+names[piece]+'">'
   }).join('')
   const lead=balance===0?'Igualado':(balance>0?'Blancas':'Negras')+' +'+Math.abs(balance)
   return '<div class="material" title="Balance aproximado de material. Peón 1, caballo y alfil 3, torre 5 y dama 9">'+
@@ -447,7 +448,7 @@ function game() {
     <button class="primary" type="submit">Empezar partida</button></form>`)
 }
 function promote() {
-  const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="./pieces/${state.board.turn}${p}.svg" alt="">${names[p]}</button>`)
+  const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="${pieceArt[state.board.turn+p]}" alt="">${names[p]}</button>`)
   showDialog('promote','Elige la promoción',`<div class="promotions">${choices.join('')}</div>`)
 }
 function settings() {

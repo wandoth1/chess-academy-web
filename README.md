@@ -22,7 +22,8 @@ Abre [la vista previa local](http://127.0.0.1:4179/). Escribe `stop` y pulsa Int
 - `npm run test:deep` busca mates forzados en dos contra todas las defensas, comprueba los mates alternativos e incluye las dos comparaciones anteriores.
 
 Al modificar una lección, reproduce cada paso en el tablero y comprueba también las defensas, las pistas y la conclusión. Añade una prueba de la afirmación que cambió y ejecuta `npm run test:lessons`. Tras revisar la lección, actualiza solo su entrada en `lessonRevisions` de `test-content.mjs` con el SHA-256 de `JSON.stringify(lesson)` en UTF-8. La huella señala cambios pendientes de revisión. La veracidad del texto sigue requiriendo criterio ajedrecístico y las evaluaciones del motor son aproximadas.
-- `npm run prepare:offline` regenera la lista de recursos y la versión de la caché tras cambiar `dist/`. Ejecuta `npm run check:offline` antes de distribuir el sitio.
+- `npm run prepare:offline` genera `bundle.css` y `piece-art.js` a partir de las hojas de estilo y los SVG originales, y actualiza la lista de recursos y la versión de la caché. Ejecuta `npm run check:offline` antes de distribuir el sitio.
+- `node test-offline-browser.mjs` sirve una prueba en un origen local de uso exclusivo. Abre la dirección indicada y comprueba que termine con «PRUEBA COMPLETA». Simula las redirecciones de Sites y deja de servir el contenido mientras el navegador reabre cinco rutas. Escribe `stop` para terminar. Después de publicar, comprueba los recursos públicos y repite la instalación y la reapertura en un perfil de prueba.
 - `node prepare-puzzles.mjs RUTA_AL_ARCHIVO` importa un fichero de ejercicios Lichess CC0 en el formato original de Chess Academy. El sitio incluye los datos ya convertidos.
 
 Para alojar el sitio estático, sirve **el contenido de `dist/`** con `index.html` en la raíz y conserva las subcarpetas. Utiliza HTTPS o HTTP local. El servidor debe servir los módulos JavaScript, el Worker y el archivo `.wasm` con sus tipos correctos. La vista 3D carga sus recursos bajo demanda y necesita WebGL 2. Si el navegador no lo admite, se mantiene el tablero clásico.
@@ -70,11 +71,13 @@ El nivel empieza en 800 puntos y se ajusta según la dificultad. Solo puntúan l
 
 IndexedDB conserva el progreso, los retos y la última partida por navegador y origen. La copia incluye las preferencias de vista, acabado, calidad y sonido. Usa **Progreso → Exportar** antes de cambiar de dispositivo, borrar datos o cambiar de dominio. **Restaurar** comprueba la copia y avisa si hay registros dañados o retirados. Dos pestañas no fusionan los datos. Si hay un conflicto se detiene el guardado para que puedas exportar tu sesión. Una recarga sin almacenamiento disponible pierde los cambios locales.
 
-**Progreso → Preparar sin conexión** descarga los recursos del sitio, incluido Stockfish (unos 9 MB en total), y solicita almacenamiento persistente si el navegador lo permite. Abre de nuevo la misma dirección para practicar sin red. La disponibilidad de la instalación y la conservación de la caché dependen del navegador. Cierra las pestañas de la academia para que se active una actualización pendiente. La copia de progreso sigue siendo necesaria.
+**Progreso → Preparar sin conexión** descarga los recursos del sitio, incluido Stockfish, y solicita almacenamiento persistente si el navegador lo permite. Abre de nuevo la misma dirección para practicar sin red. Si aparece el aviso de actualización, recarga al terminar tu actividad. Una copia antigua bloqueada por una redirección puede necesitar dos aperturas con red para recuperarse. No borres los datos del sitio. Si faltan recursos, vuelve a pulsar el botón con conexión. La conservación de la caché depende del navegador y la copia de progreso sigue siendo necesaria.
 
 Las tablas se pueden reclamar en una posición ya alcanzada por triple repetición o 50 jugadas. La quíntuple repetición y las 75 jugadas producen tablas automáticas, con prioridad para el mate. Se reconocen los casos estándar de material insuficiente de chess.js. Quedan fuera las reclamaciones anticipadas con jugada anunciada y la detección exhaustiva de todas las posiciones muertas.
 
 ## Procedencia
+
+Consulta el [aviso sobre el material original](LICENSE) y los [créditos de terceros](dist/credits.html).
 
 - [Stockfish.js 18.0.0 Lite](https://github.com/nmrugg/stockfish.js/tree/3f5d4d17bee569cbec41d5f6abed23717eb17c01) incluye las instrucciones de compilación y el código fuente del motor, distribuido bajo [GPL v3](dist/licenses/stockfish-gpl.txt). Los archivos `stockfish-18-lite-single.js` y `stockfish-18-lite-single.wasm` se incluyen con nombres abreviados en `dist/vendor/`.
 - [chess.js 1.4.0](https://github.com/jhlywa/chess.js/tree/v1.4.0) proporciona las reglas y la notación de jugadas bajo [BSD de dos cláusulas](dist/licenses/chess-js.txt).

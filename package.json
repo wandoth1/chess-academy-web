@@ -6,7 +6,7 @@
     "start": "node preview.mjs",
     "prepare:offline": "node prepare-offline.mjs",
     "check:offline": "node prepare-offline.mjs --check",
-    "test": "node --test tests/*.test.mjs test-tools.mjs && node test-content.mjs && node prepare-offline.mjs --check",
+    "test": "node --test tests/*.test.mjs test-tools.mjs && node test-content.mjs && npm run check:offline && npm run test:lessons",
     "test:perft": "node test-perft.mjs",
     "test:lessons": "node test-lessons-engine.mjs",
     "test:deep": "node test-content.mjs --deep && node test-perft.mjs && node test-lessons-engine.mjs"
