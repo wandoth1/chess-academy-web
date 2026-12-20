@@ -10,8 +10,8 @@ const starts={
     'Before you capture, check whether your opponent can take back.')],
   regular:['doble',tr('Practica un ataque doble y calcula cómo sacar el caballo a salvo.',
     'Practise a fork and work out how to get your knight to safety.')],
-  advanced:['doble-jaque',tr('Calcula un sacrificio y las salidas del rey hasta el mate.',
-    'Calculate a sacrifice and follow the king’s escape routes to mate.')]
+  advanced:['doble-jaque',tr('En este reto de cálculo de nivel intermedio, encuentra el mate tras un sacrificio de dama.',
+    'In this intermediate calculation challenge, work out the moves from the queen sacrifice to checkmate.')]
 }
 
 export function recommend(level,lessons) {
@@ -21,8 +21,8 @@ export function recommend(level,lessons) {
   return lesson?{id,title:lesson.title,reason}:null
 }
 
-// Evaluate the stated goal only. A defence against mate in one may still lose
-// material. Derive the refutation or escape from the legal replies on this board.
+// The goal is to stop mate in one. Explain remaining threats separately so a
+// successful attempt is never presented as a guarantee of safety.
 function defence(move) {
   const replies=new Chess(move.after).moves({verbose:true})
   const mate=replies.find(r=>r.san.endsWith('#'))
@@ -30,20 +30,37 @@ function defence(move) {
   if(mate) return {ok:false,text:tr(
     'Tras '+san+', '+sanEs(mate.san)+' da mate. Prueba otra defensa.',
     'After '+san+', '+sanEs(mate.san)+' is checkmate. Try another defence.')}
-  const queenLost=replies.find(r=>r.captured==='q')
-  if(queenLost) return {ok:true,text:tr(
-    san+' evita el mate inmediato, pero las blancas pueden tomar tu dama con '+sanEs(queenLost.san)+'.',
-    san+' prevents immediate mate, but White can take your queen with '+sanEs(queenLost.san)+'.')}
-  const check=replies.find(r=>r.lan==='h5f7')
-  if(!check) return {ok:true,text:tr(
+  if(move.lan==='g7g6') return {ok:true,text:tr(
     'g6 cierra la diagonal hacia f7 y ataca a la dama blanca.',
     'g6 blocks the diagonal to f7 and attacks the white queen.')}
+  const stopped={ok:true,text:tr(san+' evita el mate en una.',san+' stops mate in one.')}
+  const check=replies.find(r=>r.lan==='h5f7' && r.san.endsWith('+'))
+  if(!check) return stopped
   const escapes=new Chess(check.after).moves({verbose:true})
   const escape=escapes.find(r=>r.to===check.to)??escapes[0]
   const line=sanEs(check.san)+' '+sanEs(escape.san)
-  return {ok:true,text:tr(
-    san+' evita el mate en una. Por ejemplo, '+line+'.',
-    san+' stops mate in one. For example, '+line+'.')}
+  const capture=replies.find(r=>r.captured==='q')
+  if(capture && escapes.length===1) {
+    const finish=new Chess(escape.after).moves().find(m=>m.endsWith('#'))
+    if(finish) {
+      const forced='4.'+line+' 5.'+sanEs(finish)
+      const take='4.'+sanEs(capture.san)
+      return {ok:true,text:stopped.text+tr(
+        ' Las blancas pueden dar mate en dos ('+forced+') o ganar tu dama con '+take+'.',
+        ' White can force mate in two ('+forced+') or win your queen with '+take+'.')}
+    }
+  }
+  if(move.lan==='e8e7') return {ok:true,text:tr(
+    'Con '+san+' pierdes el derecho a enrocar. Tras '+line+', tu rey queda expuesto en el centro.',
+    san+' gives up castling rights. After '+line+', your king is exposed in the centre.')}
+  const bishop=replies.find(r=>r.lan==='c4d5' && r.captured==='p')
+  if(move.lan==='d7d5' && bishop) return {ok:true,text:tr(
+    'd5 corta la diagonal del alfil ('+line+'). En vez del jaque, '+sanEs(bishop.san)+' vuelve a atacar f7 con dos piezas.',
+    'd5 blocks the bishop’s diagonal ('+line+'). White can play '+sanEs(bishop.san)+' instead and attack f7 with two pieces again.')}
+  if(escape.from===move.to && escape.to===check.to) return {ok:true,text:tr(
+    san+' refuerza f7. Si la dama blanca captura allí, puedes tomarla ('+line+').',
+    san+' adds a defender to f7. If White’s queen takes there, you can capture it ('+line+').')}
+  return stopped
 }
 
 export function mountDemo(root,page) {
@@ -80,7 +97,7 @@ export function mountDemo(root,page) {
       opening?tr('Las blancas han jugado 1.e4. ¿Por qué responder con e5?',
         'White played 1.e4. Why reply with e5?'):
       tr('Pulsa el peón de e2 y luego la casilla e4.','Select the pawn on e2, then the square e4.')
-    action.textContent=defend?tr('Pista','Hint'):opening?tr('Explicar 1…e5','Explain 1…e5'):tr('Ver el movimiento','Show the move')
+    action.textContent=defend?tr('Pista','Hint'):opening?tr('Explicar 1…e5','Explain 1…e5'):tr('Ver jugada','Show the move')
     draw(defend?'f7':'e2')
   }
 

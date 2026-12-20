@@ -75,20 +75,24 @@ const landscape=`<svg class="tour-art" viewBox="0 0 520 164" preserveAspectRatio
   </g>
 </svg>`
 
-function welcome(maySwitch,counts) {
+function welcome(maySwitch,counts,saved) {
   const language=maySwitch?`<button type="button" class="tour-quiet" data-tour="language" lang="${tr('en','es')}">${icon('globe')}${tr('English','Español')}</button>`:''
   return `<div class="tour-frame tour-welcome">
     <div class="tour-header">${language}${skip()}</div>
     <div class="tour-body">
       ${landscape}
       <div class="tour-copy">${title(tr('Bienvenido a Chess Academy','Welcome to Chess Academy'))}
-        <p>${tr('Aprende paso a paso, juega a tu ritmo y revisa tus partidas con Stockfish.',
-          'Learn step by step, play at your own pace and review your games with Stockfish.')}</p>
+        <p>${tr('Aprende paso a paso, juega a tu ritmo y revisa tus partidas con Stockfish, un potente motor de ajedrez.',
+          'Learn step by step, play at your own pace and review your games with Stockfish, a powerful chess engine.')}</p>
         ${counts?`<div class="tour-counts">
           <span><b>${count(counts.lessons)}</b> ${tr('lecciones','lessons')}</span>
           <span><b>${count(counts.puzzles)}</b> ${tr('ejercicios','puzzles')}</span>
           <span><b>${count(counts.rivals)}</b> ${tr('rivales','opponents')}</span>
         </div>`:''}
+        <small class="tour-privacy">${saved?tr('Gratis · Sin cuenta · Progreso guardado en este navegador',
+          'Free · No account needed · Progress saved in this browser'):
+          tr('Sin guardado local. Exporta una copia desde Progreso antes de cerrar.',
+            'Local saving is unavailable. Export a copy from Progress before closing.')}</small>
       </div>
     </div>
     <div class="tour-footer">
@@ -190,8 +194,8 @@ function levelChoice(level,recommendation,canStart) {
   </div>`
 }
 
-export function tourView({page,counts,level,recommendation,maySwitch,canStart}) {
-  if(page==='welcome') return welcome(maySwitch,counts)
+export function tourView({page,counts,level,recommendation,maySwitch,canStart,saved}) {
+  if(page==='welcome') return welcome(maySwitch,counts,saved)
   if(page==='level') return levelChoice(level,recommendation,canStart)
   return step(page,counts)
 }

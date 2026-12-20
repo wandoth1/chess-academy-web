@@ -112,7 +112,7 @@ function tourGuard(signal) {
   };
 }
 
-function tutorTools(bridge, signal) {
+function tutorTools(bridge, signal, onActivity) {
   const checkTour = tourGuard(signal);
   function current(version) {
     const state = bridge.read();
@@ -152,6 +152,7 @@ function tutorTools(bridge, signal) {
       async execute(input) {
         const started = checkTour();
         assertInput(input, properties);
+        onActivity?.();
         try {
           return await run(input, properties.version ? current(input.version) : null, started);
         } finally {
@@ -216,7 +217,7 @@ function tutorTools(bridge, signal) {
 
 let unregister;
 
-export function registerTutor(bridge) {
+export function registerTutor(bridge, onActivity = null) {
   unregister?.();
   const lifecycle = new AbortController();
   const {signal} = lifecycle;
@@ -233,7 +234,7 @@ export function registerTutor(bridge) {
       bridge.status('unsupported');
       return unregister;
     }
-    const registrations = tutorTools(bridge, signal).map(async tool => {
+    const registrations = tutorTools(bridge, signal, onActivity).map(async tool => {
       await registry.registerTool(tool, {signal});
     });
     Promise.all(registrations).then(() => {

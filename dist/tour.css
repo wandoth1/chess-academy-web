@@ -130,6 +130,13 @@
 }
 .tour-counts b {display:block;color:var(--forest);font:600 1.4rem/1.2 var(--serif)}
 .tour-counts span+span {border-left:1px solid var(--line)}
+.tour-privacy {
+  display:block;
+  margin-top:1.1rem;
+  line-height:1.35;
+  color:#405c51;
+  text-wrap:balance;
+}
 .tour-welcome .tour-footer {
   justify-content:center;
   border:0;
@@ -238,25 +245,26 @@
   .tour-level .tour-footer button {flex-basis:100%}
   .tour-art {height:5rem}
 }
-/* Keep a 210px practice board and its instructions side by side on short screens. */
+/* Keep the practice board and its instructions side by side on short screens. */
 @media (min-width:40rem) and (max-height:32rem) {
   #tour {--tour-pad:1.25rem}
   #tour:has(.tour-step #tour-demo) {width:34rem}
-  #tour:has(.tour-welcome) {width:35rem}
+  #tour:has(.tour-welcome) {width:43rem}
   .tour-header,.tour-welcome .tour-header {padding-block:.1rem}
   .tour-footer,.tour-welcome .tour-footer {padding-block:.4rem}
   .tour-body {padding-block:.35rem .7rem}
   .tour-welcome .tour-body,.tour-step:has(#tour-demo) .tour-body {
     display:grid;
-    grid-template-columns:minmax(0,1fr) 210px;
+    grid-template-columns:minmax(0,1fr) calc(210px + 1rem);
     gap:.6rem 1rem;
     align-items:center;
   }
-  .tour-welcome .tour-body {grid-template-columns:43% 1fr;gap:0;text-align:left;background:var(--tour-sky)}
+  .tour-welcome .tour-body {grid-template-columns:37% 1fr;gap:0;text-align:left;background:var(--tour-sky)}
   .tour-art {height:10rem;align-self:end}
-  .tour-welcome .tour-copy {padding:1rem}
-  .tour-welcome #tour-title {margin:0;font-size:1.9rem}
-  .tour-welcome p {margin-inline:0;text-wrap:pretty}
+  .tour-welcome .tour-copy {padding:.6rem 1rem}
+  .tour-welcome #tour-title {max-width:none;margin:0;font-size:1.5rem}
+  .tour-welcome p {max-width:none;margin:.4rem 0 0;text-wrap:pretty;font-size:.95rem;line-height:1.35}
+  .tour-privacy {margin-top:.55rem;text-align:center}
   .tour-counts {margin-top:.55rem;font-size:.8rem}
   .tour-step #tour-demo {margin:0}
   .tour-step:has(.tour-chess) .tour-copy {align-self:end}
@@ -283,20 +291,51 @@
   .tour-recommend p {font-size:.925rem;line-height:1.3}
 }
 @media (max-width:39.99rem) and (max-height:43rem) {
+  .tour-welcome .tour-header {padding-block:.15rem 0}
+  .tour-welcome .tour-copy {padding-block:.7rem .25rem}
+  .tour-welcome .tour-copy p {font-size:.95rem;line-height:1.35}
+  .tour-welcome .tour-footer {gap:.6rem;padding-block:.55rem .85rem}
+  .tour-welcome .tour-primary {width:auto;font-size:.925rem;padding-inline:.75rem}
+  .tour-time {font-size:.8125rem;gap:.25rem}
+  .tour-privacy {margin-top:.7rem}
   .tour-level:has(.tour-recommend) .tour-copy p {display:none}
   .tour-level .tour-choices,.tour-level .tour-recommend {margin-top:.7rem}
   .tour-level .tour-recommend h3 {font-size:1.15rem}
   .tour-level .tour-recommend p {font-size:.925rem;line-height:1.3}
-  .tour-step .tour-header,.tour-step .tour-footer {padding-block:.12rem}
-  .tour-step .tour-body {padding-block:.2rem .6rem}
+  .tour-step .tour-header,.tour-step .tour-footer {padding-block:.1rem}
+  .tour-step .tour-body {padding-block:.15rem .25rem}
   .tour-step .tour-copy p {font-size:.9rem;line-height:1.26;margin-top:.27rem}
   .tour-step #tour-title {font-size:1.3rem}
-  .tour-step #tour-demo {margin-top:.45rem}
+  .tour-step #tour-demo {margin-top:.35rem}
   .tour-step .tour-chess,.tour-step .tour-chess-notes {gap:.35rem}
   .tour-step .tour-chess-notes p {font-size:.9rem;line-height:1.26}
-  .tour-step .tour-chess .lab-board {width:min(192px,100%)}
+  .tour-step .tour-chess .lab-board {width:min(192px,100% - var(--coord-space))}
+}
+@media (min-width:19rem) and (max-width:39.99rem) and (max-height:38rem) {
+  .tour-step .tour-chess-notes {display:flex;align-items:center;text-align:left}
+  .tour-step .tour-chess-notes .plain {
+    flex:none;
+    max-width:38%;
+    min-height:2.75rem;
+    padding:.35rem .5rem;
+    font-size:.875rem;
+    text-wrap:balance;
+  }
 }
 @media (min-width:40rem) and (max-height:26rem) {
+  /* Use one control row to leave eight full ranks above it at 740 × 360. */
+  #tour:has(.tour-step .tour-chess) {width:38rem}
+  .tour-step:has(.tour-chess) {
+    display:grid;
+    grid-template-columns:1.1fr 1fr;
+    grid-template-rows:minmax(0,1fr) auto;
+  }
+  .tour-step:has(.tour-chess) .tour-body {
+    grid-area:1/1/2/3;
+    grid-template-columns:minmax(0,1fr) calc(192px + 1rem);
+  }
+  .tour-step:has(.tour-chess) .tour-header {grid-area:2/1;border-top:1px solid var(--line)}
+  .tour-step:has(.tour-chess) .tour-footer {grid-area:2/2}
   .tour-step .tour-header,.tour-step .tour-footer {padding-block:.1rem}
   .tour-step .tour-body {padding-block:.2rem .35rem;gap:.35rem 1rem}
   .tour-step .tour-copy p,.tour-step .tour-chess-notes p {font-size:.9rem;line-height:1.26}

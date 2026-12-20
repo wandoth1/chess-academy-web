@@ -35,10 +35,22 @@ export function tourPlacement(width,height,w,h,rect) {
 
 // A fixed ring lights the actual control. Native modality keeps the page behind
 // it inert, including keyboard shortcuts and all the real board's controls.
-function positionTour(dialog,shade,step) {
+function positionTour(dialog,shade,step,reframe=false) {
   const target=Number.isInteger(step)?document.querySelector(targets[step]):null
-  const rect=target?.getBoundingClientRect()
   const {clientWidth:w,clientHeight:h}=document.documentElement
+  if(reframe) {
+    // Drop the previous constraint before measuring the new layout. Realign
+    // on step/viewport changes only, never on a student's own scroll.
+    dialog.style.maxHeight=''
+    if(target) {
+      const r=target.getBoundingClientRect()
+      const tight=r.top>0 && h-r.bottom>=r.top && h-r.bottom-32<dialog.offsetHeight
+      if(r.height && (r.top<0 || r.bottom>h || tight ||
+          (step===6 && Math.max(r.top,h-r.bottom)<315)))
+        target.scrollIntoView({block:'start',behavior:'instant'})
+    }
+  }
+  const rect=target?.getBoundingClientRect()
   const {x,y,room}=tourPlacement(w,h,dialog.offsetWidth,dialog.offsetHeight,rect)
   dialog.style.left=x+'px'
   dialog.style.top=y+'px'
@@ -58,10 +70,16 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
   const memory=tourState()
   const counts={lessons:lessons.length,puzzles:puzzles.length,rivals:rivals.length}
   let source,run,page,selected,origin,initial,cleanup,observer,frame
-  const place=()=>positionTour(dialog,shade,page)
-  const schedule=()=>{
+  let reframe=false
+  const place=(align=false)=>positionTour(dialog,shade,page,align)
+  const schedule=event=>{
+    if(event?.type==='resize') reframe=true
     if(!dialog.open || frame) return
-    frame=requestAnimationFrame(()=>{frame=0;if(dialog.open) place()})
+    frame=requestAnimationFrame(()=>{
+      frame=0
+      if(dialog.open) place(reframe)
+      reframe=false
+    })
   }
   function stopDemo() {
     cleanup?.()
@@ -74,6 +92,7 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
     observer?.disconnect()
     cancelAnimationFrame(frame)
     frame=0
+    reframe=false
     stopDemo()
     shade.hidden=true
     dialog.close()
@@ -89,24 +108,13 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
     stopDemo()
     const choice=selected?source.recommend(selected,lessons):null
     page=next
-    dialog.style.maxHeight=''
+    const state=read(),{saved,conflict,blocked}=state.stats
     dialog.innerHTML=source.tourView({page,counts,level:selected,recommendation:choice,
-      maySwitch:initial,canStart:canStartLesson(read())})
+      saved:saved&&!blocked&&!conflict,maySwitch:initial,canStart:canStartLesson(state)})
     const root=dialog.querySelector('#tour-demo')
     if(root) cleanup=page===6?source.preview(root):source.mountDemo(root,page)
-    const target=Number.isInteger(page)?document.querySelector(targets[page]):null
-    if(target) {
-      const r=target.getBoundingClientRect()
-      const height=document.documentElement.clientHeight
-      // On very short phones the logo above the tabs costs almost two ranks.
-      // Bring the tab to the top instead of hiding half the practice board.
-      const tight=r.top>0 && height-r.bottom>=r.top && height-r.bottom-32<dialog.offsetHeight
-      if(r.top<0 || r.bottom>height || tight ||
-          (page===6 && Math.max(r.top,height-r.bottom)<315))
-        target.scrollIntoView({block:'start',behavior:'instant'})
-    }
     dialog.scrollTop=0
-    place()
+    place(true)
     const active=keepFocus?dialog.querySelector('[data-level="'+selected+'"]'):null
     ;(active||dialog.querySelector('#tour-title'))?.focus({preventScroll:true})
     if(active) {
@@ -147,7 +155,7 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
   async function open(first=false,trigger) {
     if(run || dialog.open || deciding()) return
     if(tourBusy(read())) {
-      const note=trigger?.closest('dialog,aside')?.querySelector('[data-tour-message]')
+      const note=trigger?.parentElement?.querySelector('[data-tour-message]')
       if(note) {
         note.hidden=false
         note.textContent=tr('Termina la acción actual y vuelve a abrir la visita.','Finish the current action and try the tour again.')

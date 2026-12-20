@@ -65,7 +65,16 @@ test('Recommendations follow lesson IDs and use titles from the supplied course'
       game.move(step.answer)
       if(step.reply) game.move(step.reply)
     }
-    if(level==='advanced') assert.equal(game.isCheckmate(),true)
+    if(level==='advanced') {
+      assert.equal(lesson.level,tr('Intermedio','Intermediate'))
+      assert.match(start.reason,tr(/reto de cálculo de nivel intermedio/,/intermediate calculation challenge/))
+      assert.match(start.reason,tr(/sacrificio de dama/,/queen sacrifice/))
+      const [offer,accept]=game.history({verbose:true})
+      assert.equal(offer.piece,'q')
+      assert.equal(accept.to,offer.to)
+      assert.equal(accept.captured,'q')
+      assert.equal(game.isCheckmate(),true)
+    }
   }
   assert.equal(recommend('unknown',course),null)
   assert.equal(recommend(null,course),null)
@@ -120,6 +129,54 @@ test('Opening shows a legal reply to 1.e4 and describes squares actually control
   ui.matches(game)
 })
 
+function verifyExplanation(move,after,text) {
+  assert.doesNotMatch(text,/mejor|única|best|only|clavada|clava |\bpin(?:s|ned)?\b/i)
+  if(move.san==='g6') {
+    assert.deepEqual(after.get('g6'),{type:'p',color:'b'})
+    assert.deepEqual(after.get('h5'),{type:'q',color:'w'})
+    assert.ok(after.attackers('h5','b').includes('g6'))
+    assert.deepEqual(after.attackers('f7','w'),['c4'])
+    assert.ok(!after.moves({verbose:true}).some(r=>r.lan==='h5f7'))
+    assert.match(text,tr(/g6 cierra la diagonal hacia f7 y ataca a la dama blanca/,
+      /g6 blocks the diagonal to f7 and attacks the white queen/))
+    return
+  }
+  const check=new Chess(move.after)
+  assert.equal(check.move('Qxf7+').san,'Qxf7+')
+  if(move.san==='Qg5'||move.san==='Qh4') {
+    // Taking the queen and forcing checkmate are alternatives, not one line.
+    const capture=after.move('Qx'+move.to)
+    assert.equal(capture.captured,'q')
+    assert.ok(!after.moves({verbose:true}).some(r=>r.to===move.to))
+    assert.deepEqual(check.moves(),['Kd8'])
+    check.move('Kd8')
+    assert.equal(check.move('Qxf8#').san,'Qxf8#')
+    assert.equal(check.isCheckmate(),true)
+    assert.match(text,tr(/evita el mate en una.*mate en dos/,/stops mate in one.*mate in two/))
+    assert.ok(text.includes(tr('4.Dxf7+ Rd8 5.Dxf8#','4.Qxf7+ Kd8 5.Qxf8#')))
+    assert.ok(text.includes(tr('o ganar tu dama con 4.','or win your queen with 4.')+sanEs(capture.san)))
+  } else if(move.san==='Ke7') {
+    assert.deepEqual(new Chess(move.before).getCastlingRights('b'),{k:true,q:true})
+    assert.deepEqual(after.getCastlingRights('b'),{k:false,q:false})
+    assert.deepEqual(check.moves(),['Kd6'])
+    assert.match(text,tr(/Re7 pierdes el derecho a enrocar.*Dxf7\+ Rd6.*rey.*centro/,
+      /Ke7 gives up castling rights.*Qxf7\+ Kd6.*king.*centre/))
+  } else if(move.san==='d5') {
+    assert.deepEqual(after.attackers('f7','w'),['h5'])
+    assert.deepEqual(check.moves(),['Kxf7'])
+    assert.equal(after.move('Bxd5').captured,'p')
+    assert.deepEqual(after.attackers('f7','w').sort(),['d5','h5'])
+    assert.match(text,tr(/diagonal del alfil.*Dxf7\+ Rxf7.*En vez del jaque, Axd5.*f7 con dos piezas/,
+      /bishop’s diagonal.*Qxf7\+ Kxf7.*Bxd5 instead.*f7 with two pieces/))
+  } else {
+    assert.ok(after.attackers('f7','b').includes(move.to))
+    const recapture=check.moves({verbose:true}).find(r=>r.from===move.to&&r.to==='f7')
+    assert.equal(recapture.captured,'q')
+    assert.match(text,tr(/refuerza f7/,/adds a defender to f7/))
+    assert.ok(text.includes(sanEs('Qxf7+')+' '+sanEs(recapture.san)))
+  }
+}
+
 test('Scholar’s mate includes every legal defence, verified against every legal reply',t=>{
   const ui=demo(t,4)
   const game=new Chess()
@@ -155,16 +212,7 @@ test('Scholar’s mate includes every legal defence, verified against every lega
       accepted.push(move.san)
       ui.matches(after)
       assert.equal(ui.board.role,'img')
-      const capture=replies.find(r=>r.captured==='q')
-      if(capture) assert.ok(ui.text().includes(sanEs(capture.san)))
-      else if(move.san==='g6') {
-        assert.ok(after.attackers('h5','b').includes('g6'))
-        assert.ok(!replies.some(r=>r.lan==='h5f7'))
-        assert.match(ui.text(),tr(/diagonal.*f7.*dama/,/diagonal.*f7.*queen/))
-      } else {
-        const check=after.move('Qxf7+')
-        assert.ok(after.moves().some(san=>ui.text().includes(sanEs(check.san)+' '+sanEs(san))))
-      }
+      verifyExplanation(move,after,ui.text())
       ui.button.onclick()
       ui.matches(game)
     }

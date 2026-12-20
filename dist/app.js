@@ -5,7 +5,6 @@ import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
 import {language,tr,saveLanguage,translatePage} from './language.js'
-import {installTour} from './tour.js'
 
 translatePage()
 function changeLanguage(code,mode) {
@@ -56,6 +55,49 @@ const io={
   }
 }
 
+// The board, its save/restore flow and the external tutor must work even if
+// the optional tour or one of its imports is missing from this deployment.
+async function prepareTour(options,idle) {
+  const dialog=document.getElementById('tour')
+  const initial=options.read()
+  const interrupt=()=>idle.abort()
+  for(const name of ['pointerdown','keydown','click'])
+    document.addEventListener(name,interrupt,{capture:true,signal:idle.signal})
+  window.addEventListener('pagehide',interrupt,{signal:idle.signal})
+
+  const unavailable=tr('La visita no está disponible. Puedes seguir practicando y volver a intentarlo después de recargar.',
+    'The tour is unavailable. You can keep practising and try again after reloading.')
+  let loading=true,waiting
+  function help(event) {
+    const button=event.target.closest?.('[data-tour-replay]')
+    const note=button?.parentElement?.querySelector('[data-tour-message]')
+    if(!note) return
+    note.hidden=false
+    note.textContent=loading?tr('Preparando la visita…','Preparing the tour…'):unavailable
+    if(loading) waiting=note
+  }
+  document.addEventListener('click',help)
+  try {
+    const {installTour}=await import('./tour.js')
+    if(!dialog?.showModal) throw Error(unavailable)
+    // A late download must not put a welcome dialog on top of a student
+    // who has started working, including someone using read-only WebMCP.
+    const state=options.read()
+    const changed=idle.signal.aborted || state.version!==initial.version || state.mode!==initial.mode
+    installTour({...options,blocked:options.blocked || changed || document.hidden || options.deciding()})
+    document.removeEventListener('click',help)
+    if(waiting) waiting.textContent=tr('Visita lista. Pulsa de nuevo para abrirla.','Tour ready. Select it again to open it.')
+    dialog.dataset.ready='true'
+  } catch {
+    if(dialog) dialog.dataset.ready='false'
+    if(waiting) waiting.textContent=unavailable
+  } finally {
+    waiting=null
+    loading=false
+    idle.abort()
+  }
+}
+
 async function start() {
   const response=await fetch('./puzzles.json')
   if (!response.ok) throw Error(tr('No se pudieron cargar los ejercicios.','Could not load the puzzles.'))
@@ -100,6 +142,7 @@ async function start() {
     }
   }
   const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked})
+  const idle=new AbortController()
   const toggle=document.querySelector('#language')
   if(toggle && document.documentElement) {
     const welcome=location.hash==='#welcome'
@@ -121,14 +164,14 @@ async function start() {
         changeLanguage(tr('en','es'),finished?'learn':current.mode)
       } finally {toggle.disabled=false}
     }
-    installTour({
-      existing,blocked:blocked||recovery!==undefined,welcome,lessons,puzzles,
+    prepareTour({
+      existing,blocked:blocked||recovery!==undefined||!!resume,welcome,lessons,puzzles,
       read:()=>current,deciding:()=>deciding||toggle.disabled,
       switchLanguage:()=>changeLanguage(tr('en','es'),'welcome'),
       startLesson:index=>app.dispatch('lesson',index)
-    })
+    },idle)
   }
-  registerTutor(app.bridge)
+  registerTutor(app.bridge,()=>idle.abort())
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) app.show()
   })

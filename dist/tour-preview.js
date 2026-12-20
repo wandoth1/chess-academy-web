@@ -23,7 +23,7 @@ export function preview(root) {
       const [{createScene},{playMinimum}]=await Promise.all([import('./board3d.js'),import('./camera.js')])
       if(closed || !root.isConnected) return
       box.innerHTML='<canvas role="img" aria-label="'+tr('Tablero 3D de nogal','3D walnut board')+'"></canvas>'+
-        '<small>'+tr('Arrastra para girar','Drag to rotate')+'</small>'+
+        '<small>'+tr('Nogal · Arrastra para girar','Walnut · Drag to rotate')+'</small>'+
         '<div><input type="range" min="'+playMinimum+'" max="78" aria-label="'+tr('Inclinación','Tilt')+'">'+
         '<button type="button" class="tour-quiet">'+tr('Restablecer','Reset')+'</button></div>'
       const canvas=box.querySelector('canvas'),tilt=box.querySelector('input'),reset=box.querySelector('button')

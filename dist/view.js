@@ -420,6 +420,8 @@ function renderGame(s) {
     ${s.doingPlan?uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','inline'):''}
   </div>`)
 }
+const tourReplay=()=>`<button type="button" class="inline" data-tour-replay aria-haspopup="dialog">${icon('learn')}${tr('Visita guiada','Guided tour')}</button>
+  <small data-tour-message role="status" hidden></small>`
 function renderStats(s) {
   const x=s.stats, sum=x.themes.reduce((a,t)=>a+t.total,0)
   const metrics=[
@@ -460,6 +462,7 @@ function renderStats(s) {
           <small>${tr('La copia incluye el progreso, los retos, tus preferencias y la última partida.','Your backup includes your progress, challenges, preferences and last game.')}</small>
           <div class="offline"><button class="inline" data-ui="offline">${icon('save')}${tr('Preparar sin conexión','Prepare for offline use')}</button>
           <small role="status" id="offline-state"></small></div>
+          ${tourReplay()}
           <a class="credits" href="./credits.html?lang=${tr('es','en')}" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
         </section>
       </div>
@@ -524,8 +527,7 @@ function settings() {
     <p>${tr('Pulsa la pieza y su destino. En 2D también puedes arrastrarla. En 3D, arrastra para girar la cámara. Si una pieza tapa una casilla, sube la inclinación.',
       'Select a piece and its destination. In 2D you can also drag a piece. In 3D, drag to rotate the camera. Increase the tilt if a piece hides a square.')}</p>
     <small>${tr('Las animaciones respetan la opción de reducir movimiento de tu dispositivo.','Animations follow your device’s reduced motion setting.')}</small>
-    <button type="button" class="inline" data-tour-replay aria-haspopup="dialog">${icon('learn')}${tr('Visita guiada','Guided tour')}</button>
-    <small data-tour-message role="status" hidden></small>
+    ${tourReplay()}
     <button class="primary" data-ui="close">${tr('Listo','Done')}</button></div>`)
 }
 function applySettings() {

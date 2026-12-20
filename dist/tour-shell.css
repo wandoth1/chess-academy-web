@@ -42,6 +42,32 @@
 #tour-invite button:hover {background:#fff9}
 #tour-invite [data-tour-message] {flex-basis:100%;text-align:center}
 body.expanded #tour-invite:not([hidden]) {display:none}
+/* On desktop the board normally fills the available viewport. Reserve the
+   invitation row while it is visible, keeping the normal width limit. */
+@media (min-width:881px) {
+  body:not(.expanded):has(#tour-invite:not([hidden])) {
+    --tour-gap:.75rem;
+    --tour-room:calc(100svh - var(--header) - 3.05rem - 2 * var(--tour-gap) - 4rem);
+    --tour-board:min(var(--size),max(25rem,var(--tour-room)));
+  }
+  body:not(.expanded) #tour-invite:not([hidden]) + #main:has(#work:not([hidden])) {
+    --size:var(--tour-board);
+    --width:calc(var(--size) + var(--side) + var(--space));
+    margin-block:var(--tour-gap);
+  }
+}
+/* Share the bottom action row in Board and sound instead of pushing Done
+   below the fold on a laptop. A busy notice gets a separate, full-width row. */
+@media (min-width:25rem) {
+  dialog[data-dialog="settings"] .explain:has([data-tour-replay]:not([hidden])) {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:.8rem;
+  }
+  dialog[data-dialog="settings"] .explain > :not(button) {grid-column:1/-1}
+  dialog[data-dialog="settings"] .explain > [data-tour-message] {order:1}
+  dialog[data-dialog="settings"] [data-tour-replay] {margin-top:0;padding-inline:.35rem}
+}
 .tour-preview {
   display:grid;
   min-width:0;

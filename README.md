@@ -34,9 +34,9 @@ Para alojar el sitio estático, sirve **el contenido de `dist/`** con `index.htm
 
 ## Visita de bienvenida
 
-En un navegador nuevo se ofrece una visita de siete pasos en español o en inglés. Si ya hay progreso, aparece una invitación que puedes cerrar sin interrumpir la actividad. Puedes saltar la visita, salir con Escape o repetirla desde **Aspecto y sonido**. La visita está incluida en la descarga sin conexión.
+En un navegador nuevo se ofrece una visita de siete pasos en español o en inglés. Si ya hay progreso, aparece una invitación que puedes cerrar sin interrumpir la actividad. Puedes saltar la visita, salir con Escape o repetirla desde **Aspecto y sonido** o **Progreso → Datos de estudio**. La visita está incluida en la descarga sin conexión.
 
-Los tableros de práctica son independientes. Puedes avanzar un peón, descubrir qué cambia tras 1.e4 y ensayar defensas contra el mate del pastor sin gastar pistas, iniciar partidas ni puntuar. La vista previa en 3D se activa solo si la pides y usa calidad baja. Al final puedes elegir entre cuatro niveles y recibir una recomendación. Solo **Empezar lección** cambia de actividad y se ofrece cuando no interrumpirá tu práctica.
+Los tableros de práctica son independientes. Puedes avanzar un peón, descubrir qué cambia tras 1.e4 y ensayar defensas contra el mate del pastor sin gastar pistas, iniciar partidas ni puntuar. La visita distingue entre evitar el mate en una y permitirlo dos jugadas después. La vista previa en 3D se activa solo si la pides y usa el acabado Nogal con calidad baja. Al final puedes elegir entre cuatro niveles y recibir una recomendación. Solo **Empezar lección** cambia de actividad y se ofrece cuando no interrumpirá tu práctica.
 
 El navegador guarda por separado si ya viste la bienvenida y el nivel que elegiste. Estas preferencias no cambian la puntuación y no forman parte de la copia de progreso. Si se bloquea el almacenamiento local, se usa el de sesión y, si tampoco está disponible, la memoria de la página. En ese caso la bienvenida puede volver a aparecer.
 

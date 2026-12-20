@@ -35,8 +35,10 @@ async function load(path,tour=false) {
       if(path.includes('credits') ? doc?.querySelector('main:not([hidden]) h1')?.textContent===
         (doc?.documentElement.lang==='en'?'Credits and licences':'Créditos y licencias') :
         doc?.querySelectorAll('#board [role=gridcell]').length===64) {
-        if(!tour) return true
+        if(path.includes('credits')) return true
         const dialog=doc.getElementById('tour')
+        if(dialog.dataset.ready!=='true') {await new Promise(r=>setTimeout(r,80));continue}
+        if(!tour) return true
         if(!dialog.open) {
           doc.querySelector('#tools [data-ui="settings"]').click()
           doc.querySelector('dialog[open] [data-tour-replay]').click()
@@ -46,13 +48,20 @@ async function load(path,tour=false) {
         const click=key=>dialog.querySelector('[data-tour="'+key+'"]').click()
         click('start')
         for(let step=0;step<7;step++) {
+          if(!dialog.querySelector('.tour-index')?.textContent.startsWith((step+1)+'/7')) return false
           if([0,3,4].includes(step) && !dialog.querySelector('.lab-board')) return false
           click('next')
         }
         dialog.querySelector('[data-level="rules"]').click()
-        if(!dialog.querySelector('.tour-recommend')) return false
-        click('finish')
-        return !dialog.open
+        const title=dialog.querySelector('.tour-recommend h3')?.textContent
+        if(!title) return false
+        click('go')
+        check(!dialog.open && doc.querySelector('#panel h1')?.textContent===title,'Abre la lección recomendada · '+title)
+        // A second visit from Progress must leave the current activity intact.
+        doc.querySelector('#nav [data-mode="progress"]').click()
+        doc.querySelector('#progress [data-tour-replay]').click()
+        click('skip')
+        return !dialog.open && !doc.getElementById('progress').hidden
       }
       await new Promise(r=>setTimeout(r,80))
     }
@@ -112,6 +121,12 @@ const server=createServer(async(req,res)=>{
   } catch {return finish(404)}
 })
 server.listen(port,'127.0.0.1',()=>console.log(origin+'/'))
-process.stdin.on('data',data=>{
-  if(data.toString().trim()==='stop'){process.stdin.pause();server.close()}
+let pending=''
+process.stdin.setEncoding('utf8').on('data',chunk=>{
+  const lines=(pending+chunk).split('\n')
+  pending=lines.at(-1)
+  if(lines.some(line=>line.trim()==='stop')) {
+    process.stdin.destroy()
+    server.close()
+  }
 })
