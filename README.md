@@ -32,6 +32,14 @@ Al modificar una lección, reproduce cada paso en el tablero y comprueba tambié
 
 Para alojar el sitio estático, sirve **el contenido de `dist/`** con `index.html` en la raíz y conserva las subcarpetas. Utiliza HTTPS o HTTP local. El servidor debe servir los módulos JavaScript, el Worker y el archivo `.wasm` con sus tipos correctos. La vista 3D carga sus recursos bajo demanda y necesita WebGL 2. Si el navegador no lo admite, se mantiene el tablero clásico.
 
+## Visita de bienvenida
+
+En un navegador nuevo se ofrece una visita de siete pasos en español o en inglés. Si ya hay progreso, aparece una invitación que puedes cerrar sin interrumpir la actividad. Puedes saltar la visita, salir con Escape o repetirla desde **Aspecto y sonido**. La visita está incluida en la descarga sin conexión.
+
+Los tableros de práctica son independientes. Puedes avanzar un peón, descubrir qué cambia tras 1.e4 y ensayar defensas contra el mate del pastor sin gastar pistas, iniciar partidas ni puntuar. La vista previa en 3D se activa solo si la pides y usa calidad baja. Al final puedes elegir entre cuatro niveles y recibir una recomendación. Solo **Empezar lección** cambia de actividad y se ofrece cuando no interrumpirá tu práctica.
+
+El navegador guarda por separado si ya viste la bienvenida y el nivel que elegiste. Estas preferencias no cambian la puntuación y no forman parte de la copia de progreso. Si se bloquea el almacenamiento local, se usa el de sesión y, si tampoco está disponible, la memoria de la página. En ese caso la bienvenida puede volver a aparecer.
+
 ## Aprender y practicar
 
 1. **Aprender** empieza con diez lecciones desde cero. El temario por secciones incluye 85 turnos guiados. Antes de practicar se explican la promoción y las tablas. Hay seis nuevas aperturas y seis nuevos finales. Cada lección terminada enlaza tres ejercicios para aplicar una habilidad relacionada. Puedes pulsar origen y destino, arrastrar piezas en 2D o recorrer el tablero con las flechas y pulsar Intro o espacio. Si una jugada equivocada permite mate inmediato, la lección muestra una respuesta que lo demuestra.

@@ -173,7 +173,7 @@ export function scenePieces(scene,quality='high') {
   return {arrange,contacts,hits,configure,sync,dispose}
 }
 
-export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
+export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=false}) {
   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})
   if(!context) throw Error(tr('WebGL 2 no está disponible','WebGL 2 is unavailable'))
   const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true})
@@ -195,10 +195,10 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
   const pieces=scenePieces(scene)
   let table,quality,finish
   const signs=markers(scene)
-  const board=canvas.ownerDocument.getElementById('board')
+  const board=preview?null:canvas.ownerDocument.getElementById('board')
   let inspecting=false,savedAngle=null
   let current,active=false,destroyed=false
-  let yaw=0,pitch=startAngle,aspect=1
+  let yaw=preview?-20:0,pitch=preview?playMinimum:startAngle,aspect=1
   let hover=null,focused=null,pointer=null
   let position=new Map(),motion=[],frame=0,hoverFrame=0,pendingHover=null
   function paints() {
@@ -447,6 +447,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
     })
     assets.forEach(a=>a.dispose())
     renderer.dispose()
+    if(preview) renderer.forceContextLoss?.()
   }
   return {update,dispose,focus(sq) {focused=sq;paints();schedule()}}
 }

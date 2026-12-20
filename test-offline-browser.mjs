@@ -18,7 +18,7 @@ async function mode(state) {
   const r=await fetch('/server/'+state,{method:'POST',headers:{'X-Local-Test':'1'}})
   if(!r.ok) throw Error('Servidor de prueba no disponible')
 }
-async function load(path) {
+async function load(path,tour=false) {
   const frame=document.createElement('iframe')
   frame.width=580;frame.height=390
   try {
@@ -34,7 +34,26 @@ async function load(path) {
       if(lang && doc?.documentElement.lang!==lang) {await new Promise(r=>setTimeout(r,80));continue}
       if(path.includes('credits') ? doc?.querySelector('main:not([hidden]) h1')?.textContent===
         (doc?.documentElement.lang==='en'?'Credits and licences':'Créditos y licencias') :
-        doc?.querySelectorAll('[role=gridcell]').length===64) return true
+        doc?.querySelectorAll('#board [role=gridcell]').length===64) {
+        if(!tour) return true
+        const dialog=doc.getElementById('tour')
+        if(!dialog.open) {
+          doc.querySelector('#tools [data-ui="settings"]').click()
+          doc.querySelector('dialog[open] [data-tour-replay]').click()
+        }
+        for(let attempt=0;attempt<50&&!dialog.querySelector('[data-tour="start"]');attempt++)
+          await new Promise(r=>setTimeout(r,80))
+        const click=key=>dialog.querySelector('[data-tour="'+key+'"]').click()
+        click('start')
+        for(let step=0;step<7;step++) {
+          if([0,3,4].includes(step) && !dialog.querySelector('.lab-board')) return false
+          click('next')
+        }
+        dialog.querySelector('[data-level="rules"]').click()
+        if(!dialog.querySelector('.tour-recommend')) return false
+        click('finish')
+        return !dialog.open
+      }
       await new Promise(r=>setTimeout(r,80))
     }
     return false
@@ -64,7 +83,8 @@ try {
   await mode('offline')
   for(const path of ['/club/','/club/index.html','/club/?inicio','/club/credits.html','/club/credits',
       '/club/?lang=en','/club/credits?lang=en','/club/?lang=es','/club/credits?lang=es']) {
-    check(await load(path),'Sin servidor '+path)
+    const tour=path.includes('/?lang=')
+    check(await load(path,tour),'Sin servidor '+path+(tour?' · visita completa':''))
   }
   log('PRUEBA COMPLETA')
 } catch(err) {log('FALLO · '+err.message)}

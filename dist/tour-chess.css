@@ -1,0 +1,34 @@
+.tour-chess {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:.85rem 1.35rem;
+}
+.tour-chess .lab-board {
+  width:min(210px,100%);
+  max-width:210px;
+  margin:0;
+  box-shadow:0 0 0 1px #13392917,0 .2rem .55rem #13392910;
+}
+.tour-chess .lab-board button {min-width:0;min-height:0}
+.tour-chess .lab-board button:enabled:hover {box-shadow:inset 0 0 0 2px var(--forest)}
+.tour-chess .lab-board button:focus-visible {outline-color:#184796;z-index:2}
+.tour-chess .lab-board button:focus-visible::before {inset:3px}
+.tour-chess .lab-board .dest:after {inset:28%}
+.tour-chess .lab-board .dest:has(img):after {inset:0;border-width:2px}
+.tour-chess-notes {
+  flex:1 1 11rem;
+  display:grid;
+  justify-items:start;
+  align-content:center;
+  gap:.65rem;
+  max-width:23rem;
+  text-align:left;
+}
+.tour-chess-notes p {margin:0;color:var(--ink);font-size:.98rem;line-height:1.42}
+.tour-chess-notes .plain {max-width:100%;background:var(--mint);border-color:#c5ded1}
+.tour-chess-notes .plain:hover {background:#d5ecde}
+@media (max-width:30rem) {
+  .tour-chess-notes {justify-items:center;text-align:center}
+}

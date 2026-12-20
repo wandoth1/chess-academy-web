@@ -524,6 +524,8 @@ function settings() {
     <p>${tr('Pulsa la pieza y su destino. En 2D también puedes arrastrarla. En 3D, arrastra para girar la cámara. Si una pieza tapa una casilla, sube la inclinación.',
       'Select a piece and its destination. In 2D you can also drag a piece. In 3D, drag to rotate the camera. Increase the tilt if a piece hides a square.')}</p>
     <small>${tr('Las animaciones respetan la opción de reducir movimiento de tu dispositivo.','Animations follow your device’s reduced motion setting.')}</small>
+    <button type="button" class="inline" data-tour-replay aria-haspopup="dialog">${icon('learn')}${tr('Visita guiada','Guided tour')}</button>
+    <small data-tour-message role="status" hidden></small>
     <button class="primary" data-ui="close">${tr('Listo','Done')}</button></div>`)
 }
 function applySettings() {
@@ -618,7 +620,7 @@ function initialize() {
   buildBoard()
   cancelDrag=dragPieces(board,{read:()=>({version:state.version,board:state.board,gallery:use3d}),send:(a,v)=>send(a,v)})
   byId('reset-camera').innerHTML=icon('camera')
-  const unlock=()=>{if(audioOn) enableAudio()}
+  const unlock=()=>{if(audioOn&&!byId('tour')?.open) enableAudio()}
   document.addEventListener('pointerdown',unlock)
   document.addEventListener('keydown',unlock)
   document.addEventListener('keydown',e=>{
@@ -636,6 +638,7 @@ function initialize() {
     if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom) closeDialog()
   })
   document.addEventListener('click',e=>{
+    if(byId('tour')?.contains(e.target)||byId('tour')?.open) return
     const button=e.target.closest('button')
     if(!button || button.disabled) return
     const data=button.dataset
@@ -685,6 +688,7 @@ function initialize() {
     }
   })
   document.addEventListener('change',e=>{
+    if(byId('tour')?.contains(e.target)||byId('tour')?.open) return
     if(modal.open&&modal.dataset.dialog==='workshop') return
     if(e.target.name==='unit'&&modal.open&&modal.dataset.dialog==='library') {
       const heading=byId('unit-'+e.target.value)

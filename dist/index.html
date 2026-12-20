@@ -26,6 +26,7 @@
       </div>
     </div>
   </header>
+  <aside id="tour-invite" hidden></aside>
   <main id="main" tabindex="-1">
     <div id="storage-alert" role="status" hidden></div>
     <noscript>Activa JavaScript para jugar y acceder a las lecciones.</noscript>
@@ -54,6 +55,8 @@
     <p id="live" class="sr" role="status" aria-atomic="true">Preparando el tablero…</p>
   </main>
   <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <div id="tour-shade" aria-hidden="true" hidden></div>
+  <dialog id="tour" aria-labelledby="tour-title"></dialog>
   <dialog id="decision" aria-labelledby="question">
     <p id="question"></p>
     <div class="actions"><button type="button" class="secondary" value="no" autofocus>Cancelar</button>

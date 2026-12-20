@@ -5,13 +5,14 @@ import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
 import {language,tr,saveLanguage,translatePage} from './language.js'
+import {installTour} from './tour.js'
 
 translatePage()
 function changeLanguage(code,mode) {
   const url=new URL(location.href)
   if(saveLanguage(code)) url.searchParams.delete('lang')
   else url.searchParams.set('lang',code)
-  url.hash='resume-'+mode
+  url.hash=mode==='welcome'?'welcome':'resume-'+mode
   if(url.search===location.search) {
     history.replaceState(null,'',url)
     location.reload()
@@ -49,7 +50,7 @@ const io={
       dialog.addEventListener('close',()=>{
         clearTimeout(timer)
         deciding=false
-        resolve(dialog.returnValue==='yes' && performance.now()<deadline)
+        resolve(dialog.returnValue==='yes' && performance.now()<deadline && !document.getElementById('tour')?.open)
       },{once:true})
     })
   }
@@ -59,11 +60,12 @@ async function start() {
   const response=await fetch('./puzzles.json')
   if (!response.ok) throw Error(tr('No se pudieron cargar los ejercicios.','Could not load the puzzles.'))
   const puzzles=await response.json()
-  let profile=fresh(),store,initialNotice,recovery,blocked=false
+  let profile=fresh(),store,initialNotice,recovery,blocked=false,existing=false
   try {
     store=await connect()
     const saved=await store.read()
     if(saved!==undefined) {
+      existing=true
       try {
         const report={}
         profile=decode(saved,lessons,puzzles,Date.now(),report)
@@ -100,6 +102,8 @@ async function start() {
   const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked})
   const toggle=document.querySelector('#language')
   if(toggle && document.documentElement) {
+    const welcome=location.hash==='#welcome'
+    if(welcome) history.replaceState(null,'',location.pathname+location.search)
     const resume=location.hash.match(/^#resume-(play|puzzles|learn|progress)$/)?.[1]
     if(resume) {
       history.replaceState(null,'',location.pathname+location.search)
@@ -117,6 +121,12 @@ async function start() {
         changeLanguage(tr('en','es'),finished?'learn':current.mode)
       } finally {toggle.disabled=false}
     }
+    installTour({
+      existing,blocked:blocked||recovery!==undefined,welcome,lessons,puzzles,
+      read:()=>current,deciding:()=>deciding||toggle.disabled,
+      switchLanguage:()=>changeLanguage(tr('en','es'),'welcome'),
+      startLesson:index=>app.dispatch('lesson',index)
+    })
   }
   registerTutor(app.bridge)
   document.addEventListener('visibilitychange',()=>{

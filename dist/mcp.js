@@ -85,24 +85,54 @@ function studyLine(state, moves) {
   return variation(state, moves);
 }
 
+// The tour can display its own diagram while the academy retains the actual
+// game. Never read or modify that game through a tool while the tour is open.
+// Also reject a pending response if a tour opened and closed during the wait.
+function tourGuard(signal) {
+  const doc = globalThis.document;
+  let revision = 0, observer;
+  const changed = records => {
+    if (records.some(r => r.target.id === 'tour')) revision++;
+  };
+  if (doc?.documentElement && typeof globalThis.MutationObserver === 'function') {
+    observer = new MutationObserver(changed);
+    observer.observe(doc.documentElement, {subtree: true, attributeFilter: ['open']});
+    signal.addEventListener('abort', () => observer.disconnect(), {once: true});
+  }
+  return started => {
+    signal.throwIfAborted();
+    if (observer) changed(observer.takeRecords());
+    const dialog = doc?.getElementById?.('tour');
+    const open = dialog ? dialog.open : doc?.querySelector?.('dialog#tour[open]');
+    if (open || (started !== undefined && started !== revision)) {
+      throw new Error(tr('El recorrido interrumpe la ayuda externa. Cuando termine, vuelve a leer la posición.',
+        'The tour interrupts external assistance. Read the position again once the tour ends.'));
+    }
+    return revision;
+  };
+}
+
 function tutorTools(bridge, signal) {
+  const checkTour = tourGuard(signal);
   function current(version) {
     const state = bridge.read();
     if (version !== state.version) throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
     if (!state.fen || state.mode === 'progress') throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
     return state;
   }
-  async function updated(action) {
+  async function updated(action, started) {
     const result = await action;
+    checkTour(started);
     return position(current(result.version));
   }
-  async function analyze({version, moves = []}, state) {
+  async function analyze({version, moves = []}, state, started) {
     if (state.browsing) throw new Error(tr('Vuelve a la posición actual para usar el motor.', 'Return to the current position to use the engine.'));
     if (!canAnalyze(state)) throw new Error(state.mode === 'play'
       ? tr('Espera a tu turno antes de analizar.', 'Wait for your turn before analysing.') : tr('Completa la actividad antes de usar el motor.', 'Complete the activity before using the engine.'));
     const {fen, mode} = state;
     const line = variation(state, moves);
     const result = await bridge.analyze(version, moves.slice());
+    checkTour(started);
     const latest = current(result.version);
     if (latest.fen !== fen || latest.mode !== mode || !canAnalyze(latest)) {
       throw new Error(tr('La posición ha cambiado. Repite el análisis.', 'The position has changed. Run the analysis again.'));
@@ -120,11 +150,13 @@ function tutorTools(bridge, signal) {
       inputSchema: {type: 'object', properties, required: Object.keys(properties), additionalProperties: false},
       annotations: {readOnlyHint, untrustedContentHint: true},
       async execute(input) {
-        signal.throwIfAborted();
+        const started = checkTour();
         assertInput(input, properties);
-        const result = await run(input, properties.version ? current(input.version) : null);
-        signal.throwIfAborted();
-        return result;
+        try {
+          return await run(input, properties.version ? current(input.version) : null, started);
+        } finally {
+          checkTour(started);
+        }
       }
     };
   }
@@ -153,23 +185,23 @@ function tutorTools(bridge, signal) {
       }),
     tool('chess_mark_squares',
       tr('Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.', 'Highlight up to eight squares to explain an idea. An empty list clears the highlights.'),
-      {version, squares}, false, ({version, squares}) => updated(bridge.mark(squares.slice(), version))),
+      {version, squares}, false, ({version, squares}, state, started) => updated(bridge.mark(squares.slice(), version), started)),
     tool('chess_request_hint',
       tr('Pide confirmación al alumno antes de mostrar la siguiente pista de una lección o ejercicio. Puede afectar al resultado o revelar la jugada. Úsala solo si pide una pista.',
         'Ask the learner to confirm before showing the next lesson or puzzle hint. It may affect the result or reveal the move. Only use when the learner asks for a hint.'),
-      {version}, false, ({version}, state) => {
+      {version}, false, ({version}, state, started) => {
         if (!['learn','puzzles'].includes(state.mode) || state.browsing || state.complete || !state.canMove) {
           throw new Error(tr('No hay pistas disponibles en esta posición.', 'No hints are available in this position.'));
         }
-        return updated(bridge.hint(version));
+        return updated(bridge.hint(version), started);
       }),
     tool('chess_make_move',
       tr('Pide confirmación al alumno y juega la jugada UCI solicitada en su partida. Solo en modo play. La partida contará como asistida.',
         'Ask the learner to confirm and play the requested UCI move in their game. Only available in play mode. The game will count as assisted.'),
-      {version, move: uci}, false, async ({version, move}, state) => {
+      {version, move: uci}, false, async ({version, move}, state, started) => {
         if (state.mode !== 'play' || state.browsing || state.over || !state.canMove) throw new Error(tr('No se puede jugar en este turno o actividad.', 'You cannot play a move on this turn or in this activity.'));
         variation(state, [move]);
-        return updated(bridge.move(move, version));
+        return updated(bridge.move(move, version), started);
       }),
     tool('chess_analyze_position',
       tr('Muestra y marca la recomendación de Stockfish en la posición actual o tras completar una actividad. Devuelve UCI y SAN internacional. La estimación (cp o mate) se mide desde score.pov. En partida activa pide confirmación y cuenta como ayuda.',

@@ -1,0 +1,74 @@
+#tour-shade {
+  position:fixed;
+  inset:0;
+  z-index:999;
+  pointer-events:none;
+  background:rgb(8 35 31 / .55);
+  backdrop-filter:blur(4px);
+}
+#tour-shade.tour-spot {
+  inset:auto;
+  border-radius:.8rem;
+  background:transparent;
+  backdrop-filter:none;
+  box-shadow:0 0 0 3px #ffd992,0 0 0 200vmax rgb(8 35 31 / .65);
+}
+#tour-invite:not([hidden]) {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  padding:.15rem .5rem;
+  gap:.25rem;
+  color:#154d40;
+  background:#e2f2e7;
+}
+#tour-invite button {
+  min-height:2.75rem;
+  color:inherit;
+  font-size:.94rem;
+  font-weight:650;
+  padding:.35rem .7rem;
+  border-radius:.5rem;
+}
+#tour-invite [data-tour-replay] {flex:0 1 auto;max-width:calc(100% - 3rem)}
+#tour-invite [data-tour-replay] > span {
+  display:inline-block;
+  text-decoration:underline;
+  text-underline-offset:.2em;
+  margin-left:.5em;
+}
+#tour-invite [data-dismiss] {font-size:1.35rem;min-width:2.75rem}
+#tour-invite button:hover {background:#fff9}
+#tour-invite [data-tour-message] {flex-basis:100%;text-align:center}
+body.expanded #tour-invite:not([hidden]) {display:none}
+.tour-preview {
+  display:grid;
+  min-width:0;
+  gap:.45rem;
+  padding:.65rem;
+  text-align:center;
+  justify-items:center;
+  background:#e4f1e7;
+  border-radius:1rem;
+}
+.tour-preview small {color:#35584a;line-height:1.45}
+.tour-preview canvas {
+  width:100%;
+  height:clamp(146px,20svh,210px);
+  touch-action:none;
+  cursor:grab;
+  background:radial-gradient(ellipse at 40% 15%,#395655,#0c2123 88%);
+  border-radius:.7rem;
+}
+.tour-preview canvas.orbiting {cursor:grabbing}
+.tour-preview > div {display:flex;align-items:center;width:100%;gap:.3rem}
+.tour-preview input {min-width:0;flex:1;width:5rem;accent-color:#185944;min-height:2.6rem}
+@media (min-width:40rem) and (max-height:32rem) {
+  .tour-preview {padding:.3rem;gap:.2rem}
+  .tour-preview canvas {height:118px}
+  .tour-preview .tour-quiet {padding:.1rem .25rem}
+}
+@media (forced-colors:active) {
+  #tour-shade.tour-spot {outline:3px solid Highlight}
+}
