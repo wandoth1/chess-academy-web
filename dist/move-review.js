@@ -53,7 +53,10 @@ export async function lastMoveReview(engine,state,signal) {
   const frame=state.frames[i+1], move=state.moves[i]
   const result=await explainChoice(engine,{fen:state.frames[i].fen,move,historyKeys:state.keys.slice(0,i+1),
     signal,gameId:'review-'+state.positionId+'-'+i})
-  const san=(Math.floor(i/2)+1)+(frame.color==='w'?'.':'…')+sanEs(frame.san??frame.es)
+  // Legacy frames may have only a display label. Translating that again
+  // would turn Spanish R (king) into T (rook).
+  const number=state.frames[i].fen.split(' ')[5]
+  const san=number+(frame.color==='w'?'.':'…')+(frame.san?sanEs(frame.san):frame.es)
   // The text describes a decision from the mover's point of view. The
   // highlighted move must be the one played, never a hypothetical alternative.
   return {title:san+' · '+tr('Desde el lado de las '+sides[frame.color],sides[frame.color]+'’s perspective'),text:result.text,squares:[move.slice(0,2),move.slice(2,4)]}
@@ -293,7 +296,7 @@ async function consult(root,chosen,b) {
   }
   if (!best) {
     if (!chosen) return result(tr('Stockfish no pudo calcular una recomendación. ','Stockfish could not find a recommendation. ')+
-      (b.inCheck() ? tr('Estás en jaque. Busca una defensa legal.','You are in check. Look for a legal defense.') :
+      (b.inCheck() ? tr('Estás en jaque. Busca una defensa legal.','You are in check. Look for a legal defence.') :
         tr('Antes de elegir una jugada, comprueba los jaques y las capturas del rival.',
           'Before choosing a move, check what checks and captures your opponent could play.')))
     return result(tr('No se pudo contrastar con Stockfish. ','Could not compare this move with Stockfish. ')+label(m)+'. '+idea(root,chosen),m)

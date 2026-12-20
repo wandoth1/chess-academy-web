@@ -2,13 +2,14 @@ import * as T from './vendor/three.module.min.js'
 import {enqueue,sample} from './visuals.js'
 export {animationFrames} from './visuals.js'
 import {geometrySet} from './royal-set.js'
+import {tr} from './language.js'
 import {studioMap,createTable,markers,polishMap} from './table.js'
 import {center,resolveSquare,positionCamera,clamp,startAngle,playMinimum,displayMinimum,tapSquare} from './camera.js'
 
 const finishes={
-  classic:{light:0xffe6bc,dark:0x253340,trim:0xf2bc59,inlay:0x98cbd9,rim:0x97e9f8,metal:.23,satin:.25},
-  walnut:{light:0xffd498,dark:0x48241b,trim:0xefad54,inlay:0xd9a66c,rim:0xf5c38b,metal:.07,satin:.36},
-  alabaster:{light:0xf8f5e8,dark:0x223151,trim:0xd7b67b,inlay:0xc2d6ed,rim:0xd0dbff,metal:.14,satin:.31}
+  classic:{light:0xf4deba,dark:0x253340,trim:0xf2bc59,inlay:0x98cbd9,rim:0x97e9f8,metal:.23,satin:.25},
+  walnut:{light:0xf8d5a4,dark:0x48241b,trim:0xefad54,inlay:0xd9a66c,rim:0xffbe80,metal:.07,satin:.36},
+  alabaster:{light:0xecebe3,dark:0x223151,trim:0xd7b67b,inlay:0xc2d6ed,rim:0xd0dbff,metal:.14,satin:.31}
 }
 export function qualityLevel(preference,modest) {
   return preference==='low'||(preference!=='high'&&modest)?'low':'high'
@@ -16,9 +17,9 @@ export function qualityLevel(preference,modest) {
 
 function lightStage(scene) {
   scene.environment=studioMap()
-  scene.environmentIntensity=.53
-  scene.add(new T.HemisphereLight(0xfff6ec,0x698092,.52))
-  const key=new T.DirectionalLight(0xffedd7,2.38)
+  const fill=new T.HemisphereLight(0xfff6ec,0x698092,.52)
+  scene.add(fill)
+  const key=new T.DirectionalLight(0xffedd7,2.28)
   key.position.set(-5.3,9.8,4.7)
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.1,far:24})
@@ -39,6 +40,12 @@ function lightStage(scene) {
       key.shadow.map=null
       key.shadow.mapSize.setScalar(size)
     }
+    // Warm sky and reflected light from the desk, reusing the same HDR map.
+    const warm=palette===finishes.walnut
+    scene.environmentIntensity=warm?.42:.53
+    fill.color.setHex(warm?0xffead2:0xfff6ec)
+    fill.groundColor.setHex(warm?0xab6949:0x698092)
+    key.color.setHex(warm?0xffe5c7:0xffedd7)
     rim.color.setHex(palette.rim)
     kicker.color.setHex(palette.rim)
   }
@@ -84,7 +91,9 @@ export function scenePieces(scene,quality='high') {
     onyx.color.setHex(p.dark)
     pearl.metalness=p.metal
     onyx.metalness=p.metal*1.8
-    pearl.roughness=onyx.roughness=p.satin
+    // Broaden highlights only on ivory to keep the carved collars legible.
+    pearl.roughness=p.satin+.07
+    onyx.roughness=p.satin
     gold.color.setHex(p.trim)
     silver.color.setHex(p.inlay)
     if(quality===next) return
@@ -166,7 +175,7 @@ export function scenePieces(scene,quality='high') {
 
 export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})
-  if(!context) throw Error('WebGL 2 no está disponible')
+  if(!context) throw Error(tr('WebGL 2 no está disponible','WebGL 2 is unavailable'))
   const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true})
   const modest=matchMedia('(pointer:coarse)').matches || navigator.hardwareConcurrency<=4 || navigator.deviceMemory<=4
   renderer.shadowMap.enabled=true
@@ -274,7 +283,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
     if(board) board.inert=value
     if(inspect) {
       inspect.setAttribute('aria-pressed',String(value))
-      inspect.textContent=value?'Volver al juego':'Ver piezas'
+      inspect.textContent=value?tr('Volver al juego','Back to game'):tr('Ver piezas','View pieces')
     }
     canvas.parentElement.classList.toggle('inspecting',value)
     tilt.min=String(value?displayMinimum:playMinimum)
@@ -284,7 +293,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
   function lens() {
     positionCamera(camera,aspect,yaw,pitch)
     tilt.value=String(Math.round(pitch))
-    tilt.setAttribute('aria-valuetext',Math.round(pitch)+' grados')
+    tilt.setAttribute('aria-valuetext',Math.round(pitch)+tr(' grados',' degrees'))
     schedule()
   }
   function resize() {
@@ -411,7 +420,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect}) {
   reset.addEventListener('click',()=>setInspection(false,true),options)
   canvas.addEventListener('webglcontextlost',event=>{
     event.preventDefault()
-    failure(Error('Se ha perdido el contexto gráfico.'))
+    failure(Error(tr('Se ha perdido el contexto gráfico.','The graphics context was lost.')))
   },options)
   const resizeObserver=new ResizeObserver(resize)
   resizeObserver.observe(canvas)

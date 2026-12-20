@@ -196,13 +196,21 @@ function coordinates() {
 }
 const palettes={
   classic:{cloth:0x11393b,frame:0x091b22,edge:0xe9ba67},
-  walnut:{cloth:0x482b22,frame:0x341e18,edge:0xd9a364},
+  walnut:{cloth:0x4c2b1f,frame:0x432318,edge:0xe5ac67},
   alabaster:{cloth:0x263552,frame:0x172039,edge:0xb1c3de}
 }
 export function createTable(scene,finish='classic',low=false) {
   const palette=palettes[finish]
   const brass=new T.MeshStandardMaterial({color:palette.edge,metalness:.78,roughness:.27})
-  const ebony=new T.MeshStandardMaterial({color:palette.frame,metalness:.55,roughness:.37})
+  const ebony=new T.MeshStandardMaterial()
+  function finishFrame(name) {
+    const wood=name==='walnut'
+    ebony.color.setHex(palettes[name].frame)
+    ebony.metalness=wood?.08:.55
+    ebony.roughness=wood?.44:.37
+    brass.roughness=wood?.32:.27
+  }
+  finishFrame(finish)
   const feltMat=new T.MeshStandardMaterial({map:felt(),color:palette.cloth,
     roughness:1,metalness:0,envMapIntensity:.12})
   const surfaces=new Map()
@@ -276,7 +284,7 @@ export function createTable(scene,finish='classic',low=false) {
       const p=palettes[next]
       if(next!==finish) {
         brass.color.setHex(p.edge)
-        ebony.color.setHex(p.frame)
+        finishFrame(next)
         feltMat.color.setHex(p.cloth)
       }
       finish=next

@@ -12,6 +12,19 @@ const {academy}=await import('../dist/academy.js')
 const {lessons}=await import('../dist/lessons.js')
 const puzzles=JSON.parse(readFileSync(new URL('../dist/puzzles.json',import.meta.url)))
 
+test('WebMCP and the board agree on mate in two after the final move',()=>{
+  const item=puzzles.find(p=>p.id==='igbMD')
+  const app=academy({lessons,puzzles:[item],render:()=>{}})
+  app.dispatch('mode','puzzles')
+  assert.equal(app.bridge.read().goal,'Mate in 2')
+  for(const i of [1,3]) {
+    app.dispatch('square',item.moves[i].slice(0,2))
+    app.dispatch('square',item.moves[i].slice(2,4))
+    assert.equal(app.bridge.read().goal,i===1?'Mate in 1':'Mate in 2')
+  }
+  assert.equal(app.bridge.read().complete,true)
+})
+
 test('English switches labels and SAN without changing saved keys, moves or PGN',()=>{
   assert.equal(language,'en')
   assert.equal(saveLanguage('EN?'),false)

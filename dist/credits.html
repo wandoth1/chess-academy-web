@@ -14,11 +14,12 @@ h2{margin-top:1.6em}
 a{color:#136248;text-underline-offset:3px}
 </style>
 <a href="./">Chess Academy Web</a>
+<main lang="es">
 <h1>Créditos y licencias</h1>
 <p>El tablero, las partidas contra el motor y los ejercicios funcionan en tu navegador. El progreso se guarda localmente. Desde Progreso puedes exportar e importar una copia. Cuando el almacenamiento está disponible, se conservan la última partida y hasta 30 retos en este navegador. Puedes descargar la partida en PGN.</p>
 <h2>Entrenamiento</h2>
 <p>1.140 ejercicios de la <a href="https://database.lichess.org/#puzzles">base de datos de Lichess</a> (CC0), seleccionados para Chess Academy. Los temas proceden de su clasificación. La práctica guiada sigue una variante de referencia y acepta otros mates inmediatos. Fuera de los temas de mate, el motor compara las alternativas en dos búsquedas. Si la valoración es dudosa, el nivel se mantiene.</p>
-<p>El nivel interno comienza en 800 puntos y se ajusta según los ejercicios resueltos sin ayuda y su dificultad. Solo puntúan el primer intento y los repasos vencidos. Tras una pista o un error claro, el siguiente repaso llega en 10 minutos. Los aciertos sin ayuda espacian la práctica a 1, 3 y 7 días. Resolver después de probar otra continuación legal sin evaluar mantiene el nivel y programa un repaso en 10 minutos. Los retos personales tienen un calendario independiente.</p>
+<p>El nivel interno empieza en 800 puntos. Solo lo cambia el primer intento de un ejercicio nuevo en Evaluar, con todos los temas y dificultad automática. Los cálculos inconclusos son neutrales. En Aprender puedes pedir pistas sin perder puntos. Tras una ayuda o un error, el repaso llega en 10 minutos. Los aciertos sin ayuda espacian la práctica a 1, 3 y 7 días. La práctica libre mantiene la fecha prevista. Los retos personales tienen su propio calendario.</p>
 <h2>Motor y reglas</h2>
 <p><a href="https://github.com/nmrugg/stockfish.js/tree/3f5d4d17bee569cbec41d5f6abed23717eb17c01">Stockfish.js 18.0.0, código fuente y compilación</a> · Lite, un solo hilo, distribuido sin cambios. © Chess.com, LLC y <a href="./licenses/stockfish-authors.txt">autores de Stockfish</a>. <a href="./licenses/stockfish-gpl.txt">GNU GPL v3</a>.</p>
 <p><a href="https://github.com/jhlywa/chess.js/tree/v1.4.0">chess.js 1.4.0</a> · Jeff Hlywa y colaboradores. <a href="./licenses/chess-js.txt">BSD de dos cláusulas</a>. El tablero muestra R para rey, D para dama, T para torre, A para alfil y C para caballo. El PGN y las herramientas WebMCP usan la notación internacional K, Q, R, B y N.</p>
@@ -27,4 +28,21 @@ a{color:#136248;text-underline-offset:3px}
 <p><a href="https://github.com/lichess-org/lila/tree/master/public/piece/cburnett">Piezas SVG</a> de Colin M. L. Burnett vía Lichess, GPL v2 o posterior (<a href="./licenses/stockfish-gpl.txt">texto de la versión 3</a>). Tipografías <a href="./fonts/dm-sans-OFL.txt">DM Sans</a> y <a href="./fonts/fraunces-OFL.txt">Fraunces</a> bajo la SIL Open Font License.</p>
 <h2>Herramientas externas</h2>
 <p>Las herramientas WebMCP solo están disponibles en navegadores compatibles con la página abierta. Pueden consultar el tablero y tus estadísticas, probar una variante, marcar casillas, pedir pistas, analizar y mover en una partida. El agente necesita tu confirmación para dar pistas, mover o analizar una partida en curso. Las explicaciones de la IA pueden contener errores. La academia no incluye una clave de API ni necesita una cuenta para calcular jugadas en tu dispositivo.</p>
+</main>
+<main lang="en" hidden>
+<h1>Credits and licences</h1>
+<p>The board, computer opponents and puzzles run in your browser. Open Progress to export or restore a backup. When local storage is available, this browser saves your progress, last game and up to 30 personal challenges. You can also download your game as a PGN file.</p>
+<h2>Training</h2>
+<p>The 1,140 puzzles come from the <a href="https://database.lichess.org/#puzzles">Lichess database</a> (CC0) and use its themes. Guided practice follows a recorded line and accepts other immediate checkmates. Outside mating themes, the engine compares alternatives in two searches. Inconclusive results leave your rating unchanged.</p>
+<p>Your training rating starts at 800. Only your first attempt at a new puzzle in Assess with all themes and automatic difficulty can change it. In Learn, hints cost no points. A hint or mistake schedules a review after 10 minutes. Unaided solutions space reviews out to 1, 3 and 7 days. Free practice keeps the scheduled date. Personal challenges have a separate review schedule.</p>
+<h2>Engine and rules</h2>
+<p><a href="https://github.com/nmrugg/stockfish.js/tree/3f5d4d17bee569cbec41d5f6abed23717eb17c01">Stockfish.js 18.0.0, source code and build instructions</a> · Lite, single-threaded, distributed unchanged. © Chess.com, LLC and the <a href="./licenses/stockfish-authors.txt">Stockfish authors</a>. <a href="./licenses/stockfish-gpl.txt">GNU GPL v3</a>.</p>
+<p><a href="https://github.com/jhlywa/chess.js/tree/v1.4.0">chess.js 1.4.0</a> · Jeff Hlywa and contributors. <a href="./licenses/chess-js.txt">BSD 2-Clause</a>. The English board, PGN files and WebMCP use K for king, Q for queen, R for rook, B for bishop and N for knight.</p>
+<h2>Design</h2>
+<p>The 3D board uses <a href="https://github.com/mrdoob/three.js/tree/r169">Three.js r169</a> under the <a href="./licenses/three.txt">MIT licence</a>. Your device generates the pieces, board and lighting.</p>
+<p><a href="https://github.com/lichess-org/lila/tree/master/public/piece/cburnett">SVG pieces</a> by Colin M. L. Burnett via Lichess, GPL v2 or later (<a href="./licenses/stockfish-gpl.txt">version 3 text</a>). <a href="./fonts/dm-sans-OFL.txt">DM Sans</a> and <a href="./fonts/fraunces-OFL.txt">Fraunces</a> fonts under the SIL Open Font License.</p>
+<h2>External tools</h2>
+<p>WebMCP tools require a compatible browser and an open page. An agent can read the board and your statistics, try a variation, mark squares, give hints, analyse and play moves. It needs your permission to give hints, move or analyse a game in progress. AI explanations can contain mistakes. The academy has no API key and requires no account to calculate moves on your device.</p>
+</main>
+<script type="module" src="./credits.js"></script>
 </html>

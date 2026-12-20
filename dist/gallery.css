@@ -104,6 +104,16 @@ body.gallery-mode {
   background:radial-gradient(ellipse at 32% 28%,#4c352d,transparent 58%),#1c1818
 }
 .gallery-mode[data-finish=walnut] #gallery { background:#3d281f }
+.gallery-mode[data-finish=walnut] .mast { background:#1f1816f5; border-color:#513c31 }
+.gallery-mode[data-finish=walnut] .panel {
+  background:linear-gradient(150deg,#392c26,#211b19); border-color:#594539
+}
+.gallery-mode[data-finish=walnut] .panel .prompt:not(.solved) {
+  background:#251d1a; box-shadow:inset 0 0 0 1px #ffcd9138
+}
+.gallery-mode[data-finish=walnut] .panel :is(.description,.prompt p) { color:#f2e7da }
+.gallery-mode[data-finish=walnut] .moves div:nth-child(even) { background:#45342c }
+.gallery-mode[data-finish=walnut] .landscape { filter:brightness(.88) sepia(.32) }
 .gallery-mode[data-finish=walnut] .camera-controls,
 .gallery-mode[data-finish=walnut] .drag-help { color:#ffe4c5 }
 .gallery-mode[data-finish=walnut] #tilt { accent-color:#ffbe72 }
@@ -137,11 +147,16 @@ body.gallery-mode {
   }
 }
 @container (max-width:17rem) {
-  .controls { flex-basis:65%; flex-wrap:wrap; justify-content:flex-end }
-  .tools .turn,.tools .section { overflow-wrap:anywhere }
+  /* At 683×384 the board is 268px wide. All six controls fit beside the
+     turn label if the row can use its intrinsic width instead of only 65%. */
+  .controls { flex-wrap:nowrap }
+  .tools .turn,.tools .section { font-size:clamp(.8rem,5cqw,.875rem); line-height:1.08 }
   .camera-controls { padding-inline:.25rem }
 }
-@media (max-width:880px), (pointer:coarse) {
+@container (max-width:15rem) {
+  .controls { flex-basis:65%; flex-wrap:wrap; justify-content:flex-end }
+}
+@media (max-width:880px), (pointer:coarse), (max-height:34rem) and (orientation:landscape) {
   .controls {
     --tap:clamp(2rem,(100cqw - 4.65rem) / 6,2.75rem);
     gap:0

@@ -47,7 +47,14 @@ export function explainMove(fen, uci, {reply=false}={}) {
     else if (replies.every(r=>r.piece==='k')) detail = reply ?
       tr(' Tienes que mover el rey.',' You must move your king.') :
       tr(' El rival tiene que mover el rey.',' Your opponent must move the king.')
-    return action+tr(' y da jaque.',' and gives check.')+detail
+    // The piece that cleared a line may not itself attack the king.
+    const king=b.findPiece({type:'k',color:b.turn()})[0]
+    const checkers=b.attackers(king,m.color)
+    if(checkers.length===1 && checkers[0]===m.to)
+      return action+tr(' y da jaque.',' and gives check.')+detail
+    const checking=checkers.map(sq=>piece(b.get(sq).type)+tr(' de ',' on ')+sq).join(tr(' y ',' and '))
+    return action+'. '+checking[0].toUpperCase()+checking.slice(1)+
+      (checkers.length===1?tr(' da jaque.',' gives check.'):tr(' dan jaque doble.',' give double check.'))+detail
   }
   // Legal captures only. Being capturable does not imply a material loss.
   const capture = replies.find(r=>r.captured &&
@@ -74,7 +81,8 @@ export function structuredAnalysis(fen, result) {
   const matePly=score?.type==='mate' ? 2*Math.abs(score.value)-(score.value>0?1:0) : 0
   const consistent=score?.type!=='mate' || (pvSan.at(-1).endsWith('#') ?
     pvSan.length===matePly : pvSan.length<matePly && !terminal(b))
-  const rated = Number.isSafeInteger(score?.value) && !score.bound && !score.lowerbound && !score.upperbound &&
+  const rated = Number.isSafeInteger(score?.value) && (score.pov==null || score.pov===turn) &&
+    !score.bound && !score.lowerbound && !score.upperbound &&
     consistent && (score.type === 'cp' || (score.type === 'mate' && score.value !== 0))
   return {
     turn, terminal:null, bestmove, bestSan:pvSan[0], pv, pvSan,
@@ -137,7 +145,7 @@ function evaluator(engine, root, {gameId,signal,deadline,retry=true}, ms) {
       signal?.throwIfAborted()
     }
     const line = structuredAnalysis(fen,result)
-    if (searchmove && line.bestmove && line.bestmove !== searchmove) throw Error(tr('El motor no analizó la jugada solicitada.','The engine did not analyze the requested move.'))
+    if (searchmove && line.bestmove && line.bestmove !== searchmove) throw Error(tr('El motor no analizó la jugada solicitada.','The engine did not analyse the requested move.'))
     // Stockfish may hit the wall clock well before its requested node count.
     // Other engine adapters can provide a completed depth without a node count.
     line.budgetComplete = result?.nodes === undefined ? line.depth>=12 :
@@ -166,15 +174,14 @@ function evaluations(better,actual) {
 
 // Discuss one concrete legal consequence per move, without implying a forced
 // continuation or a net material loss from a single capture.
-function consequence(fen,line,lead='') {
+function consequence(fen,line,lead) {
   const b=new Chess(fen)
   const m=play(b,line.bestmove)
   const san=sanEs(m.san)
   const end=terminal(b)
   if(end) return lead+san+'. '+endings[end]
   const mate=b.moves().find(r=>r.endsWith('#'))
-  const after=lead ? lead+san+'. '+tr('El rival puede ','Your opponent can ') :
-    tr('Tras ','After ')+san+tr(', el rival puede ',', your opponent can ')
+  const after=lead+san+'. '+tr('El rival puede ','Your opponent can ')
   if(mate) return after+tr('dar mate con ','checkmate with ')+sanEs(mate)+'.'
   const reply=line.pv[1] && play(b,line.pv[1])
   if(reply?.captured) {
@@ -225,8 +232,9 @@ export async function compareMoves(engine, {fen,played,answer,original,personal=
       tr('Con la solución del reto, el motor propone ','With the challenge solution, the engine suggests ')+lineText(better)+'. '
     : tr('Con la jugada del ejercicio, una línea posible es ','One possible line with the exercise move is ')+lineText(better)+
       tr('. Con tu alternativa, el motor propone ','. With your alternative, the engine suggests ')+lineText(actual)+'. ')+evaluations(better,actual)
-  const tried=consequence(fen,actual,personal?tr('En la partida jugaste ','In the game you played '):'')
-  const suggested=consequence(fen,better,personal?tr('En el reto puedes jugar ','In the challenge you can play '):'')
+  const tried=consequence(fen,actual,personal?tr('En la partida jugaste ','In the game you played '):tr('Probaste ','You tried '))
+  const suggested=consequence(fen,better,personal?tr('En el reto puedes jugar ','In the challenge you can play '):
+    tr('La jugada del ejercicio es ','The puzzle move is '))
   const mate=actual.bestSan.endsWith('#') || better.bestSan.endsWith('#')
   const simple=tried+' '+suggested+(mate?'':' '+preference(actual,better))
   return {simple,detail:explanation,explanation}

@@ -90,7 +90,7 @@ function defense(played,finish,history,pastor) {
         const replies=after.moves({verbose:true})
         const take=replies.find(r=>r.to===repeat.to && r.captured)
         const reply=take??replies[0]
-        const capture=take?.captured==='q'?tr(' y capturar la dama',' and capture the queen'):''
+        const capture=take?.captured==='q'?tr(' y capturar la dama',' and captured the queen'):''
         const detail=take?.from===alt.to && next.attackers(finish.to,alt.color).includes(alt.to)?
           tr(' defendía ',' would have defended ')+finish.to:tr(' evitaba el mate inmediato',' would have stopped the immediate mate')
         return start+detail+tr('. Ante ','. After ')+san(repeat)+tr(', las ',', ')+side+tr(' podían responder con ',' could have replied with ')+san(reply)+capture+'.'

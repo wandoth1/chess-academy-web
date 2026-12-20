@@ -30,7 +30,10 @@ async function load(path) {
     })
     for(let i=0;i<60;i++) {
       const doc=frame.contentDocument
-      if(path.includes('credits') ? doc?.querySelector('h1')?.textContent==='Créditos y licencias' :
+      const lang=new URL(path,location.href).searchParams.get('lang')
+      if(lang && doc?.documentElement.lang!==lang) {await new Promise(r=>setTimeout(r,80));continue}
+      if(path.includes('credits') ? doc?.querySelector('main:not([hidden]) h1')?.textContent===
+        (doc?.documentElement.lang==='en'?'Credits and licences':'Créditos y licencias') :
         doc?.querySelectorAll('[role=gridcell]').length===64) return true
       await new Promise(r=>setTimeout(r,80))
     }
@@ -59,7 +62,8 @@ try {
   }
   check(await load('/club/'),'Reabrir con red')
   await mode('offline')
-  for(const path of ['/club/','/club/index.html','/club/?inicio','/club/credits.html','/club/credits']) {
+  for(const path of ['/club/','/club/index.html','/club/?inicio','/club/credits.html','/club/credits',
+      '/club/?lang=en','/club/credits?lang=en','/club/?lang=es','/club/credits?lang=es']) {
     check(await load(path),'Sin servidor '+path)
   }
   log('PRUEBA COMPLETA')

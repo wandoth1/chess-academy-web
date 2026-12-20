@@ -297,6 +297,7 @@ progress::-webkit-progress-value { background:var(--grass) }
 progress::-moz-progress-bar { background:var(--grass) }
 .backup { display:flex; flex-wrap: wrap; gap:.7rem; margin:1rem 0 }
 .credits { display:block; font-size: .9rem; margin-top: 1rem }
+.welcome-note { display:block; text-align:center; font-size:.86rem; line-height:1.35; margin:.8rem 0 0; opacity:.84 }
 dialog {
   border-radius: 1.15rem;
   padding: clamp(1.1rem,3vw,2rem);
@@ -416,6 +417,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
 /* The tab row is part of the header. Fixed navigation formerly covered
    lesson actions and even the heading on short phones. */
 @media (max-width:43.99rem) {
+  .mast-inner,body:not(.expanded) #main { max-width:calc(100% - 1rem) }
   .mast-inner {
     display:grid; height:auto; grid-template-columns:1fr auto;
     grid-template-areas:"brand coach" "navigation navigation";

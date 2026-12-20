@@ -1,5 +1,5 @@
 import { Chess } from './vendor/chess.js';
-import { tr } from './language.js';
+import { themeLabel, tr } from './language.js';
 import { traceLine, automaticEnd, endings } from './game.js';
 import { structuredAnalysis, explainMove } from './coach.js';
 import { guidedQuestion, teachingNote } from './tutor.js';
@@ -66,7 +66,7 @@ function progress(state) {
   return {
     lessons, solved, attempts, correct, prior, retried, hints, rating, due,
     upcoming, nextDue, played, wins, helpedWins,
-    themes: themes.map(({theme, solved, total}) => ({theme, solved, total}))
+    themes: themes.map(({theme, solved, total}) => ({theme: themeLabel(theme), solved, total}))
   };
 }
 

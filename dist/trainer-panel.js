@@ -135,7 +135,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       ${feedback?`<p class="notice ${tone}">${icon(tone==='success'?'check':'info')}<span>${esc(notice.text)}</span></p>`:''}
       ${note?`<small id="trainer-note" class="trainer-note${!learning&&!playing&&task.rated?' rated':''}">${esc(note)}</small>`:''}
       ${actions.length?'<div class="trainer-actions">'+actions.join('')+'</div>':''}
-      <a class="credits" href="./credits.html" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
+      <a class="credits" href="./credits.html?lang=${tr('es','en')}" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
     </div>
   </div>`
 }

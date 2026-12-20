@@ -297,6 +297,8 @@ function renderLesson(s) {
     ${liveNotice(s.notice)}
     ${lessonPractice(l,{icon,esc})}
     <div class="actions">${actions}</div>
+    ${!l.complete && l.index===0 && !s.stats.lessons && s.stats.saved && !s.stats.blocked ?
+      `<small class="welcome-note">${tr('Gratis · Sin cuenta · Progreso en este navegador','Free · No account · Progress saved in this browser')}</small>`:''}
     ${l.complete?studyControls(s):''}
   </div>`)
 }
@@ -458,7 +460,7 @@ function renderStats(s) {
           <small>${tr('La copia incluye el progreso, los retos, tus preferencias y la última partida.','Your backup includes your progress, challenges, preferences and last game.')}</small>
           <div class="offline"><button class="inline" data-ui="offline">${icon('save')}${tr('Preparar sin conexión','Prepare for offline use')}</button>
           <small role="status" id="offline-state"></small></div>
-          <a class="credits" href="./credits.html" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
+          <a class="credits" href="./credits.html?lang=${tr('es','en')}" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
         </section>
       </div>
     </div>`)
@@ -500,8 +502,8 @@ function game() {
     <fieldset><legend>${tr('Juega con','Play as')}</legend><div class="colors">${choices.join('')}</div></fieldset>
     <label for="level">${tr('Elige rival','Choose an opponent')}</label>
     ${select('level',tr('Dificultad','Difficulty'),options.join('')).replace('<select ','<select id="level" ')}
-    <small>${tr('Los tres primeros rivales son de iniciación. Desde el nivel 4 juegas con Stockfish.',
-      'The first three opponents are for beginners. From level 4 onwards you play against Stockfish.')}</small>
+    <small>${tr('Los dos primeros rivales juegan sin Stockfish. El tercero combina al Aficionado con Stockfish. Desde el nivel 4 juega Stockfish.',
+      'The first two opponents play without Stockfish. Level 3 mixes the Amateur with Stockfish. From level 4 onwards you play against Stockfish.')}</small>
     ${!p.over&&p.history.length?'<p>'+tr('La partida actual se cerrará al empezar la nueva.','Starting a new game will end the current one.')+'</p>':''}
     <button class="primary" type="submit">${tr('Empezar partida','Start game')}</button></form>`)
 }

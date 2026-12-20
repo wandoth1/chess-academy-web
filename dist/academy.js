@@ -888,7 +888,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const state=active()
     const goal=mode==='learn'?lesson.item.title+' · '+(lesson.complete?lesson.item.summary:lesson.item.steps[lesson.step].prompt):
       mode==='puzzles'&&puzzle.assessment&&!puzzle.complete?tr('Encuentra la mejor continuación.','Find the best continuation.'):
-      mode==='puzzles'?(puzzle.card?.kind==='mateInOne'||puzzle.item.theme==='Mate en 2' && puzzle.step===1?themeLabel('Mate en 1'):
+      mode==='puzzles'?(puzzle.card?.kind==='mateInOne'||puzzle.item.theme==='Mate en 2' && puzzle.step===1 && !puzzle.complete?themeLabel('Mate en 1'):
         puzzle.card?tr('Busca una mejora sobre tu jugada de la partida.','Find an improvement on your move in the game.'):themeLabel(puzzle.item.theme)):
       mode==='play'?(preview?tr('Historial de la partida','Game history'):tr('Partida de entrenamiento','Practice game')):tr('Progreso','Progress')
     if(mode==='progress') return {mode,goal,status:goal,version:version(),fen:null,canMove:false}

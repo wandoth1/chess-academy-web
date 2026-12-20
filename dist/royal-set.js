@@ -107,15 +107,25 @@ function horse(body,trim,detail,{low,orb}) {
   for (const side of [-1,1]) {
     const ear=orb(0,0,0,.042,.105,.032)
     body.push(ear.rotateZ(.24).rotateX(side*.14).translate(-.073,1.105,side*.076))
-    trim.push(orb(-.166,.977,side*.12,.036,.028,.018))
-    detail.push(orb(-.17,.975,side*.136,.017,.016,.009))
+    // Seat the almond-shaped rim and pupil on the slope of the brow.
+    const eye=(rx,ry,rz,x,y,z)=>orb(0,0,0,rx,ry,rz).rotateZ(.2)
+      .rotateY(-side*.48).translate(x,y,z*side)
+    trim.push(eye(.045,.032,.019,-.148,.977,.117))
+    detail.push(eye(.024,.018,.012,-.156,.976,.132))
     detail.push(orb(-.359,.781,side*.103,.024,.016,.009))
     const cheek=new T.CatmullRomCurve3([
-      new T.Vector3(-.03,1.073,.089*side),new T.Vector3(-.058,.891,.155*side),
-      new T.Vector3(-.176,.844,.129*side),new T.Vector3(-.292,.718,.108*side)
-    ])
-    trim.push(new T.TubeGeometry(cheek,low?10:18,.010,low?4:6,false),orb(-.058,.89,.16*side,.025))
+      [-.03,1.073,.094],[-.045,.996,.144],[-.058,.945,.15],[-.058,.891,.139],
+      [-.112,.87,.099],[-.176,.844,.113],[-.218,.812,.11],[-.252,.77,.093],[-.292,.718,.084]
+    ].map(([x,y,z])=>new T.Vector3(x,y,z*side)))
+    trim.push(new T.TubeGeometry(cheek,low?12:22,.011,low?4:6,false),orb(-.058,.891,.146*side,.026))
   }
+  // One continuous noseband, merged into the existing metal draw.
+  const strap=[[-.252,.77,.093],[-.268,.816,.108],[-.303,.862,.091],[-.329,.894,.056]]
+  const bridge=new T.CatmullRomCurve3([
+    ...strap.map(([x,y,z])=>new T.Vector3(x,y,-z)),new T.Vector3(-.339,.906,0),
+    ...[...strap].reverse().map(([x,y,z])=>new T.Vector3(x,y,z))
+  ])
+  trim.push(new T.TubeGeometry(bridge,low?12:22,.01,low?4:6,false))
 }
 function bishop(body,trim,{low,orb,band,turn}) {
   // The mitre is a solid, turned lower bowl and two clipped sectors. Trace
@@ -168,7 +178,28 @@ function tower(body,trim,{low,turn,cut,band}) {
       const t=a+.278*j/arc
       points.push([.189*Math.cos(t),.189*Math.sin(t)])
     }
-    body.push(cut(points,.12,.012).rotateX(-Math.PI/2).translate(0,.881,0))
+    // The automatic polygon triangulation bridges across the crest. Pair the
+    // inner and outer arcs explicitly so each shoulder slopes symmetrically.
+    const block=cut(points,.12,.012).rotateX(-Math.PI/2)
+    const roof=[]
+    for(let j=0;j<2*arc;j++) {
+      const k=points.length-1-j
+      roof.push(points[j],points[j+1],points[k],points[k],points[j+1],points[k-1])
+    }
+    const {position:pos,normal}=block.attributes
+    const tx=Math.sin(a),tz=Math.cos(a)
+    let cap=0
+    for(let v=0;v<pos.count;v++) {
+      if(pos.getY(v)<=0) continue
+      if(normal.getY(v)>.9999) {
+        const [x,z]=roof[cap++]
+        pos.setXYZ(v,x,pos.getY(v),-z)
+      }
+      const offset=Math.abs(pos.getX(v)*tx+pos.getZ(v)*tz)
+      pos.setY(v,pos.getY(v)-.18*Math.max(0,offset-.015))
+    }
+    block.computeVertexNormals()
+    body.push(block.translate(0,.881,0))
   }
   trim.push(band(.26,.755,.012),band(.14,.751,.009))
 }
