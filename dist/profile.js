@@ -8,7 +8,7 @@ export function clockAdjusted(profile) { return rebased.has(profile) }
 export function clockCaptured(profile) { rebased.delete(profile) }
 
 export function fresh() {
-  return {version:2, lessons:[], records:{}, rating:800, played:0, wins:0, helpedWins:0,
+  return {version:2, track:'learn', lessons:[], records:{}, rating:800, played:0, wins:0, helpedWins:0,
     exploring:[], challenges:[], match:null, savedAt:Date.now()}
 }
 function integer(n, max=1e7, min=0) {
@@ -45,7 +45,13 @@ function decodeRecord(r,legacy) {
   const prior=legacy?correct:integer(r.prior??0,correct)
   const retried=integer(r.retried??0,attempts-correct)
   const hints=integer(r.hints??0,attempts-correct-retried)
-  return {attempts,correct,prior,retried,hints,solved:r.solved,stage,due}
+  const record={attempts,correct,prior,retried,hints,solved:r.solved,stage,due}
+  for(const field of ['lastPractice','lastMiss']) {
+    if(r[field]!==undefined) record[field]=integer(r[field],maxDate)
+  }
+  if(r.rated===true) record.rated=true
+  if(r.reviewed===true && attempts>1 && correct>prior && stage>0) record.reviewed=true
+  return record
 }
 // A removed id belongs to an older syllabus. Isolate damaged records only when
 // the caller supplies a report and can warn the student about partial recovery.
@@ -53,7 +59,7 @@ export function preferences(values) {
   const {finish,quality,audio,view}=values??{}
   if(!['classic','walnut','alabaster'].includes(finish) || !['auto','low','high'].includes(quality) ||
      typeof audio!=='boolean' || !['2d','3d'].includes(view)) throw Error('Ajustes inválidos')
-  return {finish,quality,audio,view}
+  return {finish,quality,audio,view,...(values.language==='en'||values.language==='es'?{language:values.language}:{})}
 }
 function resumeMark(value,profile,lessons,puzzles,now) {
   const mark=checkBookmark(value,lessons,puzzles,profile.challenges)
@@ -75,6 +81,7 @@ export function decode(x,lessonList,puzzles,now=Date.now(),report=null) {
       typeof x.records!=='object' || Array.isArray(x.records)) throw Error('Formato desconocido')
   const ids=new Set(puzzles.map(p=>p.id))
   const y=fresh()
+  if(x.track==='assess') y.track='assess'
   const recover=(read,section)=>{
     try{read()} catch(error) {
       if(!report) throw error
@@ -132,11 +139,12 @@ export function decode(x,lessonList,puzzles,now=Date.now(),report=null) {
       if(!y.challenges.some(v=>v.fen===item.fen)) y.challenges.push(item)
       else if(report) report.retired++
     })
-    const active=resumeMark(x.bookmark,y,lessonList,puzzles,now)
-    const paused=resumeMark(x.pausedStudy,y,lessonList,puzzles,now)
-    if(active || paused) y.bookmark=active || paused
-    if(active && paused && (active.mode!==paused.mode || active.personal!==paused.personal || active.id!==paused.id)) {
-      y.pausedStudy=paused
+    const marks=[]
+    for(const value of [x.bookmark,x.pausedStudy,x.earlierStudy]) {
+      const m=resumeMark(value,y,lessonList,puzzles,now)
+      if(!m || marks.some(a=>a.mode===m.mode && a.personal===m.personal && a.id===m.id)) continue
+      y[['bookmark','pausedStudy','earlierStudy'][marks.length]]=m
+      marks.push(m)
     }
   }
   return y
@@ -148,7 +156,7 @@ export function schedule(r,clean,now=Date.now()) {
   r.stage=clean ? Math.min(4,r.stage+1) : 0
   r.due=r.stage===4?0:now+gaps[r.stage]
 }
-export function record(profile,puzzle,independent,solved,now=Date.now(),reason='miss') {
+export function record(profile,puzzle,independent,solved,now=Date.now(),reason='miss',rated=profile.track==='assess') {
   syncClock(profile,now)
   const old=profile.records[puzzle.id]
   if (!eligible(old,now)) {
@@ -156,16 +164,26 @@ export function record(profile,puzzle,independent,solved,now=Date.now(),reason='
     return false
   }
   const r=profile.records[puzzle.id]??={attempts:0,correct:0,prior:0,retried:0,hints:0,stage:0,solved:false,due:0}
-  const retried=independent && profile.exploring.includes(puzzle.id)
+  const uncertain=profile.exploring.includes(puzzle.id)
+  const retried=independent && uncertain
   profile.exploring=profile.exploring.filter(id=>id!==puzzle.id)
   const clean=solved && independent && !retried
+  r.lastPractice=now
+  if(clean && old) r.reviewed=true
+  if(!clean) {
+    delete r.reviewed
+    if(!retried) r.lastMiss=now
+  }
   if(solved) r.solved=true
   r.attempts++
   if(clean) r.correct++
   if(reason==='hint') r.hints++
   if(retried) r.retried++
   // A move outside the reference line need not be a mistake. Keep it neutral.
-  if(!retried) {
+  // Only a new mixed assessment measures the general rating. A later review
+  // measures recall and can never award extra rating for a known position.
+  if(!uncertain && rated && !old && profile.track==='assess') {
+    r.rated=true
     const expected=1/(1+10**((puzzle.rating-profile.rating)/400))
     profile.rating=Math.min(3200,Math.max(100,profile.rating+Math.round(24*(Number(clean)-expected))))
   }
@@ -180,13 +198,15 @@ export function pending(profile,now=Date.now()) {
 export function summary(profile,puzzles,now=Date.now()) {
   const due=pending(profile,now).length
   const groups=new Map()
-  let solved=0,attempts=0,correct=0,prior=0,retried=0,hints=0,upcoming=0,nextDue=0
+  let solved=0,attempts=0,correct=0,prior=0,retried=0,hints=0,upcoming=0,nextDue=0,rated=0
   for (const p of puzzles) {
-    if (!groups.has(p.theme)) groups.set(p.theme,{theme:p.theme,solved:0,total:0})
+    if (!groups.has(p.theme)) groups.set(p.theme,{theme:p.theme,solved:0,total:0,mastered:0})
     const t=groups.get(p.theme)
     t.total++
     const r=profile.records[p.id]
     if(!r) continue
+    if(r.rated) rated++
+    if(r.reviewed) t.mastered++
     if(r.solved) { t.solved++; solved++ }
     attempts+=r.attempts
     correct+=r.correct-r.prior
@@ -195,7 +215,7 @@ export function summary(profile,puzzles,now=Date.now()) {
     hints+=r.hints
     if(r.due>now) {upcoming++; nextDue=Math.min(nextDue||Infinity,r.due)}
   }
-  return {lessons:profile.lessons.length,solved,attempts,correct,prior,retried,hints,due,upcoming,nextDue,
+  return {lessons:profile.lessons.length,solved,attempts,correct,prior,retried,hints,due,upcoming,nextDue,rated,track:profile.track,
     rating:profile.rating,played:profile.played,wins:profile.wins,helpedWins:profile.helpedWins,themes:Array.from(groups.values())}
 }
 export async function connect() {

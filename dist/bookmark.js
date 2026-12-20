@@ -16,6 +16,7 @@ export function makeBookmark(state,mode,{filter='Todos',band='auto',count=0}={})
   const base={mode,id,personal,step,hints,flipped}
   if(mode==='learn') return base
   const mark={...base,assisted:!!state.assisted || hints>0,review:!!state.review,free:!!state.free,filter,band,count}
+  if(state.assessment && !personal) mark.assessment=true
   // For a personal challenge the comparison uses the original game move.
   // Its current answer is verified again on each visit.
   if(alternative && !personal) {
@@ -74,6 +75,7 @@ export function checkBookmark(value,lessons,puzzles,challenges=[]) {
       if(!atTurn(item.fen,item.moves.slice(0,i),item.moves[i])) return null
     }
     const mark={...base,assisted,review,free,filter,band,count}
+    if(value.assessment===true && !personal && !review && filter==='Todos' && band==='auto') mark.assessment=true
     if(alternative!=null && !personal) {
       mark.alternative=checkAlternative(alternative,item)
       if(!mark.alternative) return null

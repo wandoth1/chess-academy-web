@@ -108,7 +108,8 @@ export function adjudicate(state,claim=false) {
     state.analysis=state.analysisDetail=state.evaluation=state.selected=state.promotion=null
     state.marks=[]
   }
-  const opponent = state.level===1?tr('Aprendiz','Beginner'):state.level===2?tr('Aficionado','Amateur'):'Stockfish'
+  const opponent = state.level===1?tr('Aprendiz','Beginner'):state.level===2?tr('Aficionado','Amateur'):
+    state.level===8?tr('Aficionado avanzado','Club amateur'):state.level===9?tr('Stockfish · En desarrollo','Stockfish · Developing'):'Stockfish'
   state.status = message || (b.inCheck()?tr('Jaque. ','Check. '):'') +
     (b.turn()===state.color?tr('Tu turno','Your turn'):tr('Turno de '+opponent,opponent+' to move'))
   state.b.setHeader('Result',message?result:'*')

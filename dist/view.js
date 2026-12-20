@@ -1,13 +1,13 @@
 import {animateBoard,tileAt} from './visuals.js'
 import {pieceArt} from './piece-art.js'
-import {rivals} from './sessions.js'
+import {rivals,rivalOrder} from './sessions.js'
 import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
-import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,puzzleSource,reviewOutcome,trainingToday} from './study-view.js'
-import {tr,themeLabel} from './language.js'
+import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,themeProgress,trackControl,trainingToday} from './study-view.js'
+import {tr,themeLabel,language} from './language.js'
 
 // The controller owns all game state. The view handles focus, dialogs and the trainer panel.
 const byId = id => document.getElementById(id)
@@ -49,13 +49,14 @@ const icons = {
 }
 const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
 const esc = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const num = n => new Intl.NumberFormat('es-ES',{useGrouping:'always'}).format(n)
+const num = new Intl.NumberFormat(tr('es-ES','en-GB'),{useGrouping:'always'}).format
 const counted=(n,one,many)=>num(n)+' '+(n===1?one:many)
-const side = color => color === 'w' ? 'blancas' : 'negras'
-const turn = color => `<span class="turn"><i class="disk ${color}"></i>Juegan ${side(color)}</span>`
+const side = color => color === 'w' ? tr('blancas','White') : tr('negras','Black')
+const toMove = color => tr('Juegan '+side(color),side(color)+' to move')
+const turn = color => `<span class="turn"><i class="disk ${color}"></i>${toMove(color)}</span>`
 const section = (iconName, label) => `<span class="section">${icon(iconName)}${esc(label)}</span>`
-const linkButton = (action, text, glyph, cls='secondary', disabled=false) =>
-  `<button class="${cls}" data-action="${action}" ${disabled?'disabled':''}>${glyph?icon(glyph):''}${esc(text)}</button>`
+const linkButton = (action, text, glyph, cls='secondary', disabled=false, describedBy='') =>
+  `<button class="${cls}" data-action="${action}" ${disabled?'disabled':''}${describedBy?' aria-describedby="'+describedBy+'"':''}>${glyph?icon(glyph):''}${esc(text)}</button>`
 const uiButton = (ui,text,glyph,cls='secondary') =>
   `<button class="${cls}" data-ui="${ui}" aria-haspopup="dialog">${icon(glyph)}${esc(text)}</button>`
 const tool = (action,glyph,text,disabled=false) =>
@@ -79,7 +80,7 @@ function update(id,html) {
     const detail=box.querySelector(selector)
     if(detail) keep.push({selector,open:detail.open,focused:detail.querySelector('summary')===active})
   }
-  const previous = box.contains(active) && active.closest('[data-action],[data-ui],[data-ply],[data-challenge],select')
+  const previous = box.contains(active) && active.closest('[data-action],[data-ui],[data-ply],[data-challenge],[data-track],select')
   const history=box.querySelector('.moves')
   const scrollTop=history?.scrollTop
   const atBottom=!history || history.scrollHeight-history.clientHeight-scrollTop<8
@@ -94,7 +95,7 @@ function update(id,html) {
     }
   }
   if (previous) {
-    const key = ['data-ply','data-action','data-ui','data-challenge','name'].find(attr=>previous.hasAttribute(attr))
+    const key = ['data-ply','data-action','data-ui','data-challenge','data-track','name'].find(attr=>previous.hasAttribute(attr))
     let target=box.querySelector(`[${key}="${CSS.escape(previous.getAttribute(key))}"]`)
     if(!target&&previous.dataset.action==='reviewGame'&&state.play.reviewing)
       target=box.querySelector('[data-action="cancel"]')
@@ -263,8 +264,9 @@ function promptBox(prompt,complete,heading) {
 function hints(t) {
   return t.hint?`<p class="hint">${icon('bulb')}<span>${esc(t.hint)}</span></p>`:''
 }
-function hintButton(t) {
-  return linkButton('hint',t.hints>=3?'Pistas agotadas':t.hints?'Otra pista':'Pedir pista','bulb','primary',t.hints>=3)
+function hintButton(t,note) {
+  const label=t.hints>=3?tr('Pistas agotadas','No hints left'):t.hints?tr('Otra pista','Another hint'):tr('Pedir pista','Get a hint')
+  return linkButton('hint',label,'bulb','primary',t.hints>=3,note?'puzzle-note':'')
 }
 function renderLesson(s) {
   const l=s.lesson, item=l.items[l.index]
@@ -297,44 +299,47 @@ function studyControls(s) {
 function renderPuzzle(s) {
   const p=s.puzzle
   const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?tr('Todos los temas','All themes'):themeLabel(t))}</option>`).join('')
-  update('meta',section('puzzles','Táctica')+select('theme','Tema de los ejercicios',options))
+  update('meta',section('puzzles',tr('Táctica','Tactics'))+select('theme',tr('Tema de los ejercicios','Puzzle theme'),options))
   if(s.trainer.open) return
-  const next=p.personal?uiButton('challenges','Mis retos','target','primary'):linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')
+  const next=p.personal?uiButton('challenges',tr('Mis retos','My challenges'),'target','primary'):linkButton('nextPuzzle',tr('Siguiente ejercicio','Next puzzle'),null,'primary')
   if(p.unverified) {
     update('panel',`<div class="content puzzle">
-      <div class="category">Mis retos</div><h1>Posición guardada</h1>
-      <p class="description">${p.checking?'Comprobando la posición con Stockfish…':'Sin recomendación verificada.'}</p>
+      <div class="category">${tr('Mis retos','My challenges')}</div><h1>${tr('Posición guardada','Saved position')}</h1>
+      <p class="description">${p.checking?tr('Comprobando la posición con Stockfish…','Checking the position with Stockfish…'):tr('Sin recomendación verificada.','No verified recommendation.')}</p>
       ${liveNotice(s.notice)}<div class="actions">${next}
-      ${p.checking?'':linkButton('retry','Reintentar','reset')}</div>
-      ${s.doingPlan?uiButton('plan','Sesión de hoy','clock','inline'):''}</div>`)
+      ${p.checking?'':linkButton('retry',tr('Reintentar','Try again'),'reset')}</div>
+      ${s.doingPlan?uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','inline'):''}</div>`)
     return
   }
-  const actions=p.assessing?linkButton('cancel','Cancelar revisión','close'):p.complete?next+linkButton('retry','Repetir','reset'):
-    hintButton(p)+(p.personal?linkButton('nextPuzzle','Salir','close','skip'):linkButton('nextPuzzle','Saltar','skip'))
-  const review=p.due?linkButton('review','Repasar ahora ('+p.due+')','clock','inline'):''
-  const levels=[['auto','Mi nivel'],['700','Iniciación'],['1200','Intermedio'],['1750','Avanzado']]
-  const band=select('band','Dificultad de los ejercicios',levels.map(([value,label])=>
+  const note=puzzleNote(p,s.doingPlan)
+  const actions=p.assessing?linkButton('cancel',tr('Cancelar revisión','Cancel review'),'close'):p.complete?next+linkButton('retry',tr('Repetir','Repeat'),'reset'):
+    hintButton(p,note)+(p.personal?linkButton('nextPuzzle',tr('Salir','Exit'),'close','skip'):linkButton('nextPuzzle',tr('Saltar','Skip'),'skip'))
+  const review=p.due?linkButton('review',tr('Repasar ahora','Review now')+' ('+p.due+')','clock','inline'):''
+  const levels=[['auto',tr('Mi nivel','My level')],['700',tr('Iniciación','Beginner')],['1200',tr('Intermedio','Intermediate')],['1750',tr('Avanzado','Advanced')]]
+  const band=select('band',tr('Dificultad de los ejercicios','Puzzle difficulty'),levels.map(([value,label])=>
     '<option value="'+value+'" '+(p.band===value?'selected':'')+'>'+label+'</option>').join(''))
-  const caption=p.personal?'De tu partida':p.review?'Repaso':p.free?'Práctica libre':'Ejercicio '+num(p.number)
-  const title=p.mateGoal?'Mate en una':p.personal?'Encuentra la mejora':p.theme==='Mate en 2'&&p.step===1&&!p.complete?'Ahora, mate en una':p.theme
-  const titleGoal=p.mateGoal?'Da mate en una jugada.':p.personal?'Busca una mejora sobre tu jugada de la partida.':p.theme.startsWith('Mate en ')?
-    (title==='Mate en 2'?'Fuerza el mate en dos jugadas.':'Da mate en una jugada.'):'Encuentra la mejor continuación.'
+  const caption=p.personal?'':p.review?tr('Repaso','Review'):p.free?tr('Práctica libre','Free practice'):tr('Ejercicio ','Puzzle ')+num(p.number)
+  const {title,goal}=puzzleTask(p)
+  const heading=p.complete?(p.assisted?tr('Resuelto con ayuda','Solved with help'):tr('Ejercicio resuelto','Puzzle solved')):tr('Tu objetivo','Your goal')
+  const source=puzzleSource(p,{esc,num})
   update('panel',`<div class="content puzzle">
-    <div class="category">${esc(caption)}${p.personal?uiButton('challenges','Mis retos','target','inline'):band}</div>
-    <h1>${esc(themeLabel(title))}</h1>
-    <p class="description">${puzzleSource(p,{esc,num})}</p>
-    ${promptBox(p.complete?p.explanation:'Juegan '+side(s.board.turn)+'. '+titleGoal,p.complete,p.complete?(p.assisted?'Resuelto con ayuda':'Ejercicio resuelto'):'Tu objetivo')}
-    ${p.assessing?'<p class="hint"><i class="spinner"></i>Comprobando tu alternativa con Stockfish…</p>':''}
+    ${p.personal?`<div class="category">${tr('De tu partida','From your game')}${uiButton('challenges',tr('Mis retos','My challenges'),'target','inline')}</div>`:
+      `<div class="puzzle-options">${trackControl(p)}${band}</div>`}
+    <h1>${esc(title)}</h1>
+    <p class="description">${[caption,source].filter(Boolean).join(' · ')}</p>
+    ${promptBox(p.complete?goal:toMove(s.board.turn)+'. '+goal,p.complete,heading)}
+    ${p.assessing?'<p class="hint"><i class="spinner"></i>'+tr('Comprobando tu alternativa con Stockfish…','Checking your alternative with Stockfish…')+'</p>':''}
     ${p.complete?'':hints(p)}
     ${liveNotice(s.notice)}
+    ${note?`<p id="puzzle-note" class="puzzle-note${p.rated?' rated':''}">${icon(p.rated?'level':'info')}<span>${esc(note)}</span></p>`:''}
     <div class="actions">${actions}</div>
-    ${p.reconstruction?uiButton('replay','Reconstruir la jugada','reset','inline'):''}
-    ${p.complete&&p.alternative&&!s.analyzing&&!s.comparing?linkButton('compare','Comparar jugadas','search','inline'):''}
+    ${p.reconstruction?uiButton('replay',tr('Reconstruir la jugada','Replay the move'),'reset','inline'):''}
+    ${p.complete&&p.alternative&&!s.analyzing&&!s.comparing?linkButton('compare',tr('Comparar jugadas','Compare moves'),'search','inline'):''}
     ${p.complete&&p.comparison?'<p class="analysis">'+esc(p.comparison)+'</p>'+advancedComparison(p,{icon,esc}):''}
     ${p.complete?studyControls(s):''}
-    ${s.doingPlan?uiButton('plan','Sesión de hoy','clock','inline'):''}
+    ${s.doingPlan?uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','inline'):''}
     ${review}
-    ${!p.personal&&s.challenges.length?uiButton('challenges','Mis retos ('+s.challenges.length+')','target','inline'):''}
+    ${!p.personal&&s.challenges.length?uiButton('challenges',tr('Mis retos','My challenges')+' ('+s.challenges.length+')','target','inline'):''}
   </div>`)
 }
 function materialRow({taken,balance}) {
@@ -368,10 +373,10 @@ function renderGame(s) {
     p.over?uiButton('game','Jugar de nuevo','new',priority):linkButton('analyze','Analizar','search',priority,p.thinking)
   const disabled=p.thinking||p.failed||busy||p.browsing
   const done=p.progress?' · '+p.progress.done+' de '+p.progress.total:''
-  const rival=rivals[p.level-1]
+  const rival=rivals[p.level-1],level=rivalOrder.indexOf(p.level)+1
   update('panel',`<div class="content game">
-    <div class="category">Juegas con ${side(p.color)}<span class="level">${icon('level')}Nivel ${p.level}</span></div>
-    <h1>${p.browsing?'Historial':p.over?'Fin de la partida':p.level<=2?'Contra '+rival:rival}</h1>
+    <div class="category">${tr('Juegas con ','You play ')}${side(p.color)}<span class="level">${icon('level')}${tr('Nivel','Level')} ${level}</span></div>
+    <h1>${p.browsing?tr('Historial','History'):p.over?tr('Fin de la partida','Game over'):level<=3?tr('Contra ','Against ')+rival:rival}</h1>
     <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?'Revisando tu partida'+done:p.analyzing?'Analizando…':p.status)}</p>
     ${review?.html||''}
     ${p.history.length?materialRow(p.material):''}
@@ -398,32 +403,35 @@ function renderGame(s) {
 function renderStats(s) {
   const x=s.stats, sum=x.themes.reduce((a,t)=>a+t.total,0)
   const metrics=[
-    ['Lecciones',x.lessons,'de '+s.lesson.items.length],['Ejercicios',x.solved,'de '+num(sum)],
-    ['A la primera',x.correct,'de '+counted(x.attempts,'intento puntuado','intentos puntuados')],
-    ['Partidas',x.played,x.wins===1?'1 victoria':num(x.wins)+' victorias'],
+    [tr('Lecciones','Lessons'),x.lessons,tr('de ','of ')+s.lesson.items.length],
+    [tr('Ejercicios','Puzzles'),x.solved,tr('de ','of ')+num(sum)],
+    [tr('A la primera','First try'),x.correct,tr('de ','of ')+counted(x.attempts,tr('intento registrado','recorded attempt'),tr('intentos registrados','recorded attempts'))],
+    [tr('Partidas','Games'),x.played,counted(x.wins,tr('victoria','win'),tr('victorias','wins'))],
   ]
   update('progress',`${trainingToday(s,{icon,esc,linkButton,uiButton})}
     ${liveNotice(s.notice)}
     <div class="metrics">${metrics.map(([label,count,sub])=>`<div><span>${label}</span><strong>${num(count)}</strong><small>${sub}</small></div>`).join('')}</div>
     <div class="overview">
       <section class="block">
-        <h2>Ejercicios por tema</h2>
-        ${x.themes.map(t=>`<div class="topic"><span>${esc(t.theme)}</span><progress value="${t.solved}" max="${t.total}" aria-label="${esc(t.theme)}"></progress><span>${num(t.solved)} / ${num(t.total)}</span></div>`).join('')}
+        ${themeProgress(x.themes,{esc,num})}
       </section>
       <div>
         <section class="block">
-          <h2>Mis retos</h2>
-          <p>${s.challenges.length?num(s.challenges.filter(c=>c.review).length)+' para repasar de '+counted(s.challenges.length,'reto guardado','retos guardados')+'.':'Al revisar tus partidas podrás entrenar con tus propias posiciones.'}</p>
-          ${uiButton('challenges','Ver mis retos','target','inline')}
+          <h2>${tr('Mis retos','My challenges')}</h2>
+          <p>${s.challenges.length?num(s.challenges.filter(c=>c.review).length)+tr(' para repasar de ',' due for review out of ')+counted(s.challenges.length,tr('reto guardado','saved challenge'),tr('retos guardados','saved challenges'))+'.':tr('Al revisar tus partidas podrás entrenar con tus propias posiciones.','Review your games to practise positions you played.')}</p>
+          ${uiButton('challenges',tr('Ver mis retos','View my challenges'),'target','inline')}
         </section>
         <section class="block">
-          <h2>Nivel de entrenamiento</h2><strong>${num(x.rating)} puntos</strong>
-          <p>El nivel orienta la selección de ejercicios. Las soluciones equivalentes cuentan. Las pistas y los errores claros pueden restar puntos. Ante una duda del motor, tu nivel se mantiene.</p>
-          <div class="topic"><span>Resueltos tras probar</span><span></span><b>${num(x.retried)}</b></div>
-          <div class="topic"><span>Intentos con pista inicial</span><span></span><b>${num(x.hints)}</b></div>
-          ${x.prior?'<small>En el historial hay '+counted(x.prior,'acierto anterior','aciertos anteriores')+' sin clasificar.</small>':''}
-          <p>Los repasos llegan en 10 minutos si necesitas ayuda o vuelves a intentar. Al acertar a la primera, pasan a 1, 3 y 7 días.</p>
-          ${x.helpedWins?'<small>'+counted(x.helpedWins,'victoria','victorias')+' con ayuda o jugadas deshechas.</small>':''}
+          <h2>${tr('Nivel de entrenamiento','Training rating')}</h2><strong>${num(x.rating)}${tr(' puntos',' points')}</strong>
+          <p>${tr('Solo puntúa el primer intento de un ejercicio nuevo en Evaluar, con Todos los temas y Mi nivel. Una pista o un error claro pueden restar puntos. Si el motor no puede decidir, tu nivel se mantiene.',
+            'Only your first attempt at a new puzzle in Assess mode with All themes and My level counts. A hint or a clear mistake can cost points. If the engine is unsure, your rating stays the same.')}</p>
+          <div class="topic"><span>${tr('Ejercicios evaluados','Rated puzzles')}</span><span></span><b>${num(x.rated)}</b></div>
+          <div class="topic"><span>${tr('Resueltos tras probar','Solved after retrying')}</span><span></span><b>${num(x.retried)}</b></div>
+          <div class="topic"><span>${tr('Intentos con pista inicial','Attempts starting with a hint')}</span><span></span><b>${num(x.hints)}</b></div>
+          ${x.prior?'<small>'+tr('En el historial hay ','Your history includes ')+counted(x.prior,tr('acierto anterior','earlier success'),tr('aciertos anteriores','earlier successes'))+tr(' sin clasificar.',' without a classification.')+'</small>':''}
+          <p>${tr('Los repasos ajustan tu calendario sin cambiar tu nivel. Vuelven a los 10 minutos si necesitas ayuda o reintentas. Al acertar a la primera, pasan a 1, 3 y 7 días.',
+            'Reviews update your schedule without changing your rating. They return after 10 minutes if you need help or retry. First-try success spaces them out to 1, 3 and 7 days.')}</p>
+          ${x.helpedWins?'<small>'+counted(x.helpedWins,tr('victoria','win'),tr('victorias','wins'))+tr(' con ayuda o jugadas deshechas.',' with help or takebacks.')+'</small>':''}
         </section>
         <section class="block">
           <h2>Datos de estudio</h2>
@@ -456,14 +464,15 @@ function game() {
   const p=state.play
   const choices=['w','b'].map(c=>`<label class="choice"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''}>
     <span><i class="disk ${c}"></i>${c==='w'?'Blancas':'Negras'}</span></label>`)
-  const options=rivals.map((title,i)=>`<option value="${i+1}" ${i+1===p.level?'selected':''}>${i+1} · ${title}</option>`)
-  showDialog('game','Nueva partida',`<form id="new-game">
-    <fieldset><legend>Juega con</legend><div class="colors">${choices.join('')}</div></fieldset>
-    <label for="level">Elige rival</label>
-    ${select('level','Dificultad',options.join('')).replace('<select ','<select id="level" ')}
-    <small>Aprendiz y Aficionado son rivales locales de iniciación. Desde el nivel 3 juegas con Stockfish.</small>
-    ${!p.over&&p.history.length?'<p>La partida actual se cerrará al empezar la nueva.</p>':''}
-    <button class="primary" type="submit">Empezar partida</button></form>`)
+  const options=rivalOrder.map((id,i)=>`<option value="${id}" ${id===p.level?'selected':''}>${i+1} · ${esc(rivals[id-1])}</option>`)
+  showDialog('game',tr('Nueva partida','New game'),`<form id="new-game">
+    <fieldset><legend>${tr('Juega con','Play as')}</legend><div class="colors">${choices.join('')}</div></fieldset>
+    <label for="level">${tr('Elige rival','Choose an opponent')}</label>
+    ${select('level',tr('Dificultad','Difficulty'),options.join('')).replace('<select ','<select id="level" ')}
+    <small>${tr('Los tres primeros rivales son de iniciación. Desde el nivel 4 juegas con Stockfish.',
+      'The first three opponents are for beginners. From level 4 onwards you play against Stockfish.')}</small>
+    ${!p.over&&p.history.length?'<p>'+tr('La partida actual se cerrará al empezar la nueva.','Starting a new game will end the current one.')+'</p>':''}
+    <button class="primary" type="submit">${tr('Empezar partida','Start game')}</button></form>`)
 }
 function promote() {
   const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="${pieceArt[state.board.turn+p]}" alt="">${names[p]}</button>`)
@@ -508,13 +517,13 @@ function replay() {
 }
 function plan() {
   const actions=state.plan.map((task,i)=>{
-    const detail=task.done?'Completado':task.type==='lesson'?state.lesson.items[task.index].title:
-      task.type==='tactics'&&state.stats.due?'Primero, tus repasos':task.detail||'Jugada de tu partida'
+    const detail=task.done?tr('Completado','Completed'):task.type==='lesson'?state.lesson.items[task.index].title:
+      task.type==='tactics'&&state.stats.due?tr('Primero, tus repasos','Reviews first'):task.detail||tr('Jugada de tu partida','Move from your game')
     return `<button data-task="${task.type}" ${task.done?'disabled':''}>
-      <span class="index">${task.done?icon('check'):i+1}</span><span>${esc(task.title)}<small>${esc(detail)}</small></span></button>`
+      <span class="index">${task.done?icon('check'):task.type==='personal'?icon('target'):i+1}</span><span>${esc(task.title)}<small>${esc(detail)}</small></span></button>`
   })
-  showDialog('plan','Sesión de hoy',`<p>${state.plan.every(t=>t.done)?'¡Sesión completada! Mañana tendrás un nuevo plan.':
-    'Unos diez minutos de práctica. Puedes elegir por dónde empezar.'}</p><div class="lessons daily">${actions.join('')}</div>`)
+  showDialog('plan',tr('Sesión de hoy','Today’s session'),`<p>${state.plan.every(t=>t.done)?tr('¡Sesión completada! Mañana tendrás un nuevo plan.','Session complete! A new plan will be ready tomorrow.'):
+    tr('Unos diez minutos de práctica. Puedes elegir por dónde empezar.','Around ten minutes of practice. Start wherever you like.')}</p><div class="lessons daily">${actions.join('')}</div>`)
 }
 export function preferences() {
   return {finish,quality,audio:audioOn,view:use3d?'3d':'2d'}
@@ -611,6 +620,8 @@ function initialize() {
       if(modal.open) modal.close()
       send('challenge',Number(data.challenge))
       revealActivity()
+    } else if(data.track) {
+      send('track',data.track)
     } else if(data.view) {
       chooseView(data.view)
     } else if(data.mode) {
@@ -698,8 +709,7 @@ export function render(s,dispatch) {
     if(s.trainer.open) update('panel',trainerPanel(s,{icon,esc,uiButton,linkButton}))
     const activity=play?s.play.status:s.mode==='learn'
       ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
-      :over?s.puzzle.explanation:s.puzzle.hint||(s.puzzle.mateGoal?'Mate en una':s.puzzle.personal?'Encuentra la mejora':
-        s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':themeLabel(s.puzzle.theme))
+      :over?s.puzzle.explanation:s.puzzle.hint||puzzleTask(s.puzzle).title
     const working=s.trainer.busy?'Comprobando la posición…':s.play.reviewing?'Revisando tu partida…':s.puzzle.assessing?'Comprobando tu alternativa…':s.puzzle.checking?'Comprobando la posición…':
       s.analyzing||s.comparing?'Calculando con Stockfish…':''
     byId('arena-brief').textContent=s.notice?.text || working || s.trainer.report?.text || s.analysis || activity

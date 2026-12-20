@@ -1,4 +1,6 @@
 import { Chess } from './vendor/chess.js'
+import { automaticEnd, standard } from './game.js'
+import { tr } from './language.js'
 
 // Dos rivales locales sin motor ni estimación de Elo. Los valores sirven para
 // elegir jugadas plausibles y nunca se muestran como evaluación de la posición.
@@ -9,7 +11,7 @@ const defaults = {
 }
 
 function checkAbort(signal) {
-  if (signal?.aborted) throw new DOMException('Turno cancelado.', 'AbortError')
+  if (signal?.aborted) throw new DOMException(tr('Turno cancelado.','Turn cancelled.'), 'AbortError')
 }
 
 function pause(ms, signal) {
@@ -21,7 +23,7 @@ function pause(ms, signal) {
     }, ms)
     function cancel() {
       clearTimeout(timer)
-      reject(new DOMException('Turno cancelado.', 'AbortError'))
+      reject(new DOMException(tr('Turno cancelado.','Turn cancelled.'), 'AbortError'))
     }
     signal?.addEventListener('abort', cancel, { once:true })
   })
@@ -91,7 +93,7 @@ export async function beginnerMove(board, level, {
   checkAbort(signal)
   if (![1,2].includes(level) || !Number.isFinite(delayMs) || delayMs<0 ||
       !Number.isFinite(errorRate) || errorRate<0 || errorRate>1 || typeof rng!=='function') {
-    throw new TypeError('Parámetros del rival local inválidos.')
+    throw new TypeError(tr('Parámetros del rival local inválidos.','Invalid local opponent settings.'))
   }
   const position = new Chess(board.fen())
   if (delayMs) await pause(delayMs, signal)
@@ -121,4 +123,26 @@ export async function beginnerMove(board, level, {
   // (por ejemplo, dar jaque) sin calcular su coste táctico.
   const others = choices.slice(1).sort((a,b) => b.purpose-a.purpose)
   return {bestmove:others[0].move}
+}
+
+// Level 8 mixes a careful amateur with Stockfish Starter. Level 9 uses
+// Stockfish's own variation between Starter (skill 0) and Basic (skill 4).
+export async function bridgeReply(engine, play, signal, {rng=Math.random,delayMs=420}={}) {
+  checkAbort(signal)
+  const {level,b,positionId}=play
+  if (level!==8 && level!==9) throw new TypeError(tr('Rival inválido.','Invalid opponent.'))
+  if (play.over || automaticEnd(b,play.keys)) return {bestmove:null}
+  const fen=b.fen()
+  const legal=b.moves({verbose:true})
+  const mate=legal.find(m=>m.san.endsWith('#'))
+  if (mate || legal.length===1) return {bestmove:(mate||legal[0]).lan}
+  const reply=level===8 && rng()<0.55
+    ? await beginnerMove(b,2,{signal,rng,delayMs,errorRate:0.04})
+    : await engine.search(standard,{level:level===8?0:2,ms:level===8?120:180,
+        signal,gameId:positionId,moves:play.moves.slice()})
+  checkAbort(signal)
+  if (play.over || play.positionId!==positionId || play.b.fen()!==fen)
+    throw new DOMException(tr('La posición ha cambiado.','The position has changed.'),'AbortError')
+  if (!legal.some(m=>m.lan===reply?.bestmove)) throw Error(tr('Respuesta ilegal del rival.','Illegal opponent move.'))
+  return {bestmove:reply.bestmove}
 }

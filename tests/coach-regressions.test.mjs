@@ -10,7 +10,7 @@ import { standard } from '../dist/game.js'
 import { lessons } from '../dist/lessons.js'
 import { attackedPieces, explainChoice } from '../dist/move-review.js'
 import { decode, fresh, schedule } from '../dist/profile.js'
-import { addChallenges, rivals } from '../dist/sessions.js'
+import { addChallenges, rivals, rivalOrder } from '../dist/sessions.js'
 import { firstReview, todayTraining } from '../dist/study-session.js'
 import { dailyPlan } from '../dist/training.js'
 
@@ -146,7 +146,7 @@ test('Los niveles de Stockfish llegan al motor en orden creciente y con más tie
     return {bestmove:'e2e4'}
   }}
   const app=academy({lessons,puzzles,engine,render(){}})
-  const levels=rivals.map((title,i)=>title.startsWith('Stockfish')?i+1:null).filter(Boolean)
+  const levels=rivalOrder.filter(id=>rivals[id-1].startsWith('Stockfish'))
   assert(levels.length>=5)
   for(const level of levels) {
     app.dispatch('newGame',{color:'b',level})

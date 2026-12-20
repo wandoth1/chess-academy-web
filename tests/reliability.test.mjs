@@ -65,7 +65,7 @@ test('El desvío sobrevive a reiniciar y restaurar hasta completar el ejercicio'
   assert.deepEqual(other.profile.exploring,[])
 })
 test('Un fallo de mate resta una sola vez. Las pistas y repetir antes de tiempo respetan el calendario',()=>{
-  const ui=start()
+  const ui=start(mate,{profile:{...fresh(),track:'assess'}})
   ui.play('e5c7')
   assert.equal(ui.view.stats.rating,787)
   ui.act('hint')
@@ -444,7 +444,7 @@ test('El plan diario salta los retos sin confirmar y conserva su calendario',asy
   assert.equal(profile.challenges[1].stage,1)
 })
 test('Defiende f7 y DPNxl avisan del mate exacto y el fallo computa una sola vez',()=>{
-  const ui=start(puzzles.find(p=>p.id==='DPNxl'))
+  const ui=start(puzzles.find(p=>p.id==='DPNxl'),{profile:{...fresh(),track:'assess'}})
   ui.act('lesson',lessons.findIndex(l=>l.id==='defensa-pastor'))
   const before=ui.view.fen
   ui.play('g8f6')
@@ -555,7 +555,7 @@ test('En ejercicios, una alternativa equivalente puntúa y un error confirmado s
       assert.equal(fen,base.fen())
       return {bestmove:searchmove,depth:13,pv:[searchmove],score:{type:'cp',value:110-(searchmove===alt.lan?delta:0)}}
     }
-    const ui=start(p,{engine:{search}})
+    const ui=start(p,{engine:{search},profile:{...fresh(),track:'assess'}})
     ui.play(alt.lan)
     await tick()
     assert.equal(ui.view.puzzle.complete,ok)

@@ -1,4 +1,4 @@
-import {tr} from './language.js'
+import {tr,themeLabel} from './language.js'
 
 // Selection, orientation and notices can change without changing the analysis.
 // The same FEN in a new game or a different exercise is a new presentation.
@@ -51,11 +51,63 @@ export function reviewOutcome(s,{esc,icon}) {
 }
 
 export function puzzleSource(p,{esc,num}) {
+  if(p.assessment&&!p.complete) return ''
   if(p.personal) return esc(tr('Jugaste ','You played ')+p.played+tr('. Vuelve a intentarlo sin cambiar tu partida.','. Try again without changing your game.'))
   const label=tr('Ver el ejercicio en Lichess (se abre en otra pestaña)','View puzzle on Lichess (opens in a new tab)')
   const link=/^[A-Za-z0-9]{5}$/.test(p.id??'')?
     `<a class="puzzle-source" href="https://lichess.org/training/${p.id}" target="_blank" rel="noopener noreferrer" aria-label="${label}">Lichess</a>`:'Lichess'
   return link+' · '+num(p.rating)+tr(' puntos',' points')
+}
+
+// Keep the panel, trainer and expanded board in sync. A rated attempt may
+// already have been counted before the student reaches the end of the line.
+export function puzzleTask(p) {
+  if(p.unverified) return {title:tr('Posición guardada','Saved position'),goal:''}
+  const best=tr('Encuentra la mejor continuación.','Find the best continuation.')
+  if(p.assessment&&!p.complete) return {title:tr('Evaluación','Assessment'),goal:best}
+  const mateInOne=p.mateGoal||p.theme==='Mate en 1'||(p.theme==='Mate en 2'&&p.step===1&&!p.complete)
+  const title=p.mateGoal?tr('Mate en una','Mate in one'):p.personal?tr('Encuentra la mejora','Find an improvement'):
+    p.theme==='Mate en 2'&&mateInOne?tr('Ahora, mate en una','Now mate in one'):themeLabel(p.theme)
+  const goal=p.complete?p.explanation:
+    mateInOne?tr('Da mate en una jugada.','Checkmate in one move.'):
+    p.personal?tr('Busca una mejora sobre tu jugada de la partida.','Find a better move than the one you played.'):
+    p.theme==='Mate en 2'?tr('Fuerza el mate en dos jugadas.','Force checkmate in two moves.'):best
+  return {title,goal}
+}
+
+export function puzzleNote(p,doingPlan) {
+  if(p.complete||p.assessing||p.unverified) return ''
+  if(p.rated) return tr('Tu primer intento puntúa. Si pides una pista, baja tu nivel.','Your first attempt counts. Asking for a hint lowers your rating.')
+  if(p.free) return tr('Práctica libre. Tu nivel y tus repasos no cambian.','Free practice. Your rating and review schedule stay the same.')
+  if(p.personal) return p.assisted?'':tr('Al pedir una pista, este reto quedará para repasar.','If you ask for a hint, this challenge will be scheduled for review.')
+  if(p.review) return tr('El repaso ajusta tu calendario. Las pistas no restan puntos.','Reviews adjust your schedule. Hints cost no points.')
+  if(p.assessment) return tr('Puedes terminar el ejercicio sin que vuelva a cambiar tu nivel.','Finish this puzzle without further changes to your rating.')
+  if(doingPlan) return tr('La sesión de hoy no cambia tu nivel.','Today’s session does not affect your rating.')
+  if(p.track==='assess') {
+    if(p.filter!=='Todos'||p.band!=='auto') return tr('Para puntuar, elige Todos los temas y Mi nivel.','To count towards your rating, select All themes and My level.')
+    return tr('Solo puntúan los ejercicios nuevos.','Only new puzzles count towards your rating.')
+  }
+  return tr('Practica con pistas sin cambiar tu nivel.','Practise with hints without changing your rating.')
+}
+
+export function trackControl(p) {
+  const choices=[['learn',tr('Aprender','Learn')],['assess',tr('Evaluar','Assess')]]
+  return `<div class="puzzle-track" role="group" aria-label="${tr('Modo de ejercicios','Puzzle mode')}">
+    ${choices.map(([id,label])=>`<button type="button" data-track="${id}" aria-pressed="${id===p.track}"${p.assessing?' disabled':''}>${label}</button>`).join('')}
+  </div>`
+}
+
+export function themeProgress(themes,{esc,num}) {
+  return `<h2 id="theme-progress">${tr('Ejercicios por tema','Puzzles by theme')}</h2>
+    <p>${tr('Dominas un ejercicio cuando vuelves a resolverlo sin ayuda en un repaso posterior.',
+      'You master a puzzle when you solve it without help in a later review.')}</p>
+    <table class="theme-progress" aria-labelledby="theme-progress">
+      <thead><tr><th scope="col">${tr('Tema','Theme')}</th><th scope="col">${tr('Resueltos','Solved')}</th><th scope="col">${tr('Dominados','Mastered')}</th></tr></thead>
+      <tbody>${themes.map(t=>`<tr>
+        <th scope="row">${esc(themeLabel(t.theme))}<progress aria-hidden="true" value="${t.solved}" max="${t.total}"></progress></th>
+        <td>${num(t.solved)} / ${num(t.total)}</td><td>${num(t.mastered)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`
 }
 
 function sameDay(a,b) {
