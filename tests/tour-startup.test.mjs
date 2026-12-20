@@ -132,13 +132,58 @@ for(const missing of ['tour.js','tour-state.js']) {
   })
 }
 
+test('La primera pantalla es Jugar, incluso con una lección guardada y una partida a medias',async t=>{
+  const {fresh}=await import('../dist/profile.js')
+  const saved=fresh()
+  saved.match={color:'b',level:2,moves:['d2d4'],helped:false,claimed:false}
+  saved.bookmark={mode:'learn',id:'primera-jugada',step:0,hints:1,flipped:false,personal:false}
+  const ui=await boot(t,{saved})
+  ui.release()
+  await ui.ready
+  const f=ui.fixture
+  assert.equal(f.state.mode,'play')
+  assert.deepEqual(f.state.play.history,['d4'])
+  assert.equal(f.state.play.color,'b')
+  assert.equal(f.state.board.turn,'b')
+  f.act('mode','learn')
+  assert.equal(f.state.lesson.hints,1)
+  assert.equal(f.state.lesson.items[f.state.lesson.index].id,'primera-jugada')
+  f.act('mode','play')
+  assert.deepEqual(f.state.play.history,['d4'])
+})
+
+test('Al recargar con el rival al turno, continúa la partida y vuelve el turno del alumno',{timeout:5000},async t=>{
+  const {fresh}=await import('../dist/profile.js')
+  const saved=fresh()
+  saved.match={color:'w',level:1,moves:['e2e4'],helped:false,claimed:false}
+  const ui=await boot(t,{saved})
+  assert.equal(ui.fixture.state.mode,'play')
+  ui.release()
+  await ui.ready
+  await t.waitFor(()=>assert.equal(ui.fixture.state.play.history.length,2))
+  assert.equal(ui.fixture.state.board.turn,'w')
+  assert.equal(ui.fixture.state.play.thinking,false)
+  assert.equal(ui.fixture.state.play.history[0],'e4')
+})
+
+for(const mode of ['learn','puzzles','progress']) {
+  test('Cambiar idioma conserva la sección '+mode,async t=>{
+    const ui=await boot(t,{lang:'en',hash:'#resume-'+mode})
+    assert.equal(ui.fixture.state.mode,mode)
+    ui.release()
+    await ui.ready
+    assert.equal(ui.fixture.options.blocked,true)
+  })
+}
+
 for(const action of ['idle','board','WebMCP','early replay','resume']) {
   test('Importación lenta de la visita sin interrumpir al alumno · '+action,{timeout:6000},async t=>{
     const ui=await boot(t,{hash:action==='resume'?'#resume-play':''})
     const {fixture,tools}=ui
     assert.equal(fixture.options,undefined)
     const note={hidden:true}
-    if(action==='board') fixture.act('mode','play')
+    assert.equal(fixture.state.mode,'play')
+    if(action==='board') fixture.act('square','e2')
     if(action==='WebMCP') await tools.get('chess_get_position')({})
     if(action==='early replay') {
       ui.click(note)

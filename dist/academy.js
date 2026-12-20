@@ -14,7 +14,7 @@ import {analysisLayers} from './analysis-layers.js'
 import {rememberStudy,nextLesson,todayTraining,firstReview,continuation,isReview,bookmarks} from './study-session.js'
 
 export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,initialNotice=null,
-  recovery,blocked=false}) {
+  recovery,blocked=false,initialMode}) {
   const themes = ['Todos',...new Set(puzzles.map(p=>p.theme))]
   const challengeNotes=new WeakMap()
   const unconfirmed=new WeakSet()
@@ -422,6 +422,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function refresh() {
     revision++
     checkpoint()
+    return resumeActivity()
+  }
+  function resumeActivity() {
     if(needsCheck() && !job && !puzzle.failed) {
       return verifyCard().catch(()=>{})
     } else if(mode==='play'&&!preview&&!job&&!play.over&&!play.failed&&play.color!==play.b.turn()) {
@@ -970,10 +973,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
   }
   initStudy()
-  mode=profile.bookmark?.mode??'learn'
-  resumed(profile.bookmark)
-  if(needsCheck()) verifyCard().catch(()=>{})
-  else show()
+  mode=initialMode??profile.bookmark?.mode??'learn'
+  resumed(bookmarks(profile).find(mark=>mark.mode===mode))
+  // Opening the page must not create or replace a study bookmark.
+  resumeActivity()
   function updateTime() {
     syncClock(profile)
     if(!restoring && clockAdjusted(profile)) save()

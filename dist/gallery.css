@@ -192,7 +192,7 @@ body.expanded { overflow:hidden }
 .gallery-mode #work .lesson-feedback.error { background:#432827; color:#ffcec4 }
 /* On stacked screens keep the reason next to the board, above the controls. */
 @media (max-width:880px) and (orientation:portrait), (max-width:880px) and (height>34rem), (width<40rem) {
-  body:not(.expanded) #work:has(#arena-brief.lesson-feedback) {
+  body:not(.expanded,.board-full) #work:has(#arena-brief.lesson-feedback) {
     grid-template-areas:"meta" "board" "brief" "tools" "panel"
   }
   body:not(.expanded) #arena-brief.lesson-feedback { display:block; grid-area:brief; font-size:1rem }
@@ -234,4 +234,156 @@ body.expanded { overflow:hidden }
   }
   .expanded #tools { flex-direction:column; gap:.75rem; align-items:flex-start }
   .expanded #arena-brief { height:auto; max-height:100%; text-align:left }
+}
+
+/* The castle is a third view of the same board. */
+.switch-view [data-view=immersive] { white-space:nowrap; padding-inline:.62rem }
+
+.immersive-mode #gallery { grid-template-rows:minmax(0,1fr) auto; background:#141516 }
+.immersive-mode .camera-controls { display:none }
+.immersive-mode #scene { cursor:move }
+.immersive-mode #scene.hit { cursor:pointer }
+.immersive-mode #scene.ready { cursor:grab }
+.immersive-mode #scene.holding { cursor:grabbing }
+.castle-panel { color:#f5e6ca; background:linear-gradient(180deg,#201f20,#17181b); border-top:1px solid #b5986554 }
+.castle-panel button { color:inherit; border-radius:.55rem; font-weight:600; padding:.45rem .72rem; white-space:nowrap; font-size:.875rem; min-height:2.5rem }
+.castle-panel button:hover { background:#ffffff14 }
+.castle-panel button:focus-visible { outline:2px solid #ffdc94; outline-offset:-2px }
+.castle-cameras { display:flex; align-items:center; justify-content:center; gap:.3rem; padding:.35rem }
+.castle-panel button[aria-pressed=true] { color:#231a13; background:#f6d69d }
+.castle-panel svg { fill:none; stroke:currentColor; stroke-width:1.8; width:1.15rem; height:1.15rem; stroke-linecap:round; stroke-linejoin:round }
+.castle-help { text-align:center; font-size:.8rem; color:#d5c9b6; padding:0 .25rem .4rem }
+.castle-label { position:absolute; top:0; left:0; background:#100e10ed; border:1px solid #e6bc7c80; color:#ffe7bd; font-weight:650; font-size:.85rem; padding:.28rem .6rem; border-radius:.5rem; pointer-events:none }
+.castle-walk { display:none; justify-content:center; gap:.18rem; padding:0 .25rem .35rem }
+.castle-walk button { flex:1; max-width:3.25rem; font-size:1.15rem; background:#ffffff10; touch-action:none }
+.castle-walk button:active { background:#895b35 }
+.castle-leave,.castle-recover,.castle-info { display:none }
+@container (max-width:25rem) {
+  .castle-cameras { gap:0; padding:.2rem }
+  .castle-cameras button { padding-inline:clamp(.24rem,1.8cqw,.6rem); font-size:.82rem }
+  .castle-help { display:none }
+}
+@media (any-pointer:coarse) {
+  .castle-walk:not([hidden]) { display:flex }
+  .castle-help { display:none }
+}
+@media (any-pointer:coarse) and (max-width:880px) and (orientation:portrait) {
+  .immersive-mode:not(.expanded) #stage:has(.castle-walk:not([hidden])) { aspect-ratio:.83 }
+}
+body.castle-full { overflow:hidden }
+.castle-full #stage { position:fixed; inset:0; width:100%; height:100dvh; aspect-ratio:auto; z-index:12 }
+.castle-full #stage #gallery { margin:0; height:100%; border-radius:0; grid-template-rows:100% }
+.castle-full .castle-panel { position:absolute; inset:0; background:none; border:0; pointer-events:none }
+.castle-full .castle-cameras,.castle-full .castle-help { display:none }
+.castle-full .castle-leave { position:absolute; top:max(.6rem,env(safe-area-inset-top)); left:max(.6rem,env(safe-area-inset-left)); display:flex; background:#11131bdd; border:1px solid #f4d6a957; pointer-events:auto }
+.castle-full .castle-walk { position:absolute; bottom:max(.4rem,env(safe-area-inset-bottom)); inset-inline:0; pointer-events:none }
+.castle-full .castle-walk button { pointer-events:auto; background:#121720d9 }
+.castle-full :is(.mast,#tools,#meta,#panel,#arena-brief,#tour-invite,#storage-alert,.skip) { visibility:hidden }
+.castle-full .castle-recover { display:flex; position:absolute; right:max(.6rem,env(safe-area-inset-right)); top:max(.6rem,env(safe-area-inset-top)); background:#11131bdd; border:1px solid #f4d6a957; border-radius:.6rem; pointer-events:auto }
+.castle-full .castle-info:not(:empty) { display:block; position:absolute; top:max(.6rem,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); padding:.55rem .8rem; border-radius:.6rem; font-size:.9rem; width:max-content; max-width:min(36rem,100% - 25rem); color:#fff1d7; background:#11131bd9; overflow:auto; max-height:5rem; pointer-events:auto }
+@media (max-width:45rem) {
+  .castle-full .castle-info:not(:empty) { top:calc(max(.6rem,env(safe-area-inset-top)) + 2.85rem); max-width:95%; padding:.3rem .6rem; max-height:3.3rem; font-size:.82rem }
+}
+/* Keep the far rank playable on short screens, even with a long lesson prompt. */
+@media (max-height:34rem) and (min-aspect-ratio:3/2) {
+  .castle-full .castle-info:not(:empty) {
+    --edge:max(.6rem,env(safe-area-inset-left));
+    top:calc(max(.6rem,env(safe-area-inset-top)) + 2.85rem); left:var(--edge); transform:none;
+    max-width:clamp(5.5rem,50vw - 50dvh - var(--edge) - .6rem,16rem);
+    max-height:calc(100dvh - 8rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding:.4rem .5rem; font-size:.82rem; overflow-wrap:anywhere
+  }
+}
+@media (max-height:34rem) and (aspect-ratio < 3/2) {
+  .castle-full #gallery:has(.castle-info:not(:empty)) { padding-top:calc(max(.6rem,env(safe-area-inset-top)) + 6.15rem) }
+}
+
+/* The square 2D board scales to the shorter edge without stretching the files or ranks. */
+:is(.castle-full,.board-full.gallery-mode) #scene-status { bottom:4.5rem }
+.game-screen { display:flex; align-items:center; gap:.6rem; min-height:2.75rem; cursor:pointer }
+.game-screen input { accent-color:var(--grass); width:1.15rem; height:1.15rem; margin:0 }
+.window-button {
+  flex:none; height:2.55rem; padding:0 .72rem; gap:.4rem;
+  font-size:.875rem; white-space:nowrap; color:#134c3c; background:#dceee4;
+  border:1px solid #bcd9cd
+}
+.window-button .icon { width:1.16rem; height:1.16rem }
+.window-button:hover { background:#c9e6d9 }
+.gallery-mode .window-button { background:#234346; color:#cefff2; border-color:#49706c }
+.gallery-mode .window-button:hover { background:#305457 }
+.immersive-mode .window-button { background:#f4d59e; color:#302318; border-color:#edc782 }
+.immersive-mode .window-button:hover { background:#ffe5b8 }
+@container (max-width:47rem) {
+  .controls { gap:0 }
+  .controls .switch-view .icon { display:none }
+  .controls .switch-view button { padding-inline:.48rem }
+  .controls .switch-view { margin-right:0 }
+  .controls .tool { width:2.22rem }
+  .window-button { padding-inline:.55rem; font-size:.84rem }
+}
+@container (max-width:38rem) {
+  .controls .tool { min-width:2rem; width:2.1rem }
+  .controls .switch-view button { padding-inline:.34rem; min-width:2.1rem }
+  .tools .turn,.tools .section { gap:.28rem; font-size:.92rem; line-height:1.28 }
+  .tools .section .icon { display:none }
+  .window-button { gap:.3rem; padding-inline:.45rem }
+}
+@container (max-width:34.875rem) {
+  .window-button span { display:none }
+  .window-button { width:2.5rem; padding:0 }
+}
+@container (max-width:30rem) {
+  .controls { --tap:clamp(1.9rem,(100cqw - 11.6rem) / 7,2.7rem) !important; flex-wrap:nowrap }
+  .controls .tool,.controls .window-button { width:var(--tap); min-width:var(--tap) }
+  .controls .switch-view { padding:2px; gap:0 }
+  .controls .switch-view button { min-width:var(--tap); padding-inline:0 }
+  .controls .switch-view [data-view=immersive] { font-size:.8rem; padding-inline:.3rem }
+}
+@container (max-width:24rem) {
+  .controls .switch-view [data-view=immersive] span { display:none }
+  .controls .switch-view [data-view=immersive] .icon { display:block; width:1.2rem; height:1.2rem }
+  .controls { --tap:clamp(1.55rem,(100cqw - 4.65rem) / 8,2.65rem) !important }
+  .tools .section { font-size:.79rem }
+  .controls .switch-view [data-view=immersive] { padding:0 }
+}
+body.board-full { overflow:hidden }
+.board-full :is(.mast,#tour-invite,#storage-alert,#meta,#panel,.skip),
+.board-full #tools > :not(.controls),.board-full #tools .controls > :not(.window-button) { display:none }
+body.board-full #work {
+  position:fixed; z-index:12; inset:0; width:100%; height:100dvh;
+  display:grid; grid-template-columns:7rem minmax(0,1fr) 7rem;
+  grid-template-areas:"tools brief ." "board board board";
+  grid-template-rows:auto minmax(0,1fr); gap:0; margin:0; padding:0;
+  background:var(--paper)
+}
+body.board-full.gallery-mode #work { background:#09191e }
+.board-full #tools {
+  padding:.42rem; padding-top:max(.42rem,env(safe-area-inset-top));
+  padding-left:max(.42rem,env(safe-area-inset-left)); align-items:start
+}
+.board-full #tools .window-button { width:auto; padding-inline:.78rem; min-width:0 }
+.board-full #tools .window-button span { display:inline }
+.board-full #arena-brief {
+  display:block; grid-area:brief; justify-self:center; align-self:center;
+  text-align:center; font-size:.98rem; line-height:1.35; max-width:56rem;
+  padding:.36rem .55rem; margin:0; height:auto; max-height:18dvh;
+  overflow:auto; overflow-wrap:anywhere; scrollbar-width:thin
+}
+body.board-full #stage { aspect-ratio:auto; align-self:stretch; min-height:0; container-type:size }
+.board-full:not(.gallery-mode) #board {
+  position:absolute; inset:0; margin:auto; border-radius:0; transform:none;
+  width:min(100cqw,100cqh); height:min(100cqw,100cqh)
+}
+.board-full #stage #gallery { height:100%; margin:0; border-radius:0 }
+:is(.board-full,.castle-full).gallery-mode #board { height:100%; aspect-ratio:auto }
+@media (max-width:38rem) {
+  body.board-full #work { grid-template-columns:6.25rem minmax(0,1fr); grid-template-areas:"tools brief" "board board" }
+  .board-full #arena-brief { font-size:.89rem; text-align:left }
+}
+@media (min-width:calc(100dvh + 16rem)) {
+  body.board-full:not(.gallery-mode) #work {
+    grid-template-columns:minmax(0,1fr) 100dvh minmax(0,1fr);
+    grid-template-areas:"tools board ." "brief board ."
+  }
+  .board-full:not(.gallery-mode) #arena-brief { align-self:start; max-height:calc(100dvh - 4rem); text-align:left; padding-inline:1rem }
 }

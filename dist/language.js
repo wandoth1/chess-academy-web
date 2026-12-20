@@ -34,7 +34,7 @@ export function translatePage() {
   if(!document.documentElement) return
   document.documentElement.lang=language
   if(language!=='en') return
-  document.title='Chess Academy Web · Learn chess'
+  document.title='Chess Academy · Learn chess'
   const attr=(selector,name,value)=>document.querySelector(selector)?.setAttribute(name,value)
   attr('meta[name=description]','content','Learn chess on the board through lessons, tactics and games. Your progress stays in this browser.')
   for(const [selector,label] of Object.entries({

@@ -394,7 +394,6 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .mast-actions { gap:.4rem }
 }
 @media (max-width: 970px) {
-  .web-edition { display:none }
   .wordmark { font-size:1.15rem }
   .overview { grid-template-columns: 1fr 1fr; gap:1rem }
 }
@@ -529,7 +528,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .mast-inner { width:min(72rem,100% - 2rem); height:var(--header); display:flex; gap:.65rem; justify-content:space-between }
   .mast .wordmark { font-size:1.12rem }
   .mast .wordmark img { width:2rem; height:2rem }
-  .mast .web-edition,.mast nav .icon { display:none }
+  .mast nav .icon { display:none }
   .mast nav { display:flex; height:100%; border:0; gap:1.1rem; padding:0; background:transparent }
   .mast nav button { font-size:.91rem; min-height:auto; width:auto }
   .mast nav button[aria-current]::after { top:auto; left:0; right:0; bottom:-1px }

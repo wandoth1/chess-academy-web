@@ -43,7 +43,7 @@ async function setup(t,options={}) {
   const get=()=>state
   const local=new Map(),storage={getItem:k=>local.get(k),setItem:(k,v)=>local.set(k,v),removeItem:k=>local.delete(k)}
   const writes=[]
-  const app=academy({lessons,puzzles,profile,store:{write:value=>writes.push(value)},render:s=>{state=s}})
+  const app=academy({lessons,puzzles,profile,initialMode:options.initialMode,store:{write:value=>writes.push(value)},render:s=>{state=s}})
   const globals={document:d,window:win,localStorage:storage,sessionStorage:undefined,
     requestAnimationFrame:cb=>{frame=cb;return 1},cancelAnimationFrame:()=>{frame=null}}
   for(const [name,value] of Object.entries(globals)) {
@@ -108,6 +108,20 @@ async function setup(t,options={}) {
       assert.equal(modal.style.maxHeight,'492px')
     },toggle,box}
 }
+
+test('Jugar al entrar deja el tablero libre y permite abrir la visita y elegir una lección',async t=>{
+  const f=await setup(t,{initialMode:'play'})
+  assert.equal(f.modal.open,false)
+  assert.equal(f.invite.hidden,false)
+  assert.equal(f.get().mode,'play')
+  f.replay()
+  await f.full()
+  f.click('level','regular')
+  assert.equal(f.writes.length,0)
+  f.click('go')
+  assert.equal(f.get().mode,'learn')
+  assert.equal(lessons[f.get().lesson.index].id,'doble')
+})
 
 for(const [level,id] of Object.entries({new:'primera-jugada',rules:'sin-defensa',regular:'doble',advanced:'doble-jaque'})) {
   test('Empezar lección abre y guarda exactamente la recomendada · '+level,async t=>{

@@ -16,7 +16,7 @@ export function newMatch({color,level,moves=[],helped=false,claimed=false}) {
       !Array.isArray(moves) || moves.length>1200 || typeof helped!=='boolean' || typeof claimed!=='boolean')
     throw Error(tr('Partida no válida','Invalid game'))
   const s={...createBoard(),color,level,flipped:color==='b',helped,claimed}
-  s.b.setHeader('Event','Chess Academy Web')
+  s.b.setHeader('Event','Chess Academy')
   const opponent=level<=2||level>=8?rivals[level-1]:'Stockfish 18'
   const student=tr('Estudiante','Student')
   s.b.setHeader('White',color==='w'?student:opponent)

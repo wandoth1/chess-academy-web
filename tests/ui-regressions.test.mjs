@@ -95,6 +95,92 @@ async function activity(t,profile=fresh(),get=page(t)) {
   return {app,get,click,move,get state(){return state},get panel(){return get('panel').innerHTML}}
 }
 
+test('Jugar solicita pantalla completa nativa y vuelve al tablero al salir desde el navegador',async t=>{
+  const ui=await activity(t)
+  const modes=new Set()
+  document.body.classList={
+    contains:name=>modes.has(name),
+    toggle(name,on){if(on)modes.add(name);else modes.delete(name)}
+  }
+  let requests=0,exits=0
+  document.documentElement={async requestFullscreen(){
+    requests++
+    document.fullscreenElement=this
+    document.dispatchEvent(new Event('fullscreenchange'))
+  }}
+  document.exitFullscreen=async()=>{
+    exits++
+    document.fullscreenElement=null
+    document.dispatchEvent(new Event('fullscreenchange'))
+  }
+  ui.click({mode:'play'})
+  ui.click({square:'d2'})
+  const initial=ui.state.version
+  const toggle=()=>ui.click({ui:'fullscreen'})
+  toggle()
+  await tick()
+  assert.equal(requests,1)
+  assert.ok(modes.has('board-full'))
+  assert.equal(document.fullscreenElement,document.documentElement)
+  document.fullscreenElement=null
+  document.dispatchEvent(new Event('fullscreenchange'))
+  assert.ok(!modes.has('board-full'))
+  assert.equal(exits,0)
+  assert.equal(ui.state.board.selected,'d2')
+  toggle()
+  await tick()
+  toggle()
+  assert.equal(exits,1)
+  assert.ok(!modes.has('board-full'))
+  document.documentElement.requestFullscreen=async()=>{throw Error('blocked')}
+  toggle()
+  await tick()
+  assert.ok(modes.has('board-full'))
+  assert.match(ui.get('scene-status').textContent,/ventana/)
+  toggle()
+  assert.ok(ui.get('scene-status').hidden)
+  assert.equal(exits,1)
+  const pending=Promise.withResolvers()
+  document.documentElement.requestFullscreen=()=>pending.promise
+  toggle()
+  toggle()
+  document.fullscreenElement=document.documentElement
+  pending.resolve()
+  await tick()
+  assert.equal(exits,2)
+  assert.ok(!modes.has('board-full'))
+  assert.equal(ui.state.version,initial)
+})
+
+test('Pantalla completa mantiene el turno y la selección, y Esc recupera la vista ampliada',async t=>{
+  const ui=await activity(t)
+  const modes=new Set()
+  document.body.classList={
+    contains:name=>modes.has(name),
+    toggle(name,on){if(on)modes.add(name);else modes.delete(name)}
+  }
+  assert.match(ui.get('tools').innerHTML,/data-ui="fullscreen"/)
+  ui.click({square:'e2'})
+  const {fen,version}=ui.state
+  ui.click({ui:'expand'})
+  ui.click({ui:'fullscreen'})
+  assert.ok(modes.has('board-full'))
+  assert.equal(ui.get('window-button')['aria-label'],'Salir de pantalla completa')
+  const escape=()=>document.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'}))
+  escape()
+  assert.ok(!modes.has('board-full')&&modes.has('expanded'))
+  assert.equal(ui.state.fen,fen)
+  assert.equal(ui.state.version,version)
+  assert.equal(ui.state.board.selected,'e2')
+  escape()
+  assert.ok(!modes.has('expanded'))
+  ui.click({ui:'fullscreen'})
+  ui.click({square:'e4'})
+  assert.ok(ui.state.lesson.complete)
+  assert.ok(!modes.has('board-full'))
+  assert.equal(ui.get('window-button')['aria-label'],'Pantalla completa')
+})
+
 test('Evaluar avisa antes de pedir pista y oculta tema y origen en vista, entrenador y tablero ampliado',async t=>{
   const ui=await activity(t)
   ui.click({mode:'puzzles'})
@@ -183,7 +269,7 @@ test('La interfaz en inglés localiza vista, accesibilidad, filtros y fechas sin
   assert.equal(reviewTime(new Date(2027,0,1,7,30).getTime(),now),'tomorrow at 07:30')
   const app=academy({lessons,puzzles,render})
   const panel=get('panel')
-  assert.match(get('nav').innerHTML,/Learn[\s\S]*Puzzles[\s\S]*Play[\s\S]*Progress/)
+  assert.match(get('nav').innerHTML,/Play[\s\S]*Learn[\s\S]*Puzzles[\s\S]*Progress/)
   assert.match(get('tools').innerHTML,/White to move/)
   assert.match(get('board').children[7].children[3]['aria-label'],/d1, White queen/)
   assert.match(panel.innerHTML,/Your goal/)
@@ -340,6 +426,7 @@ test('Con Progreso visible, un reto vence y enciende el contador antes de la act
 
 test('Una autorización externa caduca a los 15 segundos, incluso si se retrasa el temporizador',async t=>{
   const ui=await boot(t)
+  ui.app.dispatch('mode','learn')
   const dialog=ui.get('#decision')
   const hint=()=>ui.app.bridge.hint(ui.app.bridge.read().version)
   let now=1000

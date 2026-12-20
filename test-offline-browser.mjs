@@ -39,6 +39,11 @@ async function load(path,tour=false) {
         const dialog=doc.getElementById('tour')
         if(dialog.dataset.ready!=='true') {await new Promise(r=>setTimeout(r,80));continue}
         if(!tour) return true
+        // The previous language may already have saved a lesson bookmark.
+        // A returning player can start a recommendation from an idle lesson.
+        check(doc.body.dataset.mode==='play','Inicio en Jugar · '+lang)
+        doc.querySelector('#nav [data-mode="learn"]').click()
+        doc.querySelector('#tools [data-action="retry"]').click()
         if(!dialog.open) {
           doc.querySelector('#tools [data-ui="settings"]').click()
           doc.querySelector('dialog[open] [data-tour-replay]').click()

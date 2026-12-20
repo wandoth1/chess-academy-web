@@ -10,11 +10,11 @@ export function tourBusy(s) {
   return !!(s.stats.restoring || s.analyzing || s.comparing || s.trainer.busy || s.play.reviewing ||
     s.play.thinking || s.puzzle.checking || s.puzzle.assessing || s.board.promotion)
 }
-export function canStartLesson(s) {
-  // Do not replace a lesson bookmark, leave a game or interrupt a daily plan.
-  return s.mode==='learn' && !s.doingPlan && !s.trainer.open && !s.stats.conflict &&
-    !s.stats.blocked && !tourBusy(s) && (s.lesson.complete ||
-      (!s.lesson.hints && !s.lesson.step && !s.board.ply && !s.board.selected))
+export function canStartLesson(s,firstGame=false) {
+  if(s.doingPlan || s.trainer.open || s.stats.conflict || s.stats.blocked || tourBusy(s)) return false
+  if(s.mode==='play') return firstGame && !s.play.history.length && !s.play.browsing && !s.board.selected
+  return s.mode==='learn' && (s.lesson.complete ||
+    (!s.lesson.hints && !s.lesson.step && !s.board.ply && !s.board.selected))
 }
 
 const center=(extent,size)=>Math.round((extent-size)/2)
@@ -68,6 +68,8 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
   const shade=document.getElementById('tour-shade')
   const invite=document.getElementById('tour-invite')
   const memory=tourState()
+  const firstVersion=!existing && !blocked && read().mode==='play'?read().version:null
+  const mayStart=s=>canStartLesson(s,firstVersion!==null && firstVersion===s.version)
   const counts={lessons:lessons.length,puzzles:puzzles.length,rivals:rivals.length}
   let source,run,page,selected,origin,initial,cleanup,observer,frame
   let reframe=false
@@ -110,7 +112,7 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
     page=next
     const state=read(),{saved,conflict,blocked}=state.stats
     dialog.innerHTML=source.tourView({page,counts,level:selected,recommendation:choice,
-      saved:saved&&!blocked&&!conflict,maySwitch:initial,canStart:canStartLesson(state)})
+      saved:saved&&!blocked&&!conflict,maySwitch:initial,canStart:mayStart(state)})
     const root=dialog.querySelector('#tour-demo')
     if(root) cleanup=page===6?source.preview(root):source.mountDemo(root,page)
     dialog.scrollTop=0
@@ -141,7 +143,7 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
       case 'go': {
         const to=source.recommend(selected,lessons)
         const i=lessons.findIndex(l=>l.id===to?.id)
-        if(i<0 || !canStartLesson(read())) return
+        if(i<0 || !mayStart(read())) return
         memory.choose(selected)
         leave(i)
         break
@@ -208,11 +210,11 @@ export function installTour({existing,blocked,welcome,lessons,puzzles,read,decid
   }
   document.addEventListener('click',event=>{
     const trigger=event.target.closest('[data-tour-replay]')
-    if(trigger) open(false,trigger)
+    if(trigger) open(firstVersion!==null && firstVersion===read().version,trigger)
   })
   const entry=memory.entry({existing,blocked})
-  if(entry==='welcome'||(welcome&&!blocked&&!existing)) open(true)
-  else if(entry==='invite') {
+  if((welcome&&!blocked&&!existing)||(entry==='welcome'&&read().mode!=='play')) open(true)
+  else if(entry==='invite'||entry==='welcome') {
     invite.innerHTML='<button data-tour-replay type="button" aria-haspopup="dialog">'+
       tr('Descubre la academia','Explore the academy')+' <span>'+tr('Visita guiada','Guided tour')+
       ' <span aria-hidden="true">→</span></span></button><button type="button" data-dismiss aria-label="'+

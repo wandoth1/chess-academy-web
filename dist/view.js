@@ -15,15 +15,18 @@ import {tr,themeLabel,language} from './language.js'
 const byId = id => document.getElementById(id)
 const board = byId('board')
 const modal = byId('modal')
-const modes = {learn:tr('Aprender','Learn'), puzzles:tr('Ejercicios','Puzzles'), play:tr('Jugar','Play'), progress:tr('Progreso','Progress')}
+const modes = {play:tr('Jugar','Play'), learn:tr('Aprender','Learn'), puzzles:tr('Ejercicios','Puzzles'), progress:tr('Progreso','Progress')}
 const names = {P:tr('Peón','Pawn'), R:tr('Torre','Rook'), N:tr('Caballo','Knight'), B:tr('Alfil','Bishop'), Q:tr('Dama','Queen'), K:tr('Rey','King')}
 let state, send, cursor='e2', lastMode, cancelDrag
 const icons = {
   settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   flat:'M4 4h16v16H4zM4 12h16M12 4v16',
   cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
+  castle:'M3 21h18M4 21V10L2 8V3h3v3h3V3h3v5l-2 2v3h6v-3l-2-2V3h3v3h3V3h3v5l-2 2v11M10 21v-3a2 2 0 0 1 4 0v3',
   camera:'M8 5l1-2h6l1 2h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-  expand:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  fullscreen:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m6 0 6-6M3 21l6-6m6 0 6 6',
+  expand:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5M7 10.5h7m-3.5-3.5v7',
+  shrink:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5M7 10.5h7',
   collapse:'M9 4v5H4m11-5v5h5m0 6h-5v5M4 15h5v5',
   learn:'M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14',
   puzzles:'M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18m6-18v18M3 9h18M3 15h18',
@@ -117,7 +120,8 @@ function update(id,html) {
 
 const squares=[]
 const pref='chess-academy-web.view'
-let use3d=false,scene=null,loading=false,messageTimer
+let use3d=false,scene=null,view='2d',requestId=0,messageTimer
+let savedView='2d'
 let finish='classic',quality='auto',audioOn=false
 const finishes={classic:tr('Clásico','Classic'),walnut:tr('Nogal','Walnut'),alabaster:tr('Alabastro','Alabaster')}
 const qualities={auto:tr('Automática','Automatic'),low:tr('Ahorro','Economy'),high:tr('Alta','High')}
@@ -133,8 +137,10 @@ function renderToolbar(control,status) {
   const label=tr('Aspecto y sonido','Board and sound')
   const settings=`<button class="tool" data-ui="settings" title="${label}" aria-label="${label}" aria-haspopup="dialog">${icon('settings')}</button>`
   const enlarge='<button type="button" class="tool" id="expand" data-ui="expand"></button>'
-  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip',tr('Girar tablero','Flip board'))+settings+enlarge+'</div>')
+  const full='<button type="button" class="window-button" id="window-button" data-ui="fullscreen"></button>'
+  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip',tr('Girar tablero','Flip board'))+settings+enlarge+full+'</div>')
   expand(document.body.classList.contains('expanded'))
+  windowLabel()
 }
 function message(text,timeout=0) {
   clearTimeout(messageTimer)
@@ -147,62 +153,155 @@ function expand(value) {
   document.body.classList.toggle('expanded',value)
   const el=byId('expand')
   if(!el) return
-  el.innerHTML=icon(value?'collapse':'expand')
+  el.innerHTML=icon(value?'shrink':'expand')
   el.title=value?tr('Reducir tablero','Shrink board'):tr('Ampliar tablero','Expand board')
   el.setAttribute('aria-label',el.title)
   el.setAttribute('aria-pressed',String(value))
 }
+// Use the document root so the promotion and confirmation dialogs stay available.
+// The viewport layout also works in embedded browsers that deny fullscreen.
+let screenRequest=null,windowExplained=false
+const windowNotice=tr('El navegador mantiene sus barras. El tablero ocupa toda la ventana disponible.',
+  'Browser controls are still visible. The board fills the available window.')
+function explainWindow(){
+  if(windowExplained) return
+  windowExplained=true
+  message(windowNotice,3200)
+}
+async function nativeScreen(on){
+  const root=document.documentElement
+  if(on){
+    if(screenRequest || document.fullscreenElement) return
+    if(!root?.requestFullscreen || document.fullscreenEnabled===false) return explainWindow()
+    const request=screenRequest={entered:false}
+    try {
+      await root.requestFullscreen()
+      request.entered=true
+    } catch {
+      if(screenRequest===request) {
+        screenRequest=null
+        explainWindow()
+      }
+      return
+    }
+    // A quick exit (or the end of a game) may precede the browser's reply.
+    if(screenRequest) return
+  } else {
+    if(byId('scene-status').textContent===windowNotice) message('')
+    if(!screenRequest) return
+    screenRequest=null
+  }
+  if(document.fullscreenElement===root) {
+    try {await document.exitFullscreen()} catch {}
+  }
+}
+function screenChanged(){
+  if(!screenRequest?.entered || document.fullscreenElement===document.documentElement) return
+  screenRequest=null
+  if(document.body.classList.contains('castle-full')) scene?.leaveFull()
+  else if(document.body.classList.contains('board-full')) fullBoard(false)
+}
+function windowLabel(){
+  const button=byId('window-button')
+  if(!button)return
+  const on=document.body.classList.contains('board-full')
+  const label=on?tr('Salir de pantalla completa','Exit full screen'):tr('Pantalla completa','Full screen')
+  button.title=label+(on?' (Esc)':'')
+  button.setAttribute('aria-label',label)
+  button.innerHTML=icon(on?'collapse':'fullscreen')+'<span>'+(on?tr('Salir','Exit'):label)+'</span>'
+  button.disabled=!on&&use3d&&!scene
+}
+function fullBoard(on){
+  if(on&&view==='immersive'&&scene){
+    scene.enterFull()
+    return
+  }
+  document.body.classList.toggle('board-full',on)
+  nativeScreen(on)
+  windowLabel()
+  byId('window-button')?.focus({preventScroll:true})
+}
 function setLayout() {
   cancelDrag?.()
   const visible=use3d && !!scene && state.mode!=='progress'
+  const finished=state.mode==='play'?state.play.over:state.mode==='learn'?state.lesson.complete:state.puzzle.complete
+  if(document.body.classList.contains('board-full')&&(state.mode==='progress'||finished))fullBoard(false)
+  const full=byId('window-button')
+  if(full)full.disabled=use3d&&!scene&&!document.body.classList.contains('board-full')
   if(state.mode==='progress' && document.body.classList.contains('expanded')) expand(false)
   document.body.classList.toggle('gallery-mode',use3d && !!scene)
+  document.body.classList.toggle('immersive-mode',visible && view==='immersive')
   byId('gallery').hidden=!visible
   for(const btn of document.querySelectorAll('[data-view]')) {
-    btn.setAttribute('aria-pressed',String(btn.dataset.view===(use3d?'3d':'2d')))
+    btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
   }
   document.body.dataset.finish=finish
   animateBoard(board,state.board,!visible&&state.mode!=='progress')
-  scene?.update(state.board,visible,{finish,quality,version:state.version})
+  scene?.update(state.board,visible,{finish,quality,version:state.version,fen:state.fen,
+    brief:byId('arena-brief').textContent,finished})
+}
+function releaseScene() {
+  scene?.dispose(true)
+  scene=null
+  const canvas=byId('scene')
+  const next=canvas.cloneNode(false)
+  next.className=''
+  next.removeAttribute('style')
+  canvas.replaceWith(next)
 }
 function failure(error) {
   console.warn(tr('Tablero 3D','3D board'),error)
   const lost=!!scene
-  scene?.dispose()
-  scene=null
-  const canvas=byId('scene')
-  canvas.replaceWith(canvas.cloneNode(false))
+  releaseScene()
+  if(!lost && view==='3d'){
+    savedView='2d'
+    try {localStorage.removeItem(pref)} catch {}
+  }
   use3d=false
-  if(!lost) try {localStorage.removeItem(pref)} catch {}
+  view='2d'
   setLayout()
   message(lost?tr('Se ha interrumpido la vista 3D. Puedes seguir jugando en 2D o volver a activar el 3D.','The 3D view was interrupted. You can keep playing in 2D or switch back to 3D.'):tr('No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.','Could not start 3D. Keep playing in 2D or try a browser with WebGL 2.'),7500)
 }
 async function chooseView(next) {
-  use3d=next==='3d'
-  try {localStorage.setItem(pref,next)} catch {}
+  const id=++requestId
+  if(document.body.classList.contains('board-full'))fullBoard(false)
+  if(next!==view && scene && (view==='immersive'||next==='immersive'))releaseScene()
+  view=next
+  use3d=next!=='2d'
+  // Keep the last classic view on reload so the castle stays opt-in.
+  if(next!=='immersive'){
+    savedView=next
+    try {localStorage.setItem(pref,next)} catch {}
+  }
   message('')
   setLayout()
   if(!use3d || scene) return
   message(tr('Preparando el tablero 3D…','Preparing the 3D board…'))
-  if(loading) return
-  loading=true
   try {
-    const {createScene}=await import('./board3d.js')
-    if(!use3d) return
+    const {createScene}=await (next==='immersive'?import('./immersive.js'):import('./board3d.js'))
+    if(id!==requestId) return
     scene=createScene({canvas:byId('scene'),tilt:byId('tilt'),reset:byId('reset-camera'),inspect:byId('inspect'),
-      pick:sq=>{cursor=sq;send('square',sq)},
+      quality,names,nativeScreen,pick:sq=>{cursor=sq;send('square',sq)},
       drop:move=>{cursor=move.to;send('drag',move)},failure})
     setLayout()
+    // A new game can start before the lazy-loaded castle is ready.
+    if(next==='immersive'&&document.body.classList.contains('board-full')){
+      document.body.classList.remove('board-full')
+      windowLabel()
+      scene.enterFull()
+    }
     message('')
   } catch(error) {
-    if(use3d) failure(error)
-  } finally {loading=false}
+    if(id===requestId) failure(error)
+  }
 }
 function viewChoice() {
   const classic=tr('2D clásico','Classic 2D')
+  const castle=tr('3D inmersivo','Immersive 3D')
   return `<div class="switch-view" role="group" aria-label="${tr('Vista del tablero','Board view')}">
     <button data-view="2d" aria-label="${classic}" title="${classic}">${icon('flat')}2D</button>
     <button data-view="3d" aria-label="3D" title="${tr('3D · Arrastra una pieza para moverla o el fondo para girar','3D · Drag a piece to move it or the background to rotate')}">${icon('cube')}3D</button>
+    <button data-view="immersive" aria-label="${castle}" title="${castle} · ${tr('Castillo medieval con cámara libre','Medieval castle with a free camera')}">${icon('castle')}<span>${castle}</span></button>
   </div>`
 }
 function buildBoard() {
@@ -514,6 +613,7 @@ function game() {
     <small>${tr('Los dos primeros rivales juegan sin Stockfish. El tercero combina al Aficionado con Stockfish. Desde el nivel 4 juega Stockfish.',
       'The first two opponents play without Stockfish. Level 3 mixes the Amateur with Stockfish. From level 4 onwards you play against Stockfish.')}</small>
     ${!p.over&&p.history.length?'<p>'+tr('La partida actual se cerrará al empezar la nueva.','Starting a new game will end the current one.')+'</p>':''}
+    <label class="game-screen"><input type="checkbox" name="fullscreen"> ${tr('Jugar en pantalla completa','Play in full screen')}</label>
     <button class="primary" type="submit">${tr('Empezar partida','Start game')}</button></form>`)
 }
 function promote() {
@@ -526,11 +626,14 @@ function settings() {
   const levels=Object.entries(qualities).map(([v,label])=>
     `<option value="${v}" ${quality===v?'selected':''}>${label}</option>`).join('')
   showDialog('settings',tr('Aspecto y sonido','Board and sound'),`<div class="explain">
-    <div class="finishes" role="group" aria-label="${tr('Acabado del tablero','Board finish')}">${materials}</div>
+    ${view==='immersive'?`<p>${tr('El castillo tiene su propio acabado. La calidad automática prioriza el ahorro de memoria.','The castle has its own finish. Automatic quality prioritises low memory use.')}</p>`:
+      `<div class="finishes" role="group" aria-label="${tr('Acabado del tablero','Board finish')}">${materials}</div>`}
     <div class="preference"><b>${tr('Calidad 3D','3D quality')}</b>${select('quality',tr('Calidad 3D','3D quality'),levels)}</div>
     <small>${tr('El modo Ahorro reduce el detalle gráfico para equipos modestos.','Economy mode reduces graphical detail on less powerful devices.')}</small>
     <label class="preference"><b>${tr('Sonido de las jugadas','Move sounds')}</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
-    <p>${tr('Arrastra una pieza o pulsa primero la pieza y luego su destino. En 3D, mientras la sujetas, gírala con la rueda del ratón o deslizando otro dedo. Arrastra desde una casilla vacía para girar el tablero. Si una pieza tapa una casilla, sube la inclinación.',
+    <p>${view==='immersive'?tr('En Libre, camina con WASD, sube con E y baja con Q. Arrastra el fondo para mirar y la pieza para moverla. La rueda gira una pieza en la mano. Pulsa R para ver todo y H para ocultar o recuperar los controles.',
+      'In Free, walk with WASD, rise with E and descend with Q. Drag the background to look around or a piece to move it. Scroll to turn a held piece. Press R for an overview and H to toggle the controls.'):
+      tr('Arrastra una pieza o pulsa primero la pieza y luego su destino. En 3D, mientras la sujetas, gírala con la rueda del ratón o deslizando otro dedo. Arrastra desde una casilla vacía para girar el tablero. Si una pieza tapa una casilla, sube la inclinación.',
       'Drag a piece or tap it and then its destination. In 3D, hold a piece and turn it with the mouse wheel or by sliding a second finger. Drag from an empty square to rotate the board. Increase the tilt if a piece hides a square.')}</p>
     <small>${tr('Las animaciones respetan la opción de reducir movimiento de tu dispositivo.','Animations follow your device’s reduced motion setting.')}</small>
     ${tourReplay()}
@@ -570,7 +673,7 @@ function plan() {
     tr('Unos diez minutos de práctica. Puedes elegir por dónde empezar.','Around ten minutes of practice. Start wherever you like.')}</p><div class="lessons daily">${actions.join('')}</div>`)
 }
 export function preferences() {
-  return {finish,quality,audio:audioOn,view:use3d?'3d':'2d'}
+  return {finish,quality,audio:audioOn,view:savedView}
 }
 export function applyPreferences(values) {
   finish=values.finish
@@ -640,9 +743,11 @@ function initialize() {
   const unlock=()=>{if(audioOn&&!byId('tour')?.open) enableAudio()}
   document.addEventListener('pointerdown',unlock)
   document.addEventListener('keydown',unlock)
+  document.addEventListener('fullscreenchange',screenChanged)
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
-    if(document.body.classList.contains('expanded')) expand(false)
+    if(document.body.classList.contains('board-full'))fullBoard(false)
+    else if(document.body.classList.contains('expanded')) expand(false)
     else if(state.trainer.open) send('trainerClose')
   })
   board.addEventListener('focusin',e=>scene?.focus(e.target.dataset.square))
@@ -690,7 +795,9 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,workshop,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
+      ({library,workshop,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),
+        expand:()=>expand(!document.body.classList.contains('expanded')),
+        fullscreen:()=>fullBoard(!document.body.classList.contains('board-full')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
       send('lesson',Number(data.index))
@@ -735,6 +842,7 @@ function initialize() {
     const form=new FormData(e.target)
     modal.close()
     send('newGame',{color:form.get('color'),level:Number(form.get('level'))})
+    if(form.has('fullscreen') && state.mode==='play') fullBoard(true)
   })
 }
 export function render(s,dispatch) {

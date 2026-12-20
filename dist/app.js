@@ -141,17 +141,15 @@ async function start() {
       if(delay<=30000) reviewTimer=setTimeout(()=>{if(!document.hidden) app.updateTime()},Math.max(1,delay))
     }
   }
-  const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked})
+  // A language switch carries its own destination. Ordinary visits start in Play.
+  const resume=location.hash.match(/^#resume-(play|puzzles|learn|progress)$/)?.[1]
+  const welcome=location.hash==='#welcome'
+  if(resume || welcome) history.replaceState(null,'',location.pathname+location.search)
+  const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked,
+    initialMode:resume??'play'})
   const idle=new AbortController()
   const toggle=document.querySelector('#language')
   if(toggle && document.documentElement) {
-    const welcome=location.hash==='#welcome'
-    if(welcome) history.replaceState(null,'',location.pathname+location.search)
-    const resume=location.hash.match(/^#resume-(play|puzzles|learn|progress)$/)?.[1]
-    if(resume) {
-      history.replaceState(null,'',location.pathname+location.search)
-      if(current.mode!==resume) app.dispatch('mode',resume)
-    }
     toggle.onclick=async()=>{
       if(current.stats.restoring || toggle.disabled) return
       toggle.disabled=true

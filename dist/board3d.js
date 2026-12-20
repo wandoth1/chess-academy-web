@@ -587,7 +587,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
   const resizeObserver=new ResizeObserver(resize)
   resizeObserver.observe(canvas)
   window.addEventListener('resize',resize,options)
-  function dispose() {
+  function dispose(releaseContext=false) {
     if(destroyed) return
     release()
     destroyed=true
@@ -610,7 +610,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
     })
     assets.forEach(a=>a.dispose())
     renderer.dispose()
-    if(preview) renderer.forceContextLoss?.()
+    if(preview||releaseContext) renderer.forceContextLoss?.()
   }
   return {update,dispose,focus(sq) {focused=sq;paints();schedule()}}
 }
