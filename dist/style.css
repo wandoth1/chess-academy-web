@@ -234,6 +234,8 @@ nav button[aria-current]::after {
 .sq.mark { box-shadow: inset 0 0 0 .75cqw #efab29; background-image: linear-gradient(#ffc94f75,#ffc94f75) }
 .sq.selected { background: #edcf64; color: #5d4918 }
 .sq.check { background-image: radial-gradient(circle,#fc8d7b 25%,#de524bd9 48%,transparent 80%) }
+.sq.retry { box-shadow:inset 0 0 0 .76cqw #f6b539 }
+.sq.illegal { box-shadow:inset 0 0 0 .76cqw #db503a }
 .sq:is(.check,.last,.selected,.mark,.capture) :is(.rank,.file) { color:#10221a; background:#fff3cb; border-radius:.18em }
 .sq.target:after,.sq.capture:after { content: ""; position: absolute; border-radius: 50% }
 .sq.target:after { inset: 34%; background: #17453565 }

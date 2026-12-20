@@ -206,6 +206,8 @@
 .daily { margin-top:1rem }
 .daily button:disabled { opacity:.75 }
 #board:not(.locked) .movable { touch-action:none; cursor:grab }
+#board:not(.locked) .movable:active, #board:has(.drag-origin) { cursor:grabbing }
+#board:not(.locked) .movable:active:not(.drag-origin) img { transform:translateY(-5%); filter:drop-shadow(0 3px 3px #0003) }
 .drag-piece { pointer-events:none; position:fixed; z-index:20; left:0; top:0; filter:drop-shadow(0 6px 6px #0004) }
 .sq.drag-origin img { opacity:.28 }
 .sq.drag-over { box-shadow:inset 0 0 0 4px #ffc659 }

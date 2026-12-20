@@ -301,7 +301,7 @@ export function createTable(scene,finish='classic',low=false) {
 function overlayMap(kind) {
   const c=canvas(128)
   const colors={selected:'#ffe388',check:'#ff454a',last:'#f6c361',mark:'#ffad34',target:'#39ffce',
-    capture:'#ff7751',hover:'#fff6ce',focus:'#50cffe'}
+    capture:'#ff7751',hover:'#fff6ce',focus:'#50cffe',drop:'#39ffce',retry:'#ffc14d',illegal:'#ff725e'}
   const color=colors[kind]
   if(kind==='target') {
     for(const [r,shade] of [[19,'#123b3b'],[14,color]]) {

@@ -10,6 +10,7 @@ const {analysisLayers}=await import('../dist/analysis-layers.js')
 const {wrongAttempt,teachingNote,guidedQuestion,threatAfter}=await import('../dist/tutor.js')
 const {attackedPieces,lastMoveReview,explainChoice}=await import('../dist/move-review.js')
 const {lessons}=await import('../dist/lessons.js')
+const {illegalDestination,lessonRetry}=await import('../dist/tutor.js')
 const fen=id=>lessons.find(l=>l.id===id).fen
 const simple=(fen,bestmove)=>analysisLayers(fen,{bestmove}).simple
 function after(...moves) {
@@ -18,6 +19,14 @@ function after(...moves) {
   return b.fen()
 }
 
+test('English lessons distinguish illegal moves, unsafe kings and a legal knight jump missing its target',()=>{
+  const b=new Chess(fen('caballo'))
+  assert.match(illegalDestination(b,'b1','b3'),/knight moves in an L/)
+  assert.match(illegalDestination(new Chess(fen('rey')),'e4','e5'),/king would be in check/)
+  const moves=b.moves({verbose:true})
+  assert.match(lessonRetry('caballo',moves.find(m=>m.lan==='b1a3'),moves.find(m=>m.lan==='b1c3')),
+    /From a3 the knight does not attack the queen on d5/)
+})
 test('English notes keep international SAN, side, sign and decimal point',()=>{
   const black=analysisLayers(after('e4'),{
     bestmove:'e7e5',pv:['e7e5','g1f3','b8c6'],score:{type:'cp',value:-29}

@@ -4,12 +4,12 @@ import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { setImmediate as tick } from 'node:timers/promises'
 import { Chess } from '../dist/vendor/chess.js'
-import { PerspectiveCamera, Vector3 } from '../dist/vendor/three.module.min.js'
-import { center, positionCamera, startAngle } from '../dist/camera.js'
+import { Vector3 } from '../dist/vendor/three.module.min.js'
+import { center } from '../dist/camera.js'
 import { academy } from '../dist/academy.js'
 import { lessons } from '../dist/lessons.js'
 import { laboratory } from '../dist/lab.js'
-import { key, standard } from '../dist/game.js'
+import { key, standard, boardView, createBoard, move } from '../dist/game.js'
 import { fresh } from '../dist/profile.js'
 import { addChallenges } from '../dist/sessions.js'
 
@@ -77,8 +77,7 @@ function page(t) {
   return get
 }
 
-async function activity(t,profile=fresh()) {
-  const get=page(t)
+async function activity(t,profile=fresh(),get=page(t)) {
   window.scrollTo=()=>{}
   const {render}=await import('../dist/view.js?'+encodeURIComponent(t.name))
   let state
@@ -364,40 +363,261 @@ test('Una autorización externa caduca a los 15 segundos, incluso si se retrasa 
   assert.equal(ui.state.lesson.hints,1)
 })
 
-test('Volver a la casilla de origen tras girar la cámara no mueve la pieza seleccionada',async t=>{
+async function interactiveScene(t,onDrop,animated=false) {
+  let scene
+  t.after(()=>scene?.dispose())
   const get=page(t)
   const three=new URL('vendor/three.module.min.js',dist).href
   const {createScene}=await withImports('board3d.js?regression',{
     './vendor/three.module.min.js':`export * from '${three}'
-      export class WebGLRenderer {shadowMap={};setClearColor(){}setSize(){}dispose(){}}`,
+      export class WebGLRenderer {
+        constructor({canvas}) {this.canvas=canvas}
+        shadowMap={};setClearColor(){}setSize(){}dispose(){}
+        render(scene,camera) {Object.assign(this.canvas,{scene,camera})}
+      }`,
     './table.js':`export const studioMap=()=>({dispose(){}}),polishMap=studioMap
       export const createTable=()=>({clear(){},contact(){},setSide(){},dispose(){}})
       export const markers=()=>({reset(){},put(){},dispose(){}})`
   })
-  install(t,{devicePixelRatio:1,requestAnimationFrame:()=>1,ResizeObserver:class {observe(){}disconnect(){}}})
+  let draw
+  const frame=(now=performance.now())=>{const f=draw;draw=null;f?.(now)}
+  install(t,{devicePixelRatio:1,requestAnimationFrame:f=>{draw=f;return 1},
+    matchMedia:()=>({matches:!animated,addEventListener(){}}),ResizeObserver:class {observe(){}disconnect(){}}})
+  const captures=new Set()
   const canvas=Object.assign(get('scene'),{
-    ownerDocument:document,clientWidth:600,clientHeight:600,
-    getContext:()=>({}),setPointerCapture(){},
+    ownerDocument:document,clientWidth:600,clientHeight:600,parentElement:get('gallery'),
+    getContext:()=>({}),setPointerCapture:id=>captures.add(id),
+    hasPointerCapture:id=>captures.has(id),releasePointerCapture:id=>captures.delete(id),
     getBoundingClientRect:()=>({left:0,top:0,width:600,height:600})
   })
-  const selected=[]
-  const scene=createScene({canvas,pick:s=>selected.push(s),tilt:get('tilt'),reset:get('reset')})
-  try {
-    scene.update({pieces:{e2:'wP'},turn:'w',selected:'e2',targets:['e4'],last:[],marks:[],flipped:false},true)
-    const camera=new PerspectiveCamera(26,1,.1,65)
-    positionCamera(camera,1,0,startAngle)
-    const [x,z]=center('e4',false)
-    const point=new Vector3(x,0,z).project(camera)
-    const pointer=(type,dx=0)=>canvas.dispatchEvent(Object.assign(new Event(type),{
-      button:0,isPrimary:true,pointerId:1,clientX:(1+point.x)*300+dx,clientY:(1-point.y)*300
-    }))
-    pointer('pointerdown')
-    pointer('pointermove',48)
-    pointer('pointermove')
-    pointer('pointerup')
-    assert.deepEqual(selected,[])
-    pointer('pointerdown')
-    pointer('pointerup')
-    assert.deepEqual(selected,['e4'])
-  } finally {scene.dispose()}
+  const selected=[],drops=[]
+  scene=createScene({canvas,pick:s=>selected.push(s),tilt:get('tilt'),reset:get('reset'),inspect:get('inspect'),
+    drop:d=>{drops.push(d);onDrop?.(d)},failure:assert.fail})
+  let flipped
+  function show(game,version='v1',locked=false,learning=false) {
+    flipped=game.flipped
+    scene.update({...boardView(game,locked),learning},true,{version})
+    frame()
+  }
+  function pointer(type,sq,{height=0,id=1,touch=false,dx=0,...extra}={}) {
+    const [x,z]=center(sq,flipped)
+    const point=new Vector3(x,height,z).project(canvas.camera)
+    const event=Object.assign(new Event(type,{cancelable:true}),{
+      button:0,isPrimary:id===1,pointerId:id,pointerType:touch?'touch':'mouse',
+      clientX:(1+point.x)*300+dx,clientY:(1-point.y)*300,...extra
+    })
+    canvas.dispatchEvent(event)
+    return event
+  }
+  function pose(sq) {
+    for(const mesh of canvas.scene.children.filter(m=>m.isInstancedMesh)) {
+      const i=mesh.userData.squares.indexOf(sq)
+      if(i<0 || i>=mesh.count) continue
+      const matrix=mesh.matrix.clone()
+      mesh.getMatrixAt(i,matrix)
+      const {x,y,z}=new Vector3().setFromMatrixPosition(matrix)
+      return {x,y,z,heading:Math.atan2(matrix.elements[8],matrix.elements[0])}
+    }
+    assert.fail('Falta la pieza de '+sq)
+  }
+  show(createBoard())
+  return {canvas,scene,show,pointer,selected,drops,frame,pose,get,captures}
+}
+
+test('Volver a la casilla de origen tras girar la cámara no mueve la pieza seleccionada',async t=>{
+  const {show,pointer,selected,canvas}=await interactiveScene(t)
+  const game=createBoard()
+  game.selected='e2'
+  show(game)
+  const before=canvas.camera.position.clone()
+  pointer('pointerdown','e4')
+  pointer('pointermove','e4',{dx:48})
+  assert(!before.equals(canvas.camera.position))
+  pointer('pointermove','e4')
+  pointer('pointerup','e4')
+  assert.deepEqual(selected,[])
+  pointer('pointerdown','e4')
+  pointer('pointerup','e4')
+  assert.deepEqual(selected,['e4'])
+})
+
+test('3D · la lección explica destinos rechazados y distingue soltar fuera o en el origen',async t=>{
+  const {pointer,show,get,drops,frame}=await interactiveScene(t,d=>ui.app.dispatch('drag',d))
+  const ui=await activity(t,fresh(),get)
+  ui.app.dispatch('lesson',lessons.findIndex(l=>l.id==='caballo'))
+  const game=createBoard(ui.state.fen)
+  function tryDrop(to,opts={}) {
+    show(game,ui.state.version,false,true)
+    pointer('pointerdown','b1')
+    pointer('pointermove','b3')
+    frame()
+    assert.match(get('grip-help').textContent,/b1 → b3/)
+    pointer('pointerup',to,opts)
+  }
+  tryDrop('b1')
+  tryDrop('b3',{clientX:-50})
+  assert.equal(drops.length,0)
+  tryDrop('b3')
+  assert.match(ui.get('arena-brief').textContent,/b1 → b3 no es legal.*caballo salta en L/)
+  assert.match(ui.panel,/lesson-feedback/)
+  tryDrop('a3')
+  assert.match(ui.get('arena-brief').textContent,/b1 → a3 es legal.*no ataca/)
+  tryDrop('c3')
+  assert.equal(ui.state.lesson.complete,true)
+  assert.doesNotMatch(ui.panel,/lesson-feedback/)
+})
+
+test('3D · volver a la parte alta de la pieza no juega la casilla de detrás',async t=>{
+  const {pointer,show,get,drops,selected,frame}=await interactiveScene(t)
+  for(const [game,from,height,tilt] of [
+    [createBoard(),'e2',.83,54],
+    [createBoard(lessons.find(l=>l.id==='dama').fen),'c2',1.31,64]
+  ]) {
+    show(game,'v1',false,true)
+    get('tilt').value=String(tilt)
+    get('tilt').dispatchEvent(new Event('input'))
+    for(const paint of [true,false]) {
+      pointer('pointerdown',from,{height})
+      pointer('pointermove','d6')
+      frame()
+      assert.match(get('grip-help').textContent,new RegExp('^'+from+' → d6'))
+      pointer('pointermove',from,{height})
+      if(paint) {
+        frame()
+        assert.match(get('grip-help').textContent,/cancelar/)
+      }
+      pointer('pointerup',from,{height,dx:1})
+    }
+  }
+  assert.deepEqual(drops,[])
+  assert.deepEqual(selected,[])
+})
+
+test('3D · la pieza sube al pulsar, gira con la rueda y aterriza sin repetir el recorrido',async t=>{
+  const game=createBoard()
+  const {pointer,canvas,frame,show,pose,selected,drops,captures,get}=await interactiveScene(t,d=>{
+    move(game,d.from+d.to)
+    show(game,'v2')
+  },true)
+  show(game)
+  const camera=canvas.camera.position.clone(),before=pose('g1')
+  pointer('pointerdown','g1')
+  assert(pose('g1').y>0)
+  assert(pointer('wheel','g1',{deltaY:90}).defaultPrevented)
+  assert.notEqual(pose('g1').heading,before.heading)
+  pointer('pointermove','f3')
+  frame()
+  const held=pose('g1')
+  assert.match(get('grip-help').textContent,/g1 → f3/)
+  assert.deepEqual([held.x,held.z],center('f3',false))
+  assert(held.y>0)
+  pointer('pointerup','f3')
+  assert.deepEqual(drops,[{from:'g1',to:'f3',version:'v1'}])
+  assert.equal(captures.size,0)
+  assert.deepEqual(selected,[])
+  assert.equal(pose('g1').z,held.z)
+  frame(performance.now()+500)
+  assert.deepEqual(pose('f3'),{...held,y:0,heading:before.heading})
+  assert(camera.equals(canvas.camera.position))
+})
+
+test('3D · segundo dedo gira, el primero mueve y la cámara permanece fija con negras abajo',async t=>{
+  const {pointer,show,pose,canvas,drops,selected,get}=await interactiveScene(t)
+  const game=createBoard()
+  move(game,'e2e4')
+  game.flipped=true
+  show(game)
+  const before=pose('b8'),camera=canvas.camera.position.clone(),touch={touch:true}
+  pointer('pointerdown','b8',touch)
+  assert.match(get('grip-help').textContent,/otro dedo/)
+  pointer('pointerdown','e5',{...touch,id:2})
+  pointer('pointermove','d5',{...touch,id:2})
+  assert.notEqual(pose('b8').heading,before.heading)
+  pointer('pointerup','d5',{...touch,id:2})
+  pointer('lostpointercapture','d5',{...touch,id:2})
+  pointer('pointermove','c6',touch)
+  pointer('pointerup','c6',touch)
+  assert.deepEqual(drops,[{from:'b8',to:'c6',version:'v1'}])
+  assert.deepEqual(selected,[])
+  assert(camera.equals(canvas.camera.position))
+  pointer('pointerdown','b8',touch)
+  pointer('pointerup','a6',touch)
+  assert.deepEqual(drops.at(-1),{from:'b8',to:'a6',version:'v1'})
+})
+
+test('3D · cancelar, girar sin mover, perder el foco o cambiar de posición no juega ni selecciona',async t=>{
+  const {pointer,show,pose,drops,selected,captures,frame}=await interactiveScene(t)
+  const game=createBoard(),before=pose('e2')
+  for(const cancel of [
+    ()=>pointer('pointercancel','e4'),()=>pointer('lostpointercapture','e4'),
+    ()=>window.dispatchEvent(new Event('blur')),
+    ()=>window.dispatchEvent(Object.assign(new Event('keydown'),{key:'Escape'})),
+    ()=>pointer('pointerup','e4',{clientX:-1}),()=>pointer('pointerup','e5'),
+    ()=>show(game,'v2'),()=>show(game,'v1',true),()=>show(createBoard())
+  ]) {
+    show(game)
+    pointer('pointerdown','e2')
+    pointer('pointermove','e4')
+    frame()
+    assert(pose('e2').y>0)
+    cancel()
+    pointer('pointerup','e4')
+    assert.deepEqual(pose('e2'),before)
+    assert.equal(captures.size,0)
+  }
+  pointer('pointerdown','e2')
+  pointer('wheel','e2',{deltaY:100})
+  pointer('pointerup','e2')
+  assert.deepEqual(drops,[])
+  assert.deepEqual(selected,[])
+  pointer('pointerdown','e2')
+  pointer('pointerup','e2')
+  assert.deepEqual(selected,['e2'])
+})
+
+test('3D · el caballo rival de f6 sigue bloqueando Axf7+ al arrastrar, incluso sin selección previa',async t=>{
+  const {show,pointer,drops,canvas}=await interactiveScene(t)
+  const game=createBoard()
+  for(const m of ['e2e4','e7e5','g1f3','b8c6','f1c4','g8f6']) move(game,m)
+  show(game)
+  const camera=canvas.camera.position.clone()
+  pointer('pointerdown','f6')
+  pointer('pointermove','f7')
+  pointer('pointerup','f7')
+  assert(camera.equals(canvas.camera.position))
+  pointer('pointerdown','c4')
+  pointer('pointermove','f7')
+  pointer('pointerup','f6',{height:1.12})
+  assert.deepEqual(drops,[])
+  pointer('pointerdown','c4')
+  pointer('pointermove','f6')
+  pointer('pointerup','f7')
+  assert.deepEqual(drops,[{from:'c4',to:'f7',version:'v1'}])
+})
+
+test('3D · el arrastre respeta enroque, al paso, promoción, clavadas y el modo de exposición',async t=>{
+  const {show,pointer,drops,get}=await interactiveScene(t)
+  const drag=(from,to)=>{
+    pointer('pointerdown',from)
+    pointer('pointermove',to)
+    pointer('pointerup',to)
+  }
+  for(const [fen,from,to] of [
+    ['4k3/8/8/8/8/8/8/4K2R w K - 0 1','e1','g1'],
+    ['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2','e5','d6'],
+    ['4k3/P7/8/8/8/8/8/4K3 w - - 0 1','a7','a8']
+  ]) {
+    show(createBoard(fen))
+    drag(from,to)
+    assert.deepEqual(drops.splice(0),[{from,to,version:'v1'}])
+  }
+  show(createBoard('4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1'))
+  drag('e2','d2')
+  const game=createBoard()
+  show(game,'v1',true)
+  drag('e2','e4')
+  show(game)
+  get('inspect').dispatchEvent(new Event('click'))
+  drag('e2','e4')
+  assert.deepEqual(drops,[])
 })

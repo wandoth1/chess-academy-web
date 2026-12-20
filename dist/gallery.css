@@ -24,13 +24,22 @@
 }
 #scene {
   width:100%; height:100%; min-width:0; min-height:0;
-  display:block; cursor:grab; touch-action:none; user-select:none;
+  display:block; cursor:move; touch-action:none; user-select:none;
   -webkit-user-select:none; -webkit-touch-callout:none; -webkit-user-drag:none;
 }
 #gallery, #gallery * { -webkit-user-select:none; user-select:none }
-body:has(#scene.orbiting) { -webkit-user-select:none; user-select:none }
+body:has(#scene:is(.orbiting,.holding)) { -webkit-user-select:none; user-select:none }
 #scene.over-square { cursor:pointer }
-#scene.orbiting { cursor:grabbing }
+#scene.piece-ready { cursor:grab }
+#scene.orbiting, #scene.holding { cursor:grabbing }
+#grip-help { display:none }
+#scene.holding + .camera-controls { position:relative }
+#scene.holding + .camera-controls #grip-help {
+  position:absolute; inset:0; z-index:1; display:grid; place-items:center;
+  color:inherit; background:#10262d; text-align:center; padding:0 .5rem;
+  font-size:.875rem; font-weight:650; animation:grip-hint .14s step-end;
+}
+@keyframes grip-hint { from { opacity:0 } to { opacity:1 } }
 .camera-controls {
   display:flex; align-items:center; justify-content:center; gap:.6rem; padding:.25rem .65rem;
   font-size:.875rem; font-weight:550; color:#ceebea;
@@ -103,7 +112,7 @@ body.gallery-mode {
 .gallery-mode[data-finish=walnut] {
   background:radial-gradient(ellipse at 32% 28%,#4c352d,transparent 58%),#1c1818
 }
-.gallery-mode[data-finish=walnut] #gallery { background:#3d281f }
+.gallery-mode[data-finish=walnut] :is(#gallery,#grip-help) { background:#3d281f }
 .gallery-mode[data-finish=walnut] .mast { background:#1f1816f5; border-color:#513c31 }
 .gallery-mode[data-finish=walnut] .panel {
   background:linear-gradient(150deg,#392c26,#211b19); border-color:#594539
@@ -120,7 +129,7 @@ body.gallery-mode {
 .gallery-mode[data-finish=alabaster] {
   background:radial-gradient(ellipse at 22% 25%,#293954,transparent 61%),#121927
 }
-.gallery-mode[data-finish=alabaster] #gallery { background:#1d2b42 }
+.gallery-mode[data-finish=alabaster] :is(#gallery,#grip-help) { background:#1d2b42 }
 .gallery-mode[data-finish=alabaster] #tilt { accent-color:#cfe0ff }
 
 /* Fit the controls to the board, including when a display is zoomed. */
@@ -161,6 +170,7 @@ body.gallery-mode {
     --tap:clamp(2rem,(100cqw - 4.65rem) / 6,2.75rem);
     gap:0
   }
+  .tools .section ~ .controls { --tap:clamp(2rem,(100cqw - 6.25rem) / 6,2.75rem) }
   .controls .tool,.switch-view button {
     min-width:var(--tap); height:2.75rem; padding:0
   }
@@ -173,6 +183,21 @@ body.gallery-mode {
 }
 body.expanded { overflow:hidden }
 #arena-brief { display:none }
+.lesson-feedback {
+  border-left:.25rem solid #dd9719; border-radius:.45rem;
+  padding:.65rem .8rem; line-height:1.4; background:#fff4d8; color:#684307
+}
+.lesson-feedback.error { background:#ffede7; border-color:#d94b32; color:#852d1c }
+.gallery-mode #work .lesson-feedback.info { background:#47361d; color:#ffe3a0 }
+.gallery-mode #work .lesson-feedback.error { background:#432827; color:#ffcec4 }
+/* On stacked screens keep the reason next to the board, above the controls. */
+@media (max-width:880px) and (orientation:portrait), (max-width:880px) and (height>34rem), (width<40rem) {
+  body:not(.expanded) #work:has(#arena-brief.lesson-feedback) {
+    grid-template-areas:"meta" "board" "brief" "tools" "panel"
+  }
+  body:not(.expanded) #arena-brief.lesson-feedback { display:block; grid-area:brief; font-size:1rem }
+  body:not(.expanded) #work:has(#arena-brief.lesson-feedback) .panel .notice { display:none }
+}
 .expanded #arena-brief {
   display:block; grid-area:brief; text-align:center; font-size:1rem;
   line-height:1.35; padding:.45rem; height:min(5rem,20dvh); overflow:auto;

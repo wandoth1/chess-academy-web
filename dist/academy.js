@@ -3,7 +3,7 @@ import {createBoard,boardView,move,lookup,adjudicate,undo,standard,names,sanEs,t
 import {newMatch,snapshot,addChallenges,checkChallenge,bridgeReply} from './sessions.js'
 import {beginnerMove} from './beginner.js'
 import {reviewGame,verifyChallenge,explainMove,compareMoves,assessMove} from './coach.js'
-import {guidedQuestion,teachingNote,threatAfter,wrongAttempt} from './tutor.js'
+import {guidedQuestion,teachingNote,threatAfter,wrongAttempt,illegalDestination,lessonRetry} from './tutor.js'
 import {tr,themeLabel} from './language.js'
 import {practiceFor} from './practice.js'
 import {today,dailyPlan,startingPool,previousPosition,material,evaluation,transferPuzzle} from './training.js'
@@ -99,6 +99,11 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const terminal=active().over || !!(active().complete && automaticEnd(active().b,active().keys))
     const trainer=trainerState(terminal)
     const board=boardView(active(),!canMove())
+    if(mode==='learn') {
+      board.learning=true
+      board.attempt=notice?.attempt
+      if(board.attempt?.marks) board.marks=board.attempt.marks
+    }
     if(trainer.report) board.marks=trainer.report.squares
     render({
       mode,notice,trainer,mcp:available,version:version(),fen:active().b.fen(),
@@ -440,14 +445,22 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       info(refutation.text,'error')
     } else info(fallback,type)
   }
-  function solveLesson(uci) {
+  function retryLesson(from,to,legal,why,promotion) {
+    const choice=promotion?' ('+names[promotion]+')':''
+    const label=from+' → '+to+choice+(legal?tr(' es legal. ',' is legal. '):tr(' no es legal. ',' is not legal. '))
+    info(label+(why||tr('La lección sigue otra variante.','This lesson follows a different line.')),legal?'info':'error')
+    if(!why) notice.reminder=lesson.item.steps[lesson.step].prompt
+    notice.attempt={from,to,legal}
+    lesson.selected=null
+  }
+  function solveLesson(uci,m) {
     const step=lesson.item.steps[lesson.step]
     if (uci!==step.answer && !step.alternatives?.includes(uci)) {
-      const threat=threatAfter(lesson.b.fen(),uci)
-      if(threat) feedback(lesson,uci,threat)
-      else if(step.answer && lookup(lesson.b,step.answer)?.san.endsWith('#'))
-        feedback(lesson,uci,tr('Busca una jugada que cumpla el objetivo de mate de este paso.','Look for a move that meets the checkmate goal for this step.'))
-      else info(tr('Es una jugada legal. Busca otra que cumpla el objetivo de este paso.','That move is legal. Try another move that meets the goal for this step.'))
+      const answer=lookup(lesson.b,step.answer)
+      const refutation=answer.san.endsWith('#') || threatAfter(lesson.b.fen(),uci,{historyKeys:lesson.keys})
+        ?wrongAttempt(lesson.b.fen(),uci,{historyKeys:lesson.keys}):null
+      retryLesson(m.from,m.to,true,refutation?.text??lessonRetry(lesson.item.id,m,answer),m.promotion)
+      if(refutation) notice.attempt.marks=refutation.marks
       return
     }
     move(lesson,uci)
@@ -567,7 +580,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     report=undefined
     state.selected=null
     state.marks=[]
-    if(mode==='learn') solveLesson(uci)
+    if(mode==='learn') solveLesson(uci,m)
     else if(mode==='puzzles') solvePuzzle(uci,m)
     else {
       stop()
@@ -588,6 +601,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(!state.selected) return
     const candidates=b.moves({square:state.selected,verbose:true}).filter(m=>m.to===square)
     if(!candidates.length) {
+      if(mode==='learn') return retryLesson(state.selected,square,false,illegalDestination(b,state.selected,square))
       state.selected=null
       info(tr('No puedes mover esa pieza a esa casilla.','That piece cannot move to this square.'),'error')
     } else if(candidates[0].promotion) {
@@ -795,8 +809,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           break
         case 'drag': {
           if(!canMove() || value.version!==version() || active().b.get(value.from)?.color!==active().b.turn()) return
+          if(!/^[a-h][1-8]$/.test(value.to) || value.to===value.from) return
           active().selected=value.from
-          if(value.to!==value.from && active().b.get(value.to)?.color!==active().b.turn()) click(value.to)
+          if(active().b.get(value.to)?.color!==active().b.turn()) click(value.to)
+          else if(mode==='learn') retryLesson(value.from,value.to,false,illegalDestination(lesson.b,value.from,value.to))
           break
         }
         case 'lesson': enter('learn');loadLesson(value);break
@@ -894,7 +910,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(mode==='progress') return {mode,goal,status:goal,version:version(),fen:null,canMove:false}
     return {version:version(),mode,canMove:canMove(),goal,fen:state.b.fen(),color:state.color,
       browsing:!!preview,complete:!!state.complete,over:!!state.over,hint:state.hint,history:state.frames.slice(1).map(f=>f.san),historyKeys:state.keys.slice(),
-      marks:(visibleReport()?.squares??state.marks).slice(),turn:state.b.turn(),
+      marks:(visibleReport()?.squares??notice?.attempt?.marks??state.marks).slice(),turn:state.b.turn(),
       status:mode==='play'?state.status:state.complete?tr('Actividad completada','Activity completed'):goal}
   }
   function check(v) {
@@ -938,6 +954,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error(tr('Casilla inválida.','Invalid square.'))
       if(job?.kind==='explain') stop()
       report=null
+      if(notice?.attempt) notice=null
       active().marks=squares.slice()
       refresh()
       return read()

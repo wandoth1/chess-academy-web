@@ -3,8 +3,9 @@ import {enqueue,sample} from './visuals.js'
 export {animationFrames} from './visuals.js'
 import {geometrySet} from './royal-set.js'
 import {tr} from './language.js'
+import {dragTargets} from './game.js'
 import {studioMap,createTable,markers,polishMap} from './table.js'
-import {center,resolveSquare,positionCamera,clamp,startAngle,playMinimum,displayMinimum,tapSquare} from './camera.js'
+import {center,squareAt,resolveSquare,positionCamera,clamp,startAngle,playMinimum,displayMinimum,tapSquare} from './camera.js'
 
 const finishes={
   classic:{light:0xf4deba,dark:0x253340,trim:0xf2bc59,inlay:0x98cbd9,rim:0x97e9f8,metal:.23,satin:.25},
@@ -156,10 +157,10 @@ export function scenePieces(scene,quality='high') {
     }
   }
   const candidates=[],intersections=[]
-  function hits(raycaster) {
+  function hits(raycaster,ignore) {
     candidates.length=intersections.length=0
     for(const {root,box} of pool) {
-      if(root.visible && raycaster.ray.intersectsBox(box)) candidates.push(root)
+      if(root.visible && root!==ignore && raycaster.ray.intersectsBox(box)) candidates.push(root)
     }
     raycaster.intersectObjects(candidates,true,intersections)
     return intersections.map(hit=>hit.object.parent.userData.square)
@@ -173,7 +174,7 @@ export function scenePieces(scene,quality='high') {
   return {arrange,contacts,hits,configure,sync,dispose}
 }
 
-export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=false}) {
+export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview=false}) {
   const context=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'low-power'})
   if(!context) throw Error(tr('WebGL 2 no está disponible','WebGL 2 is unavailable'))
   const renderer=new T.WebGLRenderer({canvas,context,alpha:true,antialias:true})
@@ -196,10 +197,12 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
   let table,quality,finish
   const signs=markers(scene)
   const board=preview?null:canvas.ownerDocument.getElementById('board')
+  const gripHelp=drop && canvas.ownerDocument.getElementById('grip-help')
   let inspecting=false,savedAngle=null
   let current,active=false,destroyed=false
   let yaw=preview?-20:0,pitch=preview?playMinimum:startAngle,aspect=1
   let hover=null,focused=null,pointer=null
+  let version,landing
   let position=new Map(),motion=[],frame=0,hoverFrame=0,pendingHover=null
   function paints() {
     signs.reset()
@@ -213,13 +216,21 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
     current.last.forEach(s=>add(s,'last'))
     current.marks.forEach(s=>add(s,'mark'))
     add(current.check,'check')
-    add(current.selected,'selected')
-    current.targets.forEach(s=>add(s,current.pieces[s]?'capture':'target'))
-    add(hover,'hover')
-    add(focused,'focus')
+    const grip=pointer?.grip
+    if(!grip && current.attempt) add(current.attempt.to,current.attempt.legal?'retry':'illegal')
+    add(grip?pointer.square:current.selected,'selected')
+    const targets=grip?.targets??current.targets
+    targets.forEach(s=>add(s,current.pieces[s]?'capture':'target'))
+    if(grip) add(grip.to,'drop')
+    else {add(hover,'hover');add(focused,'focus')}
   }
   function layout(b) {
     position=pieces.arrange(b)
+    pieces.contacts(table)
+    renderer.shadowMap.needsUpdate=true
+  }
+  function syncPieces() {
+    pieces.sync()
     pieces.contacts(table)
     renderer.shadowMap.needsUpdate=true
   }
@@ -237,12 +248,21 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
     }
     if(step.captured) {
       const target=position.get(step.captured)
-      target.root.visible=fade>0
-      target.root.scale.setScalar(Math.max(fade,.01))
+      const scale=step.landing?Math.max(0,1-2*k):fade
+      target.root.visible=scale>0
+      target.root.scale.setScalar(Math.max(scale,.01))
     }
     for (const {from,to} of step.paths) {
       const piece=position.get(from)
       const [x,z]=center(from,current.flipped),[endX,endZ]=center(to,current.flipped)
+      // The player has already carried this piece across the board. Settle
+      // it from the hand, keeping the rook, capture and reply animations.
+      if(step.landing?.from===from) {
+        const held=step.landing
+        piece.root.position.set(held.x+(endX-held.x)*k,held.y*(1-k),held.z+(endZ-held.z)*k)
+        piece.root.rotation.set(0,held.heading+held.angle*(1-k),0)
+        continue
+      }
       const castleRook=step.paths.length>1 && piece.code[1]==='R'
       // The base of a jumping knight clears a pawn at the midpoint.
       const height=piece.code[1]==='N'?.99:step.captured?.18:.1
@@ -251,15 +271,14 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
       piece.root.position.set(x+(endX-x)*k,lift*height,z+(endZ-z)*k+arc)
       if(piece.code[1]==='N') piece.root.rotation.x=(endZ-z)*.08*Math.sin(2*Math.PI*t)
     }
-    pieces.sync()
-    pieces.contacts(table)
-    renderer.shadowMap.needsUpdate=true
+    syncPieces()
   }
   function draw(now) {
     frame=0
     if(!active || destroyed) return
     try {
       if(motion.length) animate(now)
+      else if(pointer?.grip?.event) carry(pointer.grip.event)
       renderer.render(scene,camera)
       if(motion.length) schedule()
     } catch (error) { failure(error) }
@@ -279,7 +298,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
     }
     inspecting=value
     hover=null
-    canvas.classList.remove('over-square')
+    canvas.classList.remove('over-square','piece-ready')
     if(board) board.inert=value
     if(inspect) {
       inspect.setAttribute('aria-pressed',String(value))
@@ -299,6 +318,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
   function resize() {
     if(!active) return
     const width=canvas.clientWidth,height=canvas.clientHeight
+    if(pointer && (pointer.width!==width || pointer.height!==height)) release()
     if(!width || !height) return
     const low=quality==='low'
     const scale=pointer?.drag?Math.min(1,Math.sqrt((low?220000:650000)/(width*height))):
@@ -312,6 +332,13 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
   function update(b,visible,settings={}) {
     if(destroyed) return
     const was=active
+    const next=qualityLevel(settings.quality,modest)
+    const name=Object.hasOwn(finishes,settings.finish)?settings.finish:'classic'
+    const changed=next!==quality||name!==finish
+    if(pointer && (version!==settings.version || !visible || current.positionId!==b.positionId ||
+        current.ply!==b.ply || current.key!==b.key || current.flipped!==b.flipped ||
+        current.locked!==b.locked || current.selected!==b.selected || changed)) release()
+    version=settings.version
     active=visible
     if(inspecting && (!visible || b.positionId!==current?.positionId)) setInspection(false)
     if(!visible) {
@@ -319,9 +346,6 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
       cancelAnimationFrame(frame);frame=0
       return
     }
-    const next=qualityLevel(settings.quality,modest)
-    const name=Object.hasOwn(finishes,settings.finish)?settings.finish:'classic'
-    const changed=next!==quality||name!==finish
     if(changed) {
       quality=next;finish=name
       const low=quality==='low'
@@ -336,25 +360,35 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
         b.flipped!==current.flipped || b.key!==current.key || changed) {
       table.setSide(b.flipped)
       hover=null
+      canvas.classList.remove('over-square','piece-ready')
       motion=reduced.matches||changed?[]:enqueue(motion,current,b,performance.now())
+      const path=motion[0]?.paths[0]
+      if(landing && path?.from===landing.from && path.to===landing.to) motion[0].landing=landing
       layout(motion[0]?.board || b)
     }
     current=b
+    if(pointer) pointer.board=b
     paints();schedule()
   }
   const point=new T.Vector2(),spot=new T.Vector3()
-  function hit(e) {
+  function rayAt(e,ignore) {
     const rect=canvas.getBoundingClientRect()
-    if(!rect.width || !rect.height) return null
-    point.set((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2)
+    const x=e.clientX-rect.left,y=e.clientY-rect.top
+    if(x<0 || y<0 || x>=rect.width || y>=rect.height) return null
+    point.set(x/rect.width*2-1,1-y/rect.height*2)
     raycaster.setFromCamera(point,camera)
     const ground=raycaster.ray.intersectPlane(plane,spot)
-    return resolveSquare(current,ground,pieces.hits(raycaster))
+    const hits=pieces.hits(raycaster,ignore)
+    const floor=ground?squareAt(ground.x,ground.z,current.flipped):null
+    const square=current.learning && current.selected && hits.length?hits[0]:resolveSquare(current,ground,hits)
+    return {ground,front:hits[0],floor,square}
   }
+  function hit(e) {return rayAt(e)?.square??null}
   function highlight(sq) {
     if(hover===sq) return
     hover=sq
     canvas.classList.toggle('over-square',Boolean(sq))
+    canvas.classList.toggle('piece-ready',!!sq && current.pieces[sq]?.[0]===current.turn)
     paints();schedule()
   }
   function stopMotion() {
@@ -367,20 +401,99 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
     if(active && !inspecting && pendingHover && !pointer && !current.locked && !motion.length) highlight(hit(pendingHover))
     pendingHover=null
   }
+  function grab(square) {
+    const {root}=position.get(square)
+    pointer.grip={root,heading:root.rotation.y,angle:0,targets:dragTargets(current,square)}
+    root.position.y=.24
+    canvas.classList.add('holding')
+    if(gripHelp) gripHelp.textContent=pointer.touch
+      ?tr('Desliza otro dedo para girar la pieza','Slide a second finger to turn the piece')
+      :tr('Gira la pieza con la rueda del ratón','Turn the piece with the mouse wheel')
+    syncPieces();paints();schedule()
+  }
+  function turnPiece(delta) {
+    const grip=pointer.grip
+    if(!delta) return
+    const a=grip.angle+delta
+    grip.angle=Math.atan2(Math.sin(a),Math.cos(a))
+    grip.spun=true
+    grip.root.rotation.y=grip.heading+grip.angle
+    syncPieces();schedule()
+  }
+  function atPress(e) {
+    return Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<6
+  }
+  function carry(e) {
+    const grip=pointer.grip
+    grip.event=null
+    // Ignore only the piece in hand. An illegal front piece must still
+    // block a legal capture behind it, even at the lowest playing angle.
+    const ray=rayAt(e,grip.root)
+    // At a shallow angle the top of the original piece can project onto
+    // another rank. Returning to the press point must always cancel.
+    const target=atPress(e)?pointer.square:ray?.front??ray?.floor??null
+    const to=grip.targets.includes(target)?target:null
+    if(target!==grip.over) {
+      grip.over=target
+      grip.to=to
+      if(gripHelp) gripHelp.textContent=to
+        ?pointer.square+' → '+to+tr(' · Suelta para jugar',' · Release to play')
+        :current.learning && target && target!==pointer.square
+          ?pointer.square+' → '+target+tr(' · Suelta para ver por qué no se puede',' · Release to see why it’s illegal')
+          :tr('Suelta para cancelar','Release to cancel')
+      paints()
+    }
+    if(!ray?.ground) return
+    let x=clamp(ray.ground.x,-3.95,3.95),z=clamp(ray.ground.z,-3.95,3.95)
+    if(target===pointer.square) [x,z]=center(pointer.square,current.flipped)
+    if(to) {
+      const [tx,tz]=center(to,current.flipped)
+      const snap=ray.front?1:.32
+      x+=(tx-x)*snap
+      z+=(tz-z)*snap
+    }
+    // Clear nearby pieces with the base, and keep the landing square visible.
+    let lift=pointer.touch ? .78 : .48
+    for(const {root,box} of position.values()) {
+      if(root===grip.root) continue
+      const d=Math.hypot(x-root.position.x,z-root.position.z)
+      lift=Math.max(lift,(box.max.y+.06)*clamp((1.12-d)/.55,0,1))
+    }
+    grip.root.position.set(x,lift,z)
+    syncPieces()
+  }
   canvas.addEventListener('pointerdown',e=>{
-    if(!active || !e.isPrimary || e.button!==0) return
+    if(!active || e.button!==0) return
+    if(pointer) {
+      if(pointer.touch && pointer.grip && e.pointerType==='touch' && !e.isPrimary && !pointer.grip.twist) {
+        e.preventDefault()
+        pointer.grip.twist={id:e.pointerId,x:e.clientX}
+        canvas.setPointerCapture(e.pointerId)
+      }
+      return
+    }
+    if(!e.isPrimary) return
     e.preventDefault()
     pendingHover=null
-    // The model under a finger may be moving. The first tap finishes that
-    // transition instead of selecting a different piece under its final pose.
-    const moving=motion.length>0
-    stopMotion()
-    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,drag:false,board:current,
-      square:moving||inspecting||current.locked?null:hit(e)}
+    // Don't pick a different piece under the final pose of a moving one.
+    if(motion.length) {stopMotion();return}
+    const ray=inspecting||preview?null:rayAt(e)
+    const square=current.locked?null:ray?.square??null
+    const occupied=ray?.front || current.pieces[ray?.floor]
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,drag:false,board:current,version,square,
+      width:canvas.clientWidth,height:canvas.clientHeight,orbit:!occupied,touch:e.pointerType==='touch'}
     canvas.setPointerCapture(e.pointerId)
+    highlight(null)
+    if(drop && square && current.pieces[square]?.[0]===current.turn) grab(square)
   },options)
+  canvas.addEventListener('wheel',e=>{
+    if(!pointer?.grip || e.ctrlKey) return
+    e.preventDefault()
+    const delta=e.deltaY||e.deltaX
+    turnPiece(clamp(e.deltaMode?delta*16:delta,-120,120)*.006)
+  },{...options,passive:false})
   canvas.addEventListener('pointermove',e=>{
-    if(!active || !e.isPrimary) return
+    if(!active) return
     if(!pointer) {
       if(!inspecting && e.pointerType==='mouse' && !current.locked && !motion.length) {
         pendingHover=e
@@ -388,11 +501,23 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
       }
       return
     }
+    const twist=pointer.grip?.twist
+    if(twist && twist.id===e.pointerId) {
+      turnPiece((e.clientX-twist.x)*2*Math.PI/Math.min(300,pointer.width))
+      twist.x=e.clientX
+      return
+    }
     if(pointer.id!==e.pointerId) return
     const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
-    if(!pointer.drag && Math.hypot(dx,dy)<6) return
-    if(!pointer.drag) {pointer.drag=true;resize()}
-    highlight(null)
+    if(!pointer.drag && atPress(e)) return
+    if(!pointer.drag) {
+      pointer.drag=true
+      if(!pointer.grip && !pointer.orbit) return
+      resize()
+      if(!pointer) return
+    }
+    if(pointer.grip) {pointer.grip.event=e;schedule();return}
+    if(!pointer.orbit) return
     canvas.classList.add('orbiting')
     const angle=pointer.yaw-(inspecting?210:120)*dx/canvas.clientWidth
     yaw=inspecting?angle%360:clamp(angle,-42,42)
@@ -400,22 +525,59 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
     lens()
   },options)
   function release() {
-    const orbiting=pointer?.drag
+    const saved=pointer
     pointer=pendingHover=null
-    canvas.classList.remove('orbiting')
-    if(orbiting && active) resize()
+    if(!saved) return
+    const {grip}=saved
+    if(grip) {
+      const [x,z]=center(saved.square,saved.board.flipped)
+      grip.root.position.set(x,0,z)
+      grip.root.rotation.set(0,grip.heading,0)
+      syncPieces();paints();schedule()
+    }
+    canvas.classList.remove('orbiting','holding')
+    for(const id of [saved.id,grip?.twist?.id]) {
+      if(id!=null && canvas.hasPointerCapture?.(id)) canvas.releasePointerCapture(id)
+    }
+    if(saved.drag && active) resize()
   }
-  canvas.addEventListener('pointerup',e=>{
-    if(!pointer || pointer.id!==e.pointerId) return
-    const sq=tapSquare(pointer,e,current,inspecting,pointer.square && !pointer.drag?hit(e):null)
+  function endPointer(e) {
+    if(!pointer) return
+    if(pointer.grip?.twist?.id===e.pointerId) {pointer.grip.twist=null;return}
+    if(pointer.id!==e.pointerId) return
+    if(e.type!=='pointerup' || canvas.ownerDocument.querySelector?.('dialog[open]')) return release()
+    const saved=pointer,{grip,square:from,version}=saved
+    if(grip && (saved.drag || !atPress(e))) {
+      // The final event can precede the scheduled frame, especially on mobile.
+      carry(e)
+      const {to,over,root,heading,angle}=grip
+      const {x,y,z}=root.position
+      release()
+      if(to) {
+        landing={from,to,x,y,z,heading,angle}
+        try {drop({from,to,version})} finally {landing=null}
+      } else if(current.learning && over && over!==from) {
+        // Only lessons explain a rejected drop. Never convert it to a tap
+        // on a different square, or count it as a puzzle attempt.
+        drop({from,to:over,version})
+      }
+      return
+    }
     release()
-    highlight(null)
+    if(grip?.spun) return
+    const sq=tapSquare(saved,e,current,inspecting,from && !saved.drag?hit(e):null)
     if(sq) pick(sq)
-  },options)
-  canvas.addEventListener('lostpointercapture',release,options)
-  canvas.addEventListener('pointercancel',release,options)
+  }
+  for(const name of ['pointerup','lostpointercapture','pointercancel']) canvas.addEventListener(name,endPointer,options)
   canvas.addEventListener('pointerleave',()=>{pendingHover=null;highlight(null)},options)
-  tilt.addEventListener('input',()=>{pitch=Number(tilt.value);lens()},options)
+  window.addEventListener('blur',release,options)
+  window.addEventListener('pagehide',release,options)
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && pointer) {
+      e.preventDefault();e.stopPropagation();release()
+    }
+  },{...options,capture:true})
+  tilt.addEventListener('input',()=>{const value=Number(tilt.value);release();pitch=value;lens()},options)
   inspect?.addEventListener('click',()=>setInspection(!inspecting),options)
   reset.addEventListener('click',()=>setInspection(false,true),options)
   canvas.addEventListener('webglcontextlost',event=>{
@@ -427,6 +589,7 @@ export function createScene({canvas,pick,failure,tilt,reset,inspect,preview=fals
   window.addEventListener('resize',resize,options)
   function dispose() {
     if(destroyed) return
+    release()
     destroyed=true
     cancelAnimationFrame(frame)
     cancelAnimationFrame(hoverFrame)

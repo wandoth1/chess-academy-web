@@ -45,7 +45,7 @@ export function translatePage() {
   attr('#language','title','Cambiar a español')
   attr('#reset-camera','title','Reset camera')
   for(const [selector,text] of Object.entries({
-    '.skip':'Skip to the activity','#language':'ES','.coach':'Coach','.drag-help':'Drag to rotate',
+    '.skip':'Skip to the activity','#language':'ES','.coach':'Coach','.drag-help':'Drag the background',
     'label[for=tilt]':'Tilt','#inspect':'View pieces',
     '#instructions':'Use the arrow keys to explore the board. Press Enter or Space to select a piece and its destination.',
     '#live':'Preparing the board…','#decision [value=no]':'Cancel','#decision [value=yes]':'Accept'

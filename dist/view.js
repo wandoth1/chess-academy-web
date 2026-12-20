@@ -64,7 +64,7 @@ const uiButton = (ui,text,glyph,cls='secondary') =>
   `<button class="${cls}" data-ui="${ui}" aria-haspopup="dialog">${icon(glyph)}${esc(text)}</button>`
 const tool = (action,glyph,text,disabled=false) =>
   `<button class="tool" data-action="${action}" aria-label="${text}" title="${text}" ${disabled?'disabled':''}>${icon(glyph)}</button>`
-const liveNotice = n => n?.text ? `<p class="notice ${n.type}">${icon(n.type==='success'?'check':'info')}<span>${esc(n.text)}</span></p>` : ''
+const liveNotice = n => n?.text ? `<p class="notice ${n.type}${n.attempt?' lesson-feedback':''}">${icon(n.type==='success'?'check':'info')}<span>${esc(n.text)}</span></p>` : ''
 const select = (name,label,options) => `<label class="select"><span class="sr">${label}</span><select name="${name}" aria-label="${label}">${options}</select>${icon('chevron')}</label>`
 function update(id,html) {
   const box=byId(id)
@@ -163,7 +163,7 @@ function setLayout() {
   }
   document.body.dataset.finish=finish
   animateBoard(board,state.board,!visible&&state.mode!=='progress')
-  scene?.update(state.board,visible,{finish,quality})
+  scene?.update(state.board,visible,{finish,quality,version:state.version})
 }
 function failure(error) {
   console.warn(tr('Tablero 3D','3D board'),error)
@@ -190,7 +190,8 @@ async function chooseView(next) {
     const {createScene}=await import('./board3d.js')
     if(!use3d) return
     scene=createScene({canvas:byId('scene'),tilt:byId('tilt'),reset:byId('reset-camera'),inspect:byId('inspect'),
-      pick:sq=>{cursor=sq;send('square',sq)},failure})
+      pick:sq=>{cursor=sq;send('square',sq)},
+      drop:move=>{cursor=move.to;send('drag',move)},failure})
     setLayout()
     message('')
   } catch(error) {
@@ -201,7 +202,7 @@ function viewChoice() {
   const classic=tr('2D clásico','Classic 2D')
   return `<div class="switch-view" role="group" aria-label="${tr('Vista del tablero','Board view')}">
     <button data-view="2d" aria-label="${classic}" title="${classic}">${icon('flat')}2D</button>
-    <button data-view="3d" aria-label="3D" title="${tr('3D · Arrastra para girar la cámara','3D · Drag to rotate the camera')}">${icon('cube')}3D</button>
+    <button data-view="3d" aria-label="3D" title="${tr('3D · Arrastra una pieza para moverla o el fondo para girar','3D · Drag a piece to move it or the background to rotate')}">${icon('cube')}3D</button>
   </div>`
 }
 function buildBoard() {
@@ -246,9 +247,10 @@ function renderBoard(b) {
     const target=b.targets.includes(sq)
     const mark=b.marks.includes(sq)
     const selected=b.selected===sq
+    const attempted=b.attempt?.to===sq
     const last=b.last.includes(sq)
     const check=b.check===sq
-    const tags=[target&&tr('destino legal','legal destination'),mark&&tr('resaltada','highlighted'),last&&tr('última jugada','last move'),check&&tr('jaque','check')]
+    const tags=[target&&tr('destino legal','legal destination'),mark&&tr('resaltada','highlighted'),last&&tr('última jugada','last move'),check&&tr('jaque','check'),attempted&&tr('último intento','last attempt')]
     const pieceName=pieceLabel(piece)
     const redraw=cell.dataset.square!==sq || cell._piece!==piece
     cell.dataset.square=sq
@@ -256,6 +258,7 @@ function renderBoard(b) {
     cell.setAttribute('aria-selected', String(selected))
     cell.setAttribute('aria-label',[sq,pieceName,...tags].filter(Boolean).join(', '))
     cell.className=['sq',color,!b.locked&&piece?.[0]===b.turn&&'movable',last&&'last',mark&&'mark',selected&&'selected',check&&'check',target&&(piece?'capture':'target')].filter(Boolean).join(' ')
+    if(attempted) cell.classList.add(b.attempt.legal?'retry':'illegal')
     if(redraw) {
       cell.innerHTML=(piece?`<img draggable="false" alt="" src="${pieceArt[piece]}">`:'')+
         (i%8===0?`<span aria-hidden="true" class="rank">${rank}</span>`:'')+
@@ -292,10 +295,11 @@ function renderLesson(s) {
   update('panel',`${image}<div class="content">
     <div class="category">${esc(item.section)}${uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','plan-link')}</div>
     <h1>${esc(item.title)}</h1>
+    ${s.notice?.attempt?liveNotice(s.notice):''}
     ${!l.complete?`<p class="description">${esc(item.description)}</p>`:''}
     ${promptBox(l.complete?l.summary:l.prompt,l.complete,heading)}
     ${l.complete?'':hints(l)}
-    ${liveNotice(s.notice)}
+    ${s.notice?.attempt?'':liveNotice(s.notice)}
     ${lessonPractice(l,{icon,esc})}
     <div class="actions">${actions}</div>
     ${!l.complete && l.index===0 && !s.stats.lessons && s.stats.saved && !s.stats.blocked ?
@@ -526,8 +530,8 @@ function settings() {
     <div class="preference"><b>${tr('Calidad 3D','3D quality')}</b>${select('quality',tr('Calidad 3D','3D quality'),levels)}</div>
     <small>${tr('El modo Ahorro reduce el detalle gráfico para equipos modestos.','Economy mode reduces graphical detail on less powerful devices.')}</small>
     <label class="preference"><b>${tr('Sonido de las jugadas','Move sounds')}</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
-    <p>${tr('Pulsa la pieza y su destino. En 2D también puedes arrastrarla. En 3D, arrastra para girar la cámara. Si una pieza tapa una casilla, sube la inclinación.',
-      'Select a piece and its destination. In 2D you can also drag a piece. In 3D, drag to rotate the camera. Increase the tilt if a piece hides a square.')}</p>
+    <p>${tr('Arrastra una pieza o pulsa primero la pieza y luego su destino. En 3D, mientras la sujetas, gírala con la rueda del ratón o deslizando otro dedo. Arrastra desde una casilla vacía para girar el tablero. Si una pieza tapa una casilla, sube la inclinación.',
+      'Drag a piece or tap it and then its destination. In 3D, hold a piece and turn it with the mouse wheel or by sliding a second finger. Drag from an empty square to rotate the board. Increase the tilt if a piece hides a square.')}</p>
     <small>${tr('Las animaciones respetan la opción de reducir movimiento de tu dispositivo.','Animations follow your device’s reduced motion setting.')}</small>
     ${tourReplay()}
     <button class="primary" data-ui="close">${tr('Listo','Done')}</button></div>`)
@@ -774,7 +778,10 @@ export function render(s,dispatch) {
       :over?s.puzzle.explanation:s.puzzle.hint||puzzleTask(s.puzzle).title
     const working=s.trainer.busy?tr('Comprobando la posición…','Checking the position…'):s.play.reviewing?tr('Revisando tu partida…','Reviewing your game…'):s.puzzle.assessing?tr('Comprobando tu alternativa…','Checking your alternative…'):s.puzzle.checking?tr('Comprobando la posición…','Checking the position…'):
       s.analyzing||s.comparing?tr('Calculando con Stockfish…','Calculating with Stockfish…'):''
-    byId('arena-brief').textContent=s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
+    const brief=byId('arena-brief')
+    brief.className=s.notice?.attempt?'lesson-feedback '+s.notice.type:''
+    brief.textContent=s.notice?.reminder?s.notice.text+' '+s.notice.reminder:
+      s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }

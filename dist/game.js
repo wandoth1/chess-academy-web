@@ -115,6 +115,15 @@ export function adjudicate(state,claim=false) {
   state.b.setHeader('Result',message?result:'*')
   return message ? result : null
 }
+function destinations(b,from) {
+  return [...new Set(b.moves({square:from,verbose:true}).map(m=>m.to))]
+}
+// A grab is only a preview. Do not select a square or alter the live game.
+export function dragTargets(board,from) {
+  if(board.locked || board.pieces[from]?.[0]!==board.turn) return []
+  if(board.selected===from) return board.targets
+  return destinations(new Chess(board.key+' 0 1'),from)
+}
 export function boardView(state,locked) {
   const {b, selected, flipped, last, marks, promotion} = state
   let check = null
@@ -124,7 +133,7 @@ export function boardView(state,locked) {
     pieces[p.square]=p.color+p.type.toUpperCase()
     if (p.type==='k' && p.color===b.turn() && b.inCheck()) check=p.square
   }
-  const targets = selected ? [...new Set(b.moves({square:selected,verbose:true}).map(m=>m.to))] : []
+  const targets = selected ? destinations(b,selected) : []
   return {pieces,selected,flipped,last,marks,promotion:!!promotion,check,targets,turn:b.turn(),locked,
     positionId:state.positionId,key:state.keys.at(-1),keys:state.keys.slice(-3),
     ply:state.moves.length,recent:state.moves.slice(-2)}

@@ -57,6 +57,117 @@ export function threatAfter(fen,uci,options) {
   return x?.mate ? warning(x.mate) : null
 }
 
+// Only called after the legal move generator has rejected this destination.
+// Explain the first rule that prevents the move, without showing the answer.
+export function illegalDestination(b,from,to) {
+  const {color,type}=b.get(from), target=b.get(to)
+  if(target?.color===color) return tr('Ya tienes una pieza en '+to+'.','You already have a piece on '+to+'.')
+  const dx=to.charCodeAt(0)-from.charCodeAt(0),dy=Number(to[1])-Number(from[1])
+  const file=Math.abs(dx),rank=Math.abs(dy),distance=Math.max(file,rank)
+  const straight=!file||!rank,diagonal=file===rank
+  const blocked=sq=>tr('La pieza de '+sq+' bloquea el camino.','The piece on '+sq+' blocks the way.')
+  if(type==='n' && file*rank!==2)
+    return tr('El caballo salta en L, dos casillas en una dirección y una hacia un lado.',
+      'A knight moves in an L, two squares in one direction and one to the side.')
+  if(type==='p') {
+    const advance=color==='w'?dy:-dy
+    if(advance<=0 || file>1 || (file && advance!==1))
+      return tr('El peón avanza de frente y captura una casilla en diagonal hacia delante.',
+        'A pawn advances straight ahead and captures one square diagonally forward.')
+    if(file && !target && b.fen({forceEnpassantSquare:true}).split(' ')[3]!==to)
+      return tr('El peón va en diagonal para capturar. Aquí no hay captura en '+to+'.',
+        'Pawns move diagonally to capture. There is no capture on '+to+'.')
+    if(!file && target) return tr('El peón no puede capturar de frente.','A pawn cannot capture straight ahead.')
+    if(advance>2 || (advance===2 && from[1]!== (color==='w'?'2':'7')))
+      return tr('El peón avanza una casilla. Solo en su primer movimiento puede avanzar dos.',
+        'A pawn moves one square forward. Only its first move can be two squares.')
+  }
+  if(type==='k' && distance>1) {
+    if((from==='e1'||from==='e8') && !rank && file===2)
+      return tr('Aquí no puedes enrocar. Revisa los derechos de enroque, el camino y las casillas atacadas.',
+        'You cannot castle here. Check castling rights, the path and the attacked squares.')
+    return tr('Salvo al enrocar, el rey se mueve una sola casilla.','Except when castling, the king moves one square.')
+  }
+  if(type==='r' && !straight) return tr('La torre se mueve en línea recta por filas o columnas.',
+    'A rook moves along a rank or file.')
+  if(type==='b' && !diagonal) return tr('El alfil solo se mueve en diagonal.','A bishop only moves diagonally.')
+  if(type==='q' && !straight && !diagonal) return tr('La dama se mueve por filas, columnas o diagonales.',
+    'A queen moves along ranks, files or diagonals.')
+  if(type!=='n') {
+    for(let i=1;i<distance;i++) {
+      const sq=String.fromCharCode(from.charCodeAt(0)+i*Math.sign(dx))+(Number(from[1])+i*Math.sign(dy))
+      if(b.get(sq)) return blocked(sq)
+    }
+  }
+  return tr('Tu rey quedaría en jaque.','Your king would be in check.')
+}
+
+// A legal alternative can be good chess and still be outside this guided line.
+export function lessonRetry(id,m,answer) {
+  const after=new Chess(m.after)
+  if(after.isStalemate())
+    return tr('Serían tablas por ahogado. El rival no está en jaque y no tiene ninguna jugada legal.',
+      'That would be stalemate. Your opponent is not in check and has no legal moves.')
+  if(after.isInsufficientMaterial())
+    return tr('Serían tablas por material insuficiente. Con las piezas que quedan nadie puede dar mate.',
+      'That would be a draw by insufficient material. Neither side can mate with the remaining pieces.')
+  if(id==='caballo' && m.piece==='n') {
+    const queen=after.get('d5')
+    if(queen?.type==='q' && queen.color!==m.color && !after.attackers('d5',m.color).includes(m.to))
+      return tr('Desde '+m.to+' el caballo no ataca a la dama de d5.',
+        'From '+m.to+' the knight does not attack the queen on d5.')
+  }
+  if(id==='primera-jugada' && answer.lan==='e2e4')
+    return tr('En este paso practicamos el avance de dos casillas del peón de e2.',
+      'This step practises moving the e2 pawn two squares.')
+  if(id==='primera-captura' && !m.captured)
+    return tr('Aquí el objetivo es capturar en diagonal con el peón de e4.',
+      'Here the goal is a diagonal capture with the e4 pawn.')
+  if(answer.san.endsWith('#') && !m.san.endsWith('#'))
+    return tr('Esta jugada no da mate. Busca una que termine la partida.','This move is not checkmate. Look for one that ends the game.')
+  if(id==='intercambios' && m.captured) {
+    if(m.piece!==answer.piece)
+      return tr('En este paso la captura se hace con '+article(answer.piece)+'.',
+        'In this step, capture with '+article(answer.piece)+'.')
+    if(m.piece==='b' && m.captured==='b')
+      return tr('Los dos alfiles valen unos 3 puntos cada uno. Busca una pieza de mayor valor.',
+        'The two bishops are worth about 3 points each. Look for a more valuable piece.')
+    if(m.piece==='n' && m.captured==='p')
+      return tr('El peón vale 1 punto y el caballo unos 3. Busca una pieza de valor similar al caballo.',
+        'A pawn is worth 1 point and a knight about 3. Look for a piece of similar value to the knight.')
+  }
+  if(id==='sin-defensa' && m.captured==='n') {
+    const reply=after.moves({verbose:true}).find(r=>r.to===m.to && r.captured)
+    if(reply) return tr('Ese caballo tiene defensa. El rival podría recapturar con ',
+      'That knight is defended. Your opponent could recapture with ')+sanEs(reply.san)+'.'
+  }
+  if(id!=='intercambios' && answer.san.endsWith('+') && !after.inCheck())
+    return tr('Esta jugada no da jaque. Prueba una que ataque al rey rival.',
+      'This move does not give check. Try one that attacks the opposing king.')
+  if(answer.isKingsideCastle() || answer.isQueensideCastle())
+    return tr('Practica el enroque del lado indicado. Mueve el rey dos casillas hacia la torre.',
+      'Practise castling on the indicated side. Move the king two squares towards the rook.')
+  if(answer.isEnPassant() && !m.isEnPassant())
+    return tr('Esta vez se trata de capturar al paso. El peón rival acaba de avanzar dos casillas.',
+      'This time the goal is an en passant capture. The opposing pawn just advanced two squares.')
+  if(answer.promotion && !m.promotion)
+    return tr('Esta jugada no corona un peón. Intenta llegar a la última fila.',
+      'This move does not promote a pawn. Try reaching the last rank.')
+  if(answer.captured && !m.captured)
+    return tr('Esta jugada no captura nada. Busca la captura que pide el paso.',
+      'This move makes no capture. Look for the capture in the goal.')
+  if(answer.captured && answer.captured!==m.captured)
+    return tr('Has capturado '+article(m.captured)+'. Prueba una captura distinta.',
+      'You captured '+article(m.captured)+'. Try a different capture.')
+  if(answer.piece!==m.piece)
+    return tr('Has movido '+article(m.piece)+'. Prueba con '+article(answer.piece)+'.',
+      'You moved '+article(m.piece)+'. Try using '+article(answer.piece)+'.')
+  if(answer.isBigPawn() && !m.isBigPawn())
+    return tr('Has avanzado una casilla. Prueba con un avance de dos casillas.',
+      'You advanced one square. Try a two-square advance.')
+  return null
+}
+
 // Solo se muestra una respuesta legal del rival al intento. No recibimos
 // ninguna solución ni buscamos cuál debería ser la jugada del alumno.
 export function wrongAttempt(fen,uci,options) {
