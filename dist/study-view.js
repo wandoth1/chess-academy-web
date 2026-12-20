@@ -1,5 +1,11 @@
 import {tr,themeLabel} from './language.js'
 
+// The viewed ply owns the captures. Flipping the camera never changes the
+// player's colour, and a promoted pawn is only lost if the new piece is taken.
+export function playerLosses({color,material}) {
+  return material.taken[color==='w'?'b':'w'].map(type=>color+type.toUpperCase())
+}
+
 // Selection, orientation and notices can change without changing the analysis.
 // The same FEN in a new game or a different exercise is a new presentation.
 function detailKey(s,simple,detail) {

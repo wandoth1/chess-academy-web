@@ -183,7 +183,7 @@ export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen
     }
     if(moved){
       const animate=!changed&&b.ply===old.ply+1&&b.last.length===2
-      stage.setPosition(settings.fen,0,animate?b.last:null,!b.flipped)
+      stage.setPosition(settings.fen,0,animate?b.last:null,!b.flipped,b.losses)
     }
     if(changed)change(camera,true)
     paint()

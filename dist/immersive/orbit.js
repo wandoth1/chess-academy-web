@@ -1,4 +1,5 @@
 import {MathUtils,Plane,Vector3} from '../vendor/three.module.min.js'
+import {captureDepth,captureScale} from '../captured.js'
 
 const {clamp,degToRad,radToDeg}=MathUtils
 export const homeAngle=degToRad(49)
@@ -19,7 +20,7 @@ function distance(yaw,angle,x,z,lift){
 // Frame the marble rim and the highest crowns in screen space. The focal
 // length is derived from the unzoomed pose, so moving towards a piece never
 // auto-fits the board again.
-export function orbitPose({yaw,angle,zoom,x,z},width,height,region){
+export function orbitPose({yaw,angle,zoom,x,z},width,height,region,edge=0){
   const a=elevation(angle),s=Math.sin(a),c=Math.cos(a)
   const sin=Math.sin(yaw),cos=Math.cos(yaw)
   const base=distance(yaw,a,0,0,.32)
@@ -34,6 +35,17 @@ export function orbitPose({yaw,angle,zoom,x,z},width,height,region){
   for(const i of [-1,1])for(const j of [-1,1]){
     include(4.36*i,0,4.36*j)
     include(3.8*i,1.56,3.8*j)
+  }
+  if(edge){
+    // When orbiting low on the occupied side, the outside row can cross
+    // the eye plane. Ease out its framing before it can dominate the board.
+    const top=1.56*captureScale
+    const near=base+c*(sin*edge-Math.abs(cos)*captureDepth)-s*(top-.32)
+    const weight=MathUtils.smoothstep(near/base,.15,.33)
+    if(weight>0)for(const z of [-captureDepth,captureDepth]){
+      include(MathUtils.lerp(Math.sign(edge)*4.36,edge,weight),-.13*weight,z)
+      include(MathUtils.lerp(Math.sign(edge)*3.8,edge,weight),top,z)
+    }
   }
   const framing=.965*Math.min(region.w/(r-l),region.h/(t-b))
   const close=clamp((zoom-1)/1.8,0,1)
@@ -75,15 +87,24 @@ export function slide(ray,grip,start){
 // carvings even if a move has just placed a piece at the current eye.
 export function walkEye(eye,parts,forward,strafe,up){
   const s=Math.sin(eye.yaw),c=Math.cos(eye.yaw)
-  let x=eye.x+s*forward+c*strafe,z=eye.z+c*forward-s*strafe
+  let x=clamp(eye.x+s*forward+c*strafe,-5.95,5.95),z=eye.z+c*forward-s*strafe
   eye.y=clamp(eye.y+up,.46,7.2)
   if(eye.y<1.92){
     for(const part of parts){
-      if(eye.y>part.userData.height+.16)continue
+      const scale=part.scale?.x??1
+      if(eye.y>part.position.y+part.userData.height*scale+.16)continue
       const dx=x-part.position.x,dz=z-part.position.z,r=Math.hypot(dx,dz)
-      if(r<.44){
-        x=part.position.x+.44*(r>1e-5?dx/r:-s)
-        z=part.position.z+.44*(r>1e-5?dz/r:-c)
+      const radius=.44*scale
+      if(r<radius){
+        x=part.position.x+radius*(r>1e-5?dx/r:-s)
+        z=part.position.z+radius*(r>1e-5?dz/r:-c)
+        // The outer row sits closer to the aisle limit than its radius.
+        // Clamping x alone would push the eye inside the carving.
+        if(Math.abs(x)>5.95){
+          x=Math.sign(x)*5.95
+          const gap=x-part.position.x
+          if(Math.abs(gap)<radius)z=part.position.z+(dz<0?-1:1)*Math.sqrt(radius**2-gap**2)
+        }
       }
     }
   }

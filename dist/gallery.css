@@ -298,6 +298,29 @@ body.castle-full { overflow:hidden }
   .castle-full #gallery:has(.castle-info:not(:empty)) { padding-top:calc(max(.6rem,env(safe-area-inset-top)) + 6.15rem) }
 }
 
+/* Short phones need the full left column for the board and touch controls. */
+@media (min-width:40rem) and (max-height:27rem) {
+  body.gallery-mode[data-mode=play]:not(.expanded,.board-full,.castle-full) #work {
+    height:max(18.5rem,100dvh - var(--header) - 2 * var(--margin));
+    grid-template-areas:"board meta" "board tools" "board panel";
+    grid-template-rows:auto auto minmax(0,1fr)
+  }
+  body.gallery-mode[data-mode=play]:not(.expanded,.board-full,.castle-full) #stage {
+    align-self:stretch; aspect-ratio:auto
+  }
+  body.gallery-mode[data-mode=play]:not(.expanded,.board-full,.castle-full) #panel { height:100% }
+}
+@media (any-pointer:coarse) and (min-aspect-ratio:3/2) and (min-width:35rem) and (max-height:34rem) {
+  .castle-full[data-mode=play] .castle-walk:not([hidden]) {
+    display:grid; grid-template-columns:repeat(3,2.5rem) 1fr repeat(2,2.5rem);
+    padding-inline:max(.6rem,env(safe-area-inset-left)) max(.6rem,env(safe-area-inset-right))
+  }
+  .castle-full .castle-walk button { grid-row:2 }
+  .castle-full .castle-walk [data-walk=KeyW] { grid-area:1/2 }
+  .castle-full .castle-walk [data-walk=KeyQ] { grid-column:5 }
+  .castle-full .castle-walk [data-walk=KeyE] { grid-column:6 }
+}
+
 /* The square 2D board scales to the shorter edge without stretching the files or ranks. */
 :is(.castle-full,.board-full.gallery-mode) #scene-status { bottom:4.5rem }
 .game-screen { display:flex; align-items:center; gap:.6rem; min-height:2.75rem; cursor:pointer }

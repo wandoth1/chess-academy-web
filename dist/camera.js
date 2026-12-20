@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js'
+import {captureDepth,captureScale} from './captured.js'
 
 export const files='abcdefgh'
 // In the promotion lesson a steeper default keeps e7 clear of the king on e6.
@@ -27,7 +28,7 @@ export function tapSquare(pointer,event,board,inspect,releaseSquare) {
       Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y)>=6) return null
   return releaseSquare===pointer.square ? releaseSquare : null
 }
-export function positionCamera(camera,aspect,azimuth,elevation) {
+export function positionCamera(camera,aspect,azimuth,elevation,edge=0) {
   const pitch=T.MathUtils.degToRad(elevation)
   const orbit=T.MathUtils.degToRad(azimuth)
   const distance=32
@@ -45,6 +46,9 @@ export function positionCamera(camera,aspect,azimuth,elevation) {
     for(const x of [-radius,radius]) for (const z of [-radius,radius]) {
       box.expandByPoint(new T.Vector3(x,height,z).project(camera))
     }
+  }
+  if(edge)for(const z of [-captureDepth,captureDepth]) {
+    for(const y of [-.475,1.63*captureScale-.47]) box.expandByPoint(new T.Vector3(edge,y,z).project(camera))
   }
   const span=box.getSize(new T.Vector3())
   const mid=box.getCenter(new T.Vector3())

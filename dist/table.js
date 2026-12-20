@@ -271,11 +271,11 @@ export function createTable(scene,finish='classic',low=false) {
   return {
     setSide:labels.redraw,
     clear(){contacts.count=0},
-    contact(x,z,scale,height=0) {
+    contact(x,z,scale,height=0,base=0) {
       // As a piece lifts, the crisp contact shadow shrinks and the lit
       // surface receives the more distant directional shadow.
       const size=scale*Math.max(.1,1-height*1.6)
-      matrix.makeScale(size,1,size).setPosition(x,.008,z)
+      matrix.makeScale(size,1,size).setPosition(x,base+.008,z)
       contacts.setMatrixAt(contacts.count++,matrix)
       contacts.instanceMatrix.needsUpdate=true
     },

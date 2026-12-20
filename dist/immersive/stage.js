@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js'
 import {createHall} from './hall.js'
 import {sunbeams} from './light.js'
 import {createCourt} from './court.js'
+import {outsideEdge} from '../captured.js'
 import {homeAngle,homeYaw,elevation,orbitPose,projectOrbit,walkEye,clearance,gripPlane,slide} from './orbit.js'
 
 const {clamp,lerp,degToRad}=T.MathUtils
@@ -11,12 +12,14 @@ function hitSquare(p) {
   return x>=0&&x<8&&z>=0&&z<8?'abcdefgh'[x]+(8-z):null
 }
 // Keep the initial pawns and their destination dots in sight, even in portrait.
-export function freeStart(white,width,height){
+export function freeStart(white,width,height,withLosses=false){
   // A little extra elevation on very short canvases separates nearby
   // pawn heads from the dots by more than the tap/drag threshold.
-  const y=4.85+clamp((260-Math.min(width*.8,height))/80,0,1.1)
-  return {x:white?1.8:-1.8,y,z:white?6.35:-6.35,yaw:(white?Math.PI:0)+.35,
-    pitch:-Math.atan2(y,5.42),fov:clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(degToRad(39))*height/width)),66,124)}
+  const side=white?1:-1
+  const y=(withLosses?5.95:4.85)+clamp((260-Math.min(width*.8,height))/80,0,1.1)
+  return {x:side*(withLosses?2.8:1.8),y,z:side*(withLosses?7.1:6.35),
+    yaw:(white?Math.PI:0)+(withLosses?.3:.35),pitch:-Math.atan2(y,withLosses?6.17:5.42),
+    fov:clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(degToRad(39))*height/width)),66,124)}
 }
 
 // A small sideways wobble on a crown must not become a move to the
@@ -49,10 +52,15 @@ export function overhead(white,x=0,z=0){
   return {x,y:10.55,z:z+(white?4.95:-4.95),
     yaw:white?Math.PI:0,pitch:-Math.atan2(10.55,4.95),fov:44}
 }
-export function fitBoard(cam,width,height,region,zoom){
-  const unit=9.14/(Math.min(region.w,region.h)*zoom)
-  cam.left=-region.x*unit
-  cam.right=(width-region.x)*unit
+export function fitBoard(cam,width,height,region,zoom,edge=0){
+  // Use any spare lateral space first. The camera faces the player's right
+  // in screen coordinates for either orientation of the overhead view.
+  const right=Math.max(4.57,edge+.2)
+  const scale=Math.max((4.57+right)/region.w,9.14/region.h)
+  const unit=scale/zoom
+  const x=region.x-Math.max(0,right/scale-region.w/2)
+  cam.left=-x*unit
+  cam.right=(width-x)*unit
   cam.top=region.y*unit
   cam.bottom=(region.y-height)*unit
   cam.updateProjectionMatrix()
@@ -97,10 +105,11 @@ export function buildStage(canvas,options) {
   const keys=new Set()
   let view='portada',step=0,width=0,height=0,frame=0,lastTime=0,current,travel,move,fen='',hover,press
   let quality=options.quality,reduced=options.reduced,king='e8',lastHidden
-  let white=false,zoom=1,panX=0,panZ=0,pinch
-  let yaw=0,angle=homeAngle,landing,hoverEvent,walkCheck=false,freePose
+  let white=false,losses=[],zoom=1,panX=0,panZ=0,pinch
+  let yaw=0,angle=homeAngle,landing,hoverEvent,walkCheck=false,freePose,freeMoved=false
   const onTable=()=>view==='orbita'||view==='aerea'
-  const orbit=()=>orbitPose({yaw,angle,zoom,x:panX,z:panZ},width,height,options.boardArea(width,height))
+  const sideExtent=()=>outsideEdge(court.sidelined.length)
+  const orbit=()=>orbitPose({yaw,angle,zoom,x:panX,z:panZ},width,height,options.boardArea(width,height),white?sideExtent():-sideExtent())
   const touches=new Map()
   function renderFrame(time){
     try {draw(time)}
@@ -121,7 +130,7 @@ export function buildStage(canvas,options) {
     if(view==='orbita')return orbit()
     if(view==='libre'){
       if(!options.playing())return {x:.02,y:1.01,z:-1.87,yaw:-.1,pitch:-.015,fov:69}
-      return freeStart(white,width,height)
+      return freeStart(white,width,height,losses.length>0)
     }
     const k=center(king)
     if(options.playing())return {x:k.x,y:1.49,z:k.z,yaw:Math.atan2(-k.x,-k.z),pitch:-.31,fov:narrow?85:76}
@@ -134,8 +143,8 @@ export function buildStage(canvas,options) {
     showHover(null)
     const aerial=view==='aerea'
     const wasOrbit=view==='orbita'
-    if(mode==='portada'||view===mode||!options.playing())freePose=null
-    else if(view==='libre')freePose={...(travel?.to??current)}
+    if(mode==='portada'||view===mode||!options.playing()){freePose=null;freeMoved=false}
+    else if(view==='libre'&&freeMoved)freePose={...(travel?.to??current)}
     view=mode
     if(onTable()){zoom=1;panX=panZ=0;angle=homeAngle;yaw=homeYaw(white)}
     const to=mode==='libre'&&freePose?{...freePose,fov:preset().fov}:preset()
@@ -171,7 +180,7 @@ export function buildStage(canvas,options) {
       stop()
       if(travel)current=travel.to
       travel=null
-      if(onTable())current=preset()
+      if(onTable()||!freeMoved)current=preset()
       else current.fov=preset().fov
       project()
     }
@@ -185,7 +194,7 @@ export function buildStage(canvas,options) {
     camera=view==='aerea'?tableCam:perspective
     camera.position.set(x,y,z)
     camera.lookAt(x+Math.sin(yaw)*Math.cos(pitch),y+Math.sin(pitch),z+Math.cos(yaw)*Math.cos(pitch))
-    if(camera===tableCam)fitBoard(camera,width,height,options.boardArea(width,height),zoom)
+    if(camera===tableCam)fitBoard(camera,width,height,options.boardArea(width,height),zoom,sideExtent())
     else if(view==='orbita')projectOrbit(camera,current,width,height)
     else{
       camera.aspect=width/height
@@ -212,16 +221,26 @@ export function buildStage(canvas,options) {
       renderer.shadowMap.needsUpdate=true
     }
   }
+  function arrange(){
+    // Only reframe a pristine free view. Walking, looking around or using
+    // the wheel takes ownership of that camera until the next reset.
+    const reframe=view==='libre'&&!freeMoved&&Boolean(court.sidelined.length)!==Boolean(losses.length)
+    court.setFen(fen,losses,white)
+    if(reframe){
+      if(travel)travel.to=preset()
+      else current=preset()
+    }
+  }
   function settle(){
     if(move){
-      court.setFen(fen)
+      arrange()
       walkCheck=true
       move=null
       lastHidden=null
       invalidate()
     }
   }
-  function setPosition(next,index,delta,fromWhite=false){
+  function setPosition(next,index,delta,fromWhite=false,captured=[]){
     settle()
     // A reply should not interrupt walking or a camera gesture. Never
     // retain a grip or an uncommitted click across a change of position.
@@ -233,6 +252,7 @@ export function buildStage(canvas,options) {
     const prev=fen,oldKing=king
     fen=next
     white=fromWhite
+    losses=captured
     court.board.userData.orient(white)
     king=white?'e1':'e8'
     const kingCode=white?'K':'k'
@@ -247,7 +267,7 @@ export function buildStage(canvas,options) {
       const hand=landing?.from===from&&landing.to===to?landing:null
       move={from,to,a:hand?.point??center(from),b:center(to),start:performance.now(),hand,
         leap:court.pieces.get(from).userData.type==='N'}
-    } else court.setFen(fen)
+    } else arrange()
     lastHidden=null
     if(view==='rey'&&(!options.playing()||oldKing!==king))toView('rey')
     walkCheck=true
@@ -270,18 +290,18 @@ export function buildStage(canvas,options) {
     const l=Number(keys.has('KeyA'))-Number(keys.has('KeyD'))
     const u=Number(keys.has('KeyE'))-Number(keys.has('KeyQ'))
     const speed=dt*(keys.has('ShiftLeft')?4.8:2.55)/Math.max(1,Math.hypot(f,l,u))
-    walkEye(current,court.pieces.values(),speed*f,speed*l,speed*u)
+    walkEye(current,court.models(),speed*f,speed*l,speed*u)
   }
   // Keep the architecture in perspective around the parallel playing surface.
   // Both views share their focus and scale at the centre of the board.
   // Draw each mesh once, without an extra render target or another shadow map.
   function renderTable(){
-    const region=options.boardArea(width,height)
     hallCam.position.copy(tableCam.position)
     hallCam.quaternion.copy(tableCam.quaternion)
     const span=tableCam.top-tableCam.bottom
     hallCam.fov=T.MathUtils.radToDeg(2*Math.atan(span/(2*Math.hypot(10.55,4.95))))
-    hallCam.setViewOffset(width,height,width/2-region.x,height/2-region.y,width,height)
+    const unit=span/height
+    hallCam.setViewOffset(width,height,width/2+tableCam.left/unit,height/2-tableCam.top/unit,width,height)
     const dirty=renderer.shadowMap.needsUpdate,back=scene.background
     const front=scene.children.filter(m=>m!==hall&&!m.isLight&&m.visible)
     for(const node of front)node.visible=false
@@ -346,7 +366,8 @@ export function buildStage(canvas,options) {
   }
   function square(e){
     const land=floorPoint(e)
-    return court.pick(ray) || (land&&hitSquare(land))
+    const hit=court.contactPoint(ray)
+    return hit?hit.square:land&&hitSquare(land)
   }
   function showHover(sq,event){
     if(!sq)hoverEvent=null
@@ -375,6 +396,7 @@ export function buildStage(canvas,options) {
       angle=elevation(angle+dy*1.65/Math.max(390,height))
       project()
     }else{
+      if(view==='libre')freeMoved=true
       const scale=degToRad(current.fov)/height
       current.yaw+=dx*scale
       current.pitch+=dy*scale
@@ -408,10 +430,11 @@ export function buildStage(canvas,options) {
       redraw()
     }
     if(view==='libre'){
+      freeMoved=true
       const step=clamp(Math.log(ratio)*2.1,-1.4,1.4)
       // Walk in short steps so a large wheel delta cannot jump a piece.
       const count=Math.ceil(Math.abs(step)/.16)
-      for(let i=0;i<count;i++)walkEye(current,court.pieces.values(),
+      for(let i=0;i<count;i++)walkEye(current,court.models(),
         Math.cos(current.pitch)*step/count,0,Math.sin(current.pitch)*step/count)
       project()
       redraw()
@@ -465,11 +488,12 @@ export function buildStage(canvas,options) {
     // Resolve the release against what is visible, excluding only the held
     // mesh. An unrelated piece must never turn into a capture behind it.
     const p=press,land=floorPoint(e)
-    const front=court.pick(ray,p.model)
+    // A hit on a retired model (null) must block a square behind it.
+    const front=court.contactPoint(ray,p.model)?.square
     const distance=Math.hypot(e.clientX-p.downX,e.clientY-p.downY)
     // Pointer capture continues across the game panel. A release there
     // must not play an invisible move underneath the controls.
-    const inside=point.x>=-1&&point.x<=1&&point.y>=-1&&point.y<=1&&
+    const inside=front!==null&&point.x>=-1&&point.x<=1&&point.y>=-1&&point.y<=1&&
       document.elementFromPoint(e.clientX,e.clientY)===canvas
     const at=slide(ray.ray,p.grip,p.start)
     const {target,legal}=dragAim({inside,distance,front,land,at,source:p.piece,start:p.start,
@@ -595,6 +619,7 @@ export function buildStage(canvas,options) {
     else if(view==='libre'&&!press?.piece){
       showHover(null)
       if(travel){current=travel.to;travel=null}
+      freeMoved=true
       keys.add(key)
       redraw()
     }
@@ -636,7 +661,7 @@ export function buildStage(canvas,options) {
       hall=createHall(scene,{low})
       court=createCourt(scene,{low})
       scene.environmentIntensity=.26
-      if(fen)court.setFen(fen)
+      if(fen)court.setFen(fen,losses,white)
       court.board.userData.orient(white)
       lastHidden=null
     }
@@ -667,7 +692,7 @@ export function buildStage(canvas,options) {
       frame=0
     },
     resume(){paused=false;resize()},
-    forgetCamera(){freePose=null},
+    forgetCamera(){freePose=null;freeMoved=false},
     turn(dx,dy){if(!press&&!travel&&onTable())rotate(dx,dy)},
     guide(markers,lines){guides.update(markers,lines);redraw()},
     quality:changeQuality,

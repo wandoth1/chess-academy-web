@@ -7,7 +7,7 @@ import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
 import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonIndex,lessonPractice,
-  nextPuzzleText,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
+  nextPuzzleText,playerLosses,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
   trackControl,trainingToday,workshopTitle} from './study-view.js'
 import {tr,themeLabel,language} from './language.js'
 
@@ -232,12 +232,13 @@ function setLayout() {
   document.body.classList.toggle('gallery-mode',use3d && !!scene)
   document.body.classList.toggle('immersive-mode',visible && view==='immersive')
   byId('gallery').hidden=!visible
+  const display=visible && state.mode==='play'?{...state.board,losses:playerLosses(state.play)}:state.board
   for(const btn of document.querySelectorAll('[data-view]')) {
     btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
   }
   document.body.dataset.finish=finish
   animateBoard(board,state.board,!visible&&state.mode!=='progress')
-  scene?.update(state.board,visible,{finish,quality,version:state.version,fen:state.fen,
+  scene?.update(display,visible,{finish,quality,version:state.version,fen:state.fen,
     brief:byId('arena-brief').textContent,finished})
 }
 function releaseScene() {

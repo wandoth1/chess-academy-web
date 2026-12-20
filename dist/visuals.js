@@ -30,6 +30,11 @@ export function animationFrames(before,after) {
     }
     const captured=Object.keys(board.pieces).find(sq=>board.pieces[sq][0]!==piece[0] &&
       board.pieces[sq]!==next.pieces[sq])
+    if(next!==after && board.losses && after.losses) {
+      // A two-ply replay must show exactly the losses at the intermediate ply.
+      const lost=after.losses[board.losses.length]
+      next.losses=lost && lost===board.pieces[captured]?[...board.losses,lost]:board.losses
+    }
     const distance=Math.hypot(from.charCodeAt(0)-to.charCodeAt(0),Number(from[1])-Number(to[1]))
     frames.push({board,next,paths,captured,distance})
     board=next

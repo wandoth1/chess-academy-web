@@ -12,6 +12,8 @@ import { laboratory } from '../dist/lab.js'
 import { key, standard, boardView, createBoard, move } from '../dist/game.js'
 import { fresh } from '../dist/profile.js'
 import { addChallenges } from '../dist/sessions.js'
+import { material } from '../dist/training.js'
+import { playerLosses } from '../dist/study-view.js'
 
 const puzzles=JSON.parse(readFileSync(new URL('../dist/puzzles.json',import.meta.url)))
 const dist=new URL('../dist/',import.meta.url)
@@ -94,6 +96,49 @@ async function activity(t,profile=fresh(),get=page(t)) {
   }
   return {app,get,click,move,get state(){return state},get panel(){return get('panel').innerHTML}}
 }
+
+test('Las pérdidas cuentan al paso y la pieza realmente capturada después de coronar',()=>{
+  const loss=(position,color)=>playerLosses({color,material:material(position)})
+  const ep=createBoard()
+  for(const uci of ['e2e4','a7a6','e4e5','d7d5','e5d6'])move(ep,uci)
+  assert.deepEqual(loss(ep,'b'),['bP'])
+  assert.deepEqual(loss(ep,'w'),[])
+  const promotion=createBoard('1r5k/P7/8/8/8/8/8/7K w - - 0 1')
+  move(promotion,'a7a8q')
+  assert.deepEqual(loss(promotion,'w'),[])
+  move(promotion,'b8a8')
+  assert.deepEqual(loss(promotion,'w'),['wQ'])
+})
+
+for(const view of ['3d','immersive']) test(view+' · piezas retiradas al restaurar, girar, retroceder y deshacer',async t=>{
+  const profile=fresh()
+  profile.match={color:'w',level:3,moves:['e2e4','d7d5','e4d5','d8d5']}
+  const ui=await activity(t,profile)
+  ui.click({mode:'play'})
+  // Substitute only the WebGL renderer. Observe the actual position supplied
+  // by the view, including the opponent's captures at the displayed ply.
+  const hooks=registerHooks({
+    resolve(specifier,ctx,next) {
+      if(specifier!=='./'+(view==='3d'?'board3d':'immersive')+'.js') return next(specifier,ctx)
+      return {url:'data:text/javascript,export function createScene({canvas}){return {update(b){canvas.losses=b.losses}}}',shortCircuit:true}
+    }
+  })
+  try {ui.click({view});await tick()} finally {hooks.deregister()}
+  const canvas=ui.get('scene')
+  assert.deepEqual(canvas.losses,['wP'])
+  ui.click({action:'flip'})
+  assert.deepEqual(canvas.losses,['wP'])
+  ui.click({ply:'3'})
+  assert.deepEqual(canvas.losses,[])
+  ui.click({ply:'4'})
+  assert.deepEqual(canvas.losses,['wP'])
+  ui.click({action:'undo'})
+  assert.deepEqual(canvas.losses,[])
+  ui.click({mode:'learn'})
+  assert.equal(canvas.losses,undefined)
+  ui.click({mode:'puzzles'})
+  assert.equal(canvas.losses,undefined)
+})
 
 test('Jugar solicita pantalla completa nativa y vuelve al tablero al salir desde el navegador',async t=>{
   const ui=await activity(t)

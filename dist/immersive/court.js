@@ -1,5 +1,6 @@
 import * as T from '../vendor/three.module.min.js'
 import {geometrySet} from '../royal-set.js'
+import {besideBoard,captureScale} from '../captured.js'
 import {courtMaterials} from './court-materials.js'
 import {makeBoard} from './court-board.js'
 
@@ -67,6 +68,7 @@ function placement(fen) {
 export function createCourt(scene,{low=false}={}) {
   const root=new T.Group(),pieces=new Map(),assets=new Set()
   const pool=new Map(),shapes=new Map(),contact=new WeakMap()
+  const sidelined=[]
   const own=asset=>{assets.add(asset); return asset}
   const m=courtMaterials(scene,low,own)
   const board=makeBoard(m,own)
@@ -127,26 +129,47 @@ export function createCourt(scene,{low=false}={}) {
     return piece
   }
 
-  function setFen(fen) {
+  function setFen(fen,losses=[],white=true) {
     const layout=placement(fen)
     highlight(null)
     const used=new Map()
     for(const piece of pieces.values()) root.remove(piece)
+    for(const piece of sidelined) root.remove(piece)
     pieces.clear()
-    for(const {square,code,x,z} of layout) {
+    sidelined.length=0
+    // Share the original models and materials. Only live pieces have a square.
+    function take(code,square) {
       const count=used.get(code)??0
       used.set(code,count+1)
       if(!pool.has(code)) pool.set(code,[])
       const group=pool.get(code)[count]??=make(code)
       group.userData.square=square
-      group.name=code+' · '+square
+      group.name=code+' · '+(square??'captured')
       group.visible=true
       group.scale.setScalar(1)
       group.rotation.set(0,group.userData.type==='N'?(code==='N'?-.93:Math.PI-.93):0,0)
-      pieces.set(square,group)
       root.add(group)
+      return group
+    }
+    for(const {square,code,x,z} of layout) {
+      pieces.set(square,take(code,square))
       place(square,x,0,z)
     }
+    losses.forEach(([color,type],i)=>{
+      const group=take(color==='w'?type:type.toLowerCase(),null)
+      const [x,z]=besideBoard(i,white)
+      group.position.set(x,-.125,z)
+      group.scale.setScalar(captureScale)
+      const shade=contact.get(group)
+      shade.visible=true
+      shade.position.y=.002
+      shade.scale.setScalar(widths[type])
+      sidelined.push(group)
+    })
+  }
+  function* models(){
+    yield* pieces.values()
+    yield* sidelined
   }
 
   // Only test solid parts. In particular Three's raycaster does not skip
@@ -156,13 +179,15 @@ export function createCourt(scene,{low=false}={}) {
     if(!root.visible) return null
     solids.length=hits.length=0
     root.updateWorldMatrix(true,true)
-    for(const piece of pieces.values()) if(piece.visible&&piece!==ignore) {
+    for(const piece of models()) if(piece.visible&&piece!==ignore) {
       for(const part of piece.children) if(part.visible&&part!==contact.get(piece)) solids.push(part)
     }
     raycaster.intersectObjects(solids,false,hits)
     // A captured piece can still be in the scene while it sinks through a tile.
     const hit=hits[0]
-    return hit&&hit.point.y>=0?{square:hit.object.parent.userData.square,point:hit.point}:null
+    if(!hit)return null
+    const square=hit.object.parent.userData.square
+    return square&&hit.point.y<0?null:{square,point:hit.point}
   }
   function pick(raycaster,ignore){
     return contactPoint(raycaster,ignore)?.square??null
@@ -176,10 +201,11 @@ export function createCourt(scene,{low=false}={}) {
     pool.clear()
     shapes.clear()
     pieces.clear()
+    sidelined.length=0
     solids.length=hits.length=0
     root.clear()
   }
 
   setFen(start)
-  return {root,board,pieces,setFen,place,pick,contactPoint,highlight,dispose}
+  return {root,board,pieces,sidelined,models,setFen,place,pick,contactPoint,highlight,dispose}
 }

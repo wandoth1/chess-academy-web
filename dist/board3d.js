@@ -2,6 +2,7 @@ import * as T from './vendor/three.module.min.js'
 import {enqueue,sample} from './visuals.js'
 export {animationFrames} from './visuals.js'
 import {geometrySet} from './royal-set.js'
+import {besideBoard,captureScale,outsideEdge} from './captured.js'
 import {tr} from './language.js'
 import {dragTargets} from './game.js'
 import {studioMap,createTable,markers,polishMap} from './table.js'
@@ -117,18 +118,25 @@ export function scenePieces(scene,quality='high') {
   function arrange(board) {
     for(const p of pool) p.root.visible=false
     const position=new Map()
-    for(const [sq,code] of Object.entries(board.pieces)) {
+    function stand(code,sq,x,y,z,scale) {
       const p=pool.find(v=>!v.root.visible && v.code===code) || allocate(code)
       p.root.visible=true
       const heading=code[1]==='N' ? ((code[0]==='w')!==board.flipped?-.49:Math.PI-.49) : 0
       p.root.rotation.set(0,heading,0)
       p.root.userData.square=sq
-      const [x,z]=center(sq,board.flipped)
-      p.root.position.set(x,0,z)
-      p.root.scale.setScalar(1)
+      p.root.position.set(x,y,z)
+      p.root.scale.setScalar(scale)
       p.box.setFromObject(p.root)
-      position.set(sq,p)
+      if(sq)position.set(sq,p)
     }
+    for(const [sq,code] of Object.entries(board.pieces)) {
+      const [x,z]=center(sq,board.flipped)
+      stand(code,sq,x,0,z,1)
+    }
+    board.losses?.forEach((code,i)=>{
+      const [x,z]=besideBoard(i)
+      stand(code,null,x,-.47,z,captureScale)
+    })
     sync()
     return position
   }
@@ -153,7 +161,8 @@ export function scenePieces(scene,quality='high') {
     for(const {root,code} of pool) {
       if(!root.visible) continue
       const {x,y,z}=root.position
-      table.contact(x,z,(code[1]==='P'?.8:1)*root.scale.y,y)
+      const base=root.userData.square?0:y
+      table.contact(x,z,(code[1]==='P'?.8:1)*root.scale.y,y-base,base)
     }
   }
   const candidates=[],intersections=[]
@@ -194,7 +203,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
   const options={signal:events.signal}
   const lighting=lightStage(scene)
   const pieces=scenePieces(scene)
-  let table,quality,finish
+  let table,quality,finish,sideExtent=0
   const signs=markers(scene)
   const board=preview?null:canvas.ownerDocument.getElementById('board')
   const gripHelp=drop && canvas.ownerDocument.getElementById('grip-help')
@@ -226,6 +235,8 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
   }
   function layout(b) {
     position=pieces.arrange(b)
+    const extent=outsideEdge(b.losses?.length)
+    if(extent!==sideExtent){sideExtent=extent;lens()}
     pieces.contacts(table)
     renderer.shadowMap.needsUpdate=true
   }
@@ -310,7 +321,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
     lens()
   }
   function lens() {
-    positionCamera(camera,aspect,yaw,pitch)
+    positionCamera(camera,aspect,yaw,pitch,sideExtent)
     tilt.value=String(Math.round(pitch))
     tilt.setAttribute('aria-valuetext',Math.round(pitch)+tr(' grados',' degrees'))
     schedule()
@@ -379,6 +390,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
     raycaster.setFromCamera(point,camera)
     const ground=raycaster.ray.intersectPlane(plane,spot)
     const hits=pieces.hits(raycaster,ignore)
+    if(hits[0]===null)return null // A piece resting on the felt blocks clicks through it.
     const floor=ground?squareAt(ground.x,ground.z,current.flipped):null
     const square=current.learning && current.selected && hits.length?hits[0]:resolveSquare(current,ground,hits)
     return {ground,front:hits[0],floor,square}
