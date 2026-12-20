@@ -113,6 +113,13 @@ select {
   line-height: 1.55;
 }
 .mast { background: #fff; border-bottom: 1px solid var(--line) }
+.mast-actions { display:flex; align-items:center; justify-self:end; gap:.625rem }
+#language {
+  font:700 .85rem/1 var(--sans); letter-spacing:.04em; padding:0;
+  min-width:2.75rem; min-height:2.75rem; border:1px solid var(--line);
+  color:var(--forest); background:transparent; border-radius:50%
+}
+#language:hover { color:var(--grass); background:var(--mint) }
 .mast-inner {
   margin: auto;
   width: min(91%,78rem);
@@ -417,7 +424,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
     padding-top:env(safe-area-inset-top)
   }
   .wordmark { grid-area:brand }
-  .coach { grid-area:coach }
+  .mast-actions { grid-area:coach; gap:.4rem }
   nav {
     grid-area:navigation; display:grid;
     grid-template-columns:repeat(4,minmax(0,1fr)); gap:0
@@ -452,6 +459,10 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .mast .wordmark { font-size:1.04rem }
   .mast .coach { padding-inline:.55rem }
   .mast .coach .icon { display:none }
+  .mast .wordmark img { display:none }
+  .mast .wordmark { white-space:normal; line-height:1.04 }
+  .mast-actions { gap:.25rem }
+  #language { min-width:2.5rem; min-height:2.5rem }
   nav button { font-size:.875rem; min-height:2.75rem }
   .meta { gap:.45rem }
   .meta .plain { padding-inline:.6rem }
@@ -573,6 +584,7 @@ body:has(#scene.orbiting) { -webkit-user-select:none; user-select:none }
 #gallery.inspecting #scene.orbiting { cursor:grabbing }
 #gallery.inspecting .drag-help { font-size:0 }
 #gallery.inspecting .drag-help::before { content:"Vista de exposición"; font-size:.875rem }
+:lang(en) #gallery.inspecting .drag-help::before { content:"Display mode" }
 .camera-controls .tool { height:2.75rem; width:2.75rem; flex:none }
 :is(:root:has(> body.gallery-mode), body.gallery-mode) { background-color:#09161c }
 /* Mantener el margen final de Progreso dentro del fondo sin sumar espacio al de main. */
@@ -810,6 +822,58 @@ body.expanded { overflow:hidden }
 .theme-progress progress { display:block; margin-top:.3rem; height:.38rem }
 .daily [data-task="personal"]:enabled { background:var(--mint); color:var(--forest) }
 .daily [data-task="personal"]:enabled:hover { box-shadow:inset 0 0 0 1px var(--grass) }
+.lesson-practice {
+  display:flex;
+  justify-content:flex-start;
+  align-items:center;
+  width:100%;
+  margin-top:.85rem;
+  padding:.65rem .95rem;
+  gap:.85rem;
+  border:1px solid var(--grass);
+  color:var(--forest);
+  text-align:left;
+}
+.lesson-practice:hover { background:var(--mint) }
+.lesson-practice .icon { width:1.45rem; height:1.45rem; color:var(--grass) }
+.lesson-practice small { display:block; font-weight:500; margin-top:.18rem }
+.lesson-practice+.actions { padding-top:.9rem }
+.trainer-actions .lesson-practice { margin-top:.25rem }
+.gallery-mode .lesson-practice:focus-visible { outline-color:#ffda8b }
+#modal[data-dialog="library"][open] {
+  display:flex;
+  flex-direction:column;
+  width:min(94vw,36rem);
+  max-height:90svh;
+  padding:clamp(.85rem,3vw,1.5rem);
+}
+[data-dialog="library"] .dialog-head { margin-bottom:.75rem }
+.course-options { display:flex; flex-wrap:wrap; gap:.45rem; margin-bottom:.8rem }
+.course-options .select { flex:1 1 11rem }
+.course-options .plain { flex:1 1 auto; background:var(--mint); border-color:transparent }
+.course-options .plain:hover { border-color:var(--grass) }
+.course-options .plain,.course-options select { min-height:2.75rem }
+.course-index { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:.2rem .4rem .25rem .22rem }
+.course-index h3 {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:.1rem .7rem;
+  margin:0 0 .4rem;
+  padding:.5rem .3rem;
+  border-bottom:1px solid var(--line);
+  color:var(--forest);
+  font:600 1.25rem var(--serif);
+}
+.course-index h3 small { font:600 .875rem var(--sans) }
+.course-index section+section { margin-top:.8rem }
+.course-index button { padding:.55rem .65rem }
+.course-index :focus-visible { outline-offset:-2px }
+@media (max-height:28rem) {
+  #modal[data-dialog="library"][open] { padding:.7rem 1rem; max-height:96svh }
+  [data-dialog="library"] .dialog-head,.course-options { margin-bottom:.35rem }
+}
 @media (max-width:420px) {
   .theme-progress th,.theme-progress td { font-size:.875rem; padding:.7rem 0 .7rem .4rem }
 }
@@ -929,10 +993,10 @@ body.expanded { overflow:hidden }
 #decision button {padding:.6rem 1rem}
 #modal[data-dialog="coach"] {max-height:92svh;padding:1.3rem}
 [data-dialog="coach"] .explain {gap:.55rem}
-[data-dialog="coach"] .dialog-head,[data-dialog="lab"] .dialog-head {margin-bottom:.55rem}
+:is([data-dialog="coach"],[data-dialog="lab"],[data-dialog="workshop"]) .dialog-head {margin-bottom:.55rem}
 [data-dialog="coach"] p,[data-dialog="coach"] blockquote {font-size:.96rem;line-height:1.45}
 [data-dialog="coach"] .credits {margin-top:0}
-#modal[data-dialog="lab"] {max-height:94svh;width:min(95vw,31rem);padding:1rem 1.25rem}
+#modal:is([data-dialog="lab"],[data-dialog="workshop"]) {max-height:94svh;width:min(95vw,31rem);padding:1rem 1.25rem}
 .lab-board {margin:.55rem auto;width:min(100%,max(13rem,88svh - 18rem));container-type:inline-size}
 .lab-board .coord{position:absolute;font:bold clamp(.46rem,2.7cqw,.8rem)/1 var(--sans,system-ui);color:#082b23;z-index:1}
 .lab-board .rank {left:.22em;top:.18em}
@@ -946,17 +1010,17 @@ body.expanded { overflow:hidden }
 .lab-actions,.lab-choices {margin-top:.52rem}
 .lab-line {font-size:.94rem;overflow-wrap:anywhere}
 @media(min-width:42rem) and (max-height:42rem) {
-  #modal[data-dialog="lab"] {width:min(97vw,49rem)}
-  #lab{display:grid;grid-template-columns:min(44vw,70svh) minmax(0,1fr);align-items:center;gap:.5rem 1rem}
-  #lab .lab-board{grid-area:1/1/5/2;width:100%;margin:0}
-  #lab :is(.lab-actions,.lab-choices){margin:0}
+  #modal:is([data-dialog="lab"],[data-dialog="workshop"]) {width:min(97vw,49rem)}
+  :is(#lab,#workshop){display:grid;grid-template-columns:min(44vw,70svh) minmax(0,1fr);align-items:center;gap:.5rem 1rem}
+  :is(#lab,#workshop) .lab-board{grid-area:1/1/5/2;width:100%;margin:0}
+  :is(#lab,#workshop) :is(.lab-actions,.lab-choices){margin:0}
 }
 @media(max-width:420px) {
   .plan-link {font-size:.8rem}
   .timeline button {font-size:.78rem;padding-inline:.18rem}
-  #modal[data-dialog="lab"] {padding:.75rem}
+  #modal:is([data-dialog="lab"],[data-dialog="workshop"]) {padding:.75rem}
   .lab-board {width:min(100%,max(12rem,89svh - 17rem))}
-  #lab p {font-size:.86rem}
+  :is(#lab,#workshop) p {font-size:.875rem}
 }
 
 /* Today's work stays in one list. The most useful action always comes first. */

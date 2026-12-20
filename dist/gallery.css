@@ -47,6 +47,7 @@ body:has(#scene.orbiting) { -webkit-user-select:none; user-select:none }
 #gallery.inspecting #scene.orbiting { cursor:grabbing }
 #gallery.inspecting .drag-help { font-size:0 }
 #gallery.inspecting .drag-help::before { content:"Vista de exposición"; font-size:.875rem }
+:lang(en) #gallery.inspecting .drag-help::before { content:"Display mode" }
 .camera-controls .tool { height:2.75rem; width:2.75rem; flex:none }
 :is(:root:has(> body.gallery-mode), body.gallery-mode) { background-color:#09161c }
 /* Mantener el margen final de Progreso dentro del fondo sin sumar espacio al de main. */

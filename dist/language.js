@@ -5,6 +5,8 @@ export function pickLanguage(value) {
 }
 function preference() {
   try {
+    const urlLanguage=new URL(globalThis.location?.href??'https://localhost/').searchParams.get('lang')
+    if(urlLanguage==='en'||urlLanguage==='es') return urlLanguage
     const saved=globalThis.localStorage?.getItem(storageKey)
     if(saved==='es'||saved==='en') return saved
   } catch {}
@@ -27,4 +29,28 @@ export function saveLanguage(code) {
     globalThis.localStorage.setItem(storageKey,code)
     return true
   } catch {return false}
+}
+export function translatePage() {
+  if(!document.documentElement) return
+  document.documentElement.lang=language
+  if(language!=='en') return
+  document.title='Chess Academy Web · Learn chess'
+  const attr=(selector,name,value)=>document.querySelector(selector)?.setAttribute(name,value)
+  attr('meta[name=description]','content','Learn chess on the board through lessons, tactics and games. Your progress stays in this browser.')
+  for(const [selector,label] of Object.entries({
+    '#nav':'Sections','#board':'Chessboard','#panel':'Activity','#progress':'My progress',
+    '#reset-camera':'Reset camera','#language':'Cambiar a español'
+  })) attr(selector,'aria-label',label)
+  attr('#language','lang','es')
+  attr('#language','title','Cambiar a español')
+  attr('#reset-camera','title','Reset camera')
+  for(const [selector,text] of Object.entries({
+    '.skip':'Skip to the activity','#language':'ES','.coach':'Coach','.drag-help':'Drag to rotate',
+    'label[for=tilt]':'Tilt','#inspect':'View pieces',
+    '#instructions':'Use the arrow keys to explore the board. Press Enter or Space to select a piece and its destination.',
+    '#live':'Preparing the board…','#decision [value=no]':'Cancel','#decision [value=yes]':'Accept'
+  })) {
+    const element=document.querySelector(selector)
+    if(element) element.textContent=text
+  }
 }

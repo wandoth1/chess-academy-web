@@ -1,10 +1,11 @@
 import { Chess } from './vendor/chess.js';
+import { tr } from './language.js';
 import { traceLine, automaticEnd, endings } from './game.js';
 import { structuredAnalysis, explainMove } from './coach.js';
 import { guidedQuestion, teachingNote } from './tutor.js';
 
 const uci = {type: 'string', pattern: '^[a-h][1-8][a-h][1-8][qrbn]?$'};
-const version = {type: 'string', minLength: 1, description: 'Versión exacta devuelta por chess_get_position.'};
+const version = {type: 'string', minLength: 1, description: tr('Versión exacta devuelta por chess_get_position.', 'Exact version returned by chess_get_position.')};
 const moves = {type: 'array', minItems: 1, maxItems: 12, items: uci};
 const squares = {type: 'array', maxItems: 8, uniqueItems: true, items: {type: 'string', pattern: '^[a-h][1-8]$'}};
 
@@ -25,7 +26,7 @@ function assertInput(input, properties) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || Object.keys(input).length !== keys.length
     || !keys.every(key => Object.hasOwn(input, key) && matches(input[key], properties[key]))) {
-    throw new Error('Parámetros inválidos. Revisa los campos y usa notación UCI en minúsculas.');
+    throw new Error(tr('Parámetros inválidos. Revisa los campos y usa notación UCI en minúsculas.', 'Invalid parameters. Check the fields and use lowercase UCI notation.'));
   }
 }
 
@@ -80,15 +81,15 @@ function variation(state, moves) {
 // Even without a '#' in the SAN, the terminal flag, resulting FEN or the
 // rejection of a second move would reveal mates by trial and error.
 function studyLine(state, moves) {
-  if (!canStudy(state)) throw new Error('Completa la actividad antes de comprobar variantes.');
+  if (!canStudy(state)) throw new Error(tr('Completa la actividad antes de comprobar variantes.', 'Finish the activity before trying variations.'));
   return variation(state, moves);
 }
 
 function tutorTools(bridge, signal) {
   function current(version) {
     const state = bridge.read();
-    if (version !== state.version) throw new Error('Posición desactualizada. Usa chess_get_position.');
-    if (!state.fen || state.mode === 'progress') throw new Error('Abre una posición en el tablero.');
+    if (version !== state.version) throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
+    if (!state.fen || state.mode === 'progress') throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
     return state;
   }
   async function updated(action) {
@@ -96,15 +97,15 @@ function tutorTools(bridge, signal) {
     return position(current(result.version));
   }
   async function analyze({version, moves = []}, state) {
-    if (state.browsing) throw new Error('Vuelve a la posición actual para usar el motor.');
+    if (state.browsing) throw new Error(tr('Vuelve a la posición actual para usar el motor.', 'Return to the current position to use the engine.'));
     if (!canAnalyze(state)) throw new Error(state.mode === 'play'
-      ? 'Espera a tu turno antes de analizar.' : 'Completa la actividad antes de usar el motor.');
+      ? tr('Espera a tu turno antes de analizar.', 'Wait for your turn before analysing.') : tr('Completa la actividad antes de usar el motor.', 'Complete the activity before using the engine.'));
     const {fen, mode} = state;
     const line = variation(state, moves);
     const result = await bridge.analyze(version, moves.slice());
     const latest = current(result.version);
     if (latest.fen !== fen || latest.mode !== mode || !canAnalyze(latest)) {
-      throw new Error('La posición ha cambiado. Repite el análisis.');
+      throw new Error(tr('La posición ha cambiado. Repite el análisis.', 'The position has changed. Run the analysis again.'));
     }
     const report = structuredAnalysis(line.fen, result.result);
     report.terminal = line.terminal;
@@ -129,16 +130,19 @@ function tutorTools(bridge, signal) {
   }
   return [
     tool('chess_get_position',
-      'Lee las piezas, color del estudiante (color), turno (turn), objetivo, historial SAN internacional, marcas, jugadas legales UCI y versión. w son blancas y b negras.',
+      tr('Lee las piezas, color del estudiante (color), turno (turn), objetivo, historial SAN internacional, marcas, jugadas legales UCI y versión. w son blancas y b negras.',
+        'Read pieces, learner colour (color), side to move (turn), goal, history in international SAN, highlights, legal UCI moves and version. w means White and b means Black.'),
       {}, true, () => position(bridge.read())),
     tool('chess_get_progress',
-      'Lee solo estadísticas de aprendizaje y repasos pendientes de este navegador.',
+      tr('Lee solo estadísticas de aprendizaje y repasos pendientes de este navegador.', 'Read only learning statistics and reviews due in this browser.'),
       {}, true, () => progress(bridge.progress())),
     tool('chess_try_line',
-      'Comprueba de 1 a 12 jugadas UCI desde el tablero visible. Solo en partidas, su historial y actividades completadas. Devuelve SAN y posición hipotética sin modificar el tablero.',
+      tr('Comprueba de 1 a 12 jugadas UCI desde el tablero visible. Solo en partidas, su historial y actividades completadas. Devuelve SAN y posición hipotética sin modificar el tablero.',
+        'Check 1 to 12 UCI moves from the displayed position. Only available in games, game history and completed activities. Returns SAN and a hypothetical position without changing the board.'),
       {version, moves}, true, ({moves}, state) => studyLine(state, moves)),
     tool('chess_study_move',
-      'Estudia una jugada legal sin ejecutarla ni usar motor. Devuelve una pregunta guiada, los efectos de la jugada y una observación del tablero. Solo en partidas, su historial y actividades completadas.',
+      tr('Estudia una jugada legal sin ejecutarla ni usar motor. Devuelve una pregunta guiada, los efectos de la jugada y una observación del tablero. Solo en partidas, su historial y actividades completadas.',
+        'Study a legal move without playing it or using an engine. Returns a guiding question, the effects of the move and a board observation. Only available in games, game history and completed activities.'),
       {version, move: uci}, true, ({move}, state) => {
         const line = studyLine(state, [move]);
         const explanation = line.terminal === 'fivefold' ? endings.fivefold : explainMove(state.fen, move);
@@ -148,28 +152,32 @@ function tutorTools(bridge, signal) {
         return {version:state.version, hypothetical:true, move, san:line.san[0], question, explanation, note};
       }),
     tool('chess_mark_squares',
-      'Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.',
+      tr('Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.', 'Highlight up to eight squares to explain an idea. An empty list clears the highlights.'),
       {version, squares}, false, ({version, squares}) => updated(bridge.mark(squares.slice(), version))),
     tool('chess_request_hint',
-      'Pide confirmación al alumno antes de mostrar la siguiente pista de una lección o ejercicio. Puede afectar al resultado o revelar la jugada. Úsala solo si pide una pista.',
+      tr('Pide confirmación al alumno antes de mostrar la siguiente pista de una lección o ejercicio. Puede afectar al resultado o revelar la jugada. Úsala solo si pide una pista.',
+        'Ask the learner to confirm before showing the next lesson or puzzle hint. It may affect the result or reveal the move. Only use when the learner asks for a hint.'),
       {version}, false, ({version}, state) => {
         if (!['learn','puzzles'].includes(state.mode) || state.browsing || state.complete || !state.canMove) {
-          throw new Error('No hay pistas disponibles en esta posición.');
+          throw new Error(tr('No hay pistas disponibles en esta posición.', 'No hints are available in this position.'));
         }
         return updated(bridge.hint(version));
       }),
     tool('chess_make_move',
-      'Pide confirmación al alumno y juega la jugada UCI solicitada en su partida. Solo en modo play. La partida contará como asistida.',
+      tr('Pide confirmación al alumno y juega la jugada UCI solicitada en su partida. Solo en modo play. La partida contará como asistida.',
+        'Ask the learner to confirm and play the requested UCI move in their game. Only available in play mode. The game will count as assisted.'),
       {version, move: uci}, false, async ({version, move}, state) => {
-        if (state.mode !== 'play' || state.browsing || state.over || !state.canMove) throw new Error('No se puede jugar en este turno o actividad.');
+        if (state.mode !== 'play' || state.browsing || state.over || !state.canMove) throw new Error(tr('No se puede jugar en este turno o actividad.', 'You cannot play a move on this turn or in this activity.'));
         variation(state, [move]);
         return updated(bridge.move(move, version));
       }),
     tool('chess_analyze_position',
-      'Muestra y marca la recomendación de Stockfish en la posición actual o tras completar una actividad. Devuelve UCI y SAN internacional. La estimación (cp o mate) se mide desde score.pov. En partida activa pide confirmación y cuenta como ayuda.',
+      tr('Muestra y marca la recomendación de Stockfish en la posición actual o tras completar una actividad. Devuelve UCI y SAN internacional. La estimación (cp o mate) se mide desde score.pov. En partida activa pide confirmación y cuenta como ayuda.',
+        'Show and highlight the Stockfish recommendation for the current game position or a completed activity. Returns UCI and international SAN. The estimate (cp or mate) is from the perspective of score.pov. In an active game this requires confirmation and counts as assistance.'),
       {version}, false, analyze),
     tool('chess_evaluate_line',
-      'Muestra la estimación de Stockfish tras 1 a 12 jugadas hipotéticas UCI, sin jugarlas. Solo en partidas o actividades completadas. La puntuación (cp o mate) se lee desde score.pov, el turno al final de la variante. En partida activa pide confirmación y cuenta como ayuda.',
+      tr('Muestra la estimación de Stockfish tras 1 a 12 jugadas hipotéticas UCI, sin jugarlas. Solo en partidas o actividades completadas. La puntuación (cp o mate) se lee desde score.pov, el turno al final de la variante. En partida activa pide confirmación y cuenta como ayuda.',
+        'Show the Stockfish estimate after 1 to 12 hypothetical UCI moves without playing them. Only available in games and completed activities. The score (cp or mate) is from the perspective of score.pov, the side to move at the end of the line. In an active game this requires confirmation and counts as assistance.'),
       {version, moves}, false, analyze)
   ];
 }

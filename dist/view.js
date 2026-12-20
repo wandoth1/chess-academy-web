@@ -6,15 +6,17 @@ import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
-import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,themeProgress,trackControl,trainingToday} from './study-view.js'
+import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonIndex,lessonPractice,
+  nextPuzzleText,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
+  trackControl,trainingToday,workshopTitle} from './study-view.js'
 import {tr,themeLabel,language} from './language.js'
 
 // The controller owns all game state. The view handles focus, dialogs and the trainer panel.
 const byId = id => document.getElementById(id)
 const board = byId('board')
 const modal = byId('modal')
-const modes = {learn:'Aprender', puzzles:'Ejercicios', play:'Jugar', progress:'Progreso'}
-const names = {P:'Peón', R:'Torre', N:'Caballo', B:'Alfil', Q:'Dama', K:'Rey'}
+const modes = {learn:tr('Aprender','Learn'), puzzles:tr('Ejercicios','Puzzles'), play:tr('Jugar','Play'), progress:tr('Progreso','Progress')}
+const names = {P:tr('Peón','Pawn'), R:tr('Torre','Rook'), N:tr('Caballo','Knight'), B:tr('Alfil','Bishop'), Q:tr('Dama','Queen'), K:tr('Rey','King')}
 let state, send, cursor='e2', lastMode, cancelDrag
 const icons = {
   settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -116,8 +118,8 @@ const squares=[]
 const pref='chess-academy-web.view'
 let use3d=false,scene=null,loading=false,messageTimer
 let finish='classic',quality='auto',audioOn=false
-const finishes={classic:'Clásico',walnut:'Nogal',alabaster:'Alabastro'}
-const qualities={auto:'Automática',low:'Ahorro',high:'Alta'}
+const finishes={classic:tr('Clásico','Classic'),walnut:tr('Nogal','Walnut'),alabaster:tr('Alabastro','Alabaster')}
+const qualities={auto:tr('Automática','Automatic'),low:tr('Ahorro','Economy'),high:tr('Alta','High')}
 try {
   const values=JSON.parse(localStorage.getItem('chess-academy-web.settings'))
   if(values){
@@ -127,9 +129,10 @@ try {
   }
 } catch {}
 function renderToolbar(control,status) {
-  const settings='<button class="tool" data-ui="settings" title="Aspecto y sonido" aria-label="Aspecto y sonido" aria-haspopup="dialog">'+icon('settings')+'</button>'
+  const label=tr('Aspecto y sonido','Board and sound')
+  const settings=`<button class="tool" data-ui="settings" title="${label}" aria-label="${label}" aria-haspopup="dialog">${icon('settings')}</button>`
   const enlarge='<button type="button" class="tool" id="expand" data-ui="expand"></button>'
-  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip','Girar tablero')+settings+enlarge+'</div>')
+  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip',tr('Girar tablero','Flip board'))+settings+enlarge+'</div>')
   expand(document.body.classList.contains('expanded'))
 }
 function message(text,timeout=0) {
@@ -144,7 +147,7 @@ function expand(value) {
   const el=byId('expand')
   if(!el) return
   el.innerHTML=icon(value?'collapse':'expand')
-  el.title=value?'Reducir tablero':'Ampliar tablero'
+  el.title=value?tr('Reducir tablero','Shrink board'):tr('Ampliar tablero','Expand board')
   el.setAttribute('aria-label',el.title)
   el.setAttribute('aria-pressed',String(value))
 }
@@ -162,7 +165,7 @@ function setLayout() {
   scene?.update(state.board,visible,{finish,quality})
 }
 function failure(error) {
-  console.warn('Tablero 3D',error)
+  console.warn(tr('Tablero 3D','3D board'),error)
   const lost=!!scene
   scene?.dispose()
   scene=null
@@ -171,7 +174,7 @@ function failure(error) {
   use3d=false
   if(!lost) try {localStorage.removeItem(pref)} catch {}
   setLayout()
-  message(lost?'Se ha interrumpido la vista 3D. Puedes seguir jugando en 2D o volver a activar el 3D.':'No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.',7500)
+  message(lost?tr('Se ha interrumpido la vista 3D. Puedes seguir jugando en 2D o volver a activar el 3D.','The 3D view was interrupted. You can keep playing in 2D or switch back to 3D.'):tr('No se pudo iniciar el modo 3D. Puedes seguir en 2D o probar en un navegador con WebGL 2.','Could not start 3D. Keep playing in 2D or try a browser with WebGL 2.'),7500)
 }
 async function chooseView(next) {
   use3d=next==='3d'
@@ -179,7 +182,7 @@ async function chooseView(next) {
   message('')
   setLayout()
   if(!use3d || scene) return
-  message('Preparando el tablero 3D…')
+  message(tr('Preparando el tablero 3D…','Preparing the 3D board…'))
   if(loading) return
   loading=true
   try {
@@ -194,9 +197,10 @@ async function chooseView(next) {
   } finally {loading=false}
 }
 function viewChoice() {
-  return `<div class="switch-view" role="group" aria-label="Vista del tablero">
-    <button data-view="2d" aria-label="2D clásico" title="2D clásico">${icon('flat')}2D</button>
-    <button data-view="3d" aria-label="3D" title="3D · Arrastra para girar la cámara">${icon('cube')}3D</button>
+  const classic=tr('2D clásico','Classic 2D')
+  return `<div class="switch-view" role="group" aria-label="${tr('Vista del tablero','Board view')}">
+    <button data-view="2d" aria-label="${classic}" title="${classic}">${icon('flat')}2D</button>
+    <button data-view="3d" aria-label="3D" title="${tr('3D · Arrastra para girar la cámara','3D · Drag to rotate the camera')}">${icon('cube')}3D</button>
   </div>`
 }
 function buildBoard() {
@@ -226,6 +230,12 @@ function buildBoard() {
     }
   })
 }
+function pieceLabel(piece) {
+  if(!piece) return tr('vacía','empty')
+  const [color,type]=piece
+  if(language==='en') return side(color)+' '+names[type].toLowerCase()
+  return names[type]+' '+(color==='w'?'blanc':'negr')+('QR'.includes(type)?'a':'o')
+}
 function renderBoard(b) {
   const focused=board.contains(document.activeElement)
   squares.forEach((cell,i)=>{
@@ -237,8 +247,8 @@ function renderBoard(b) {
     const selected=b.selected===sq
     const last=b.last.includes(sq)
     const check=b.check===sq
-    const tags=[target&&'destino legal',mark&&'resaltada',last&&'última jugada',check&&'jaque']
-    const pieceName=piece?names[piece[1]]+' '+(piece[0]==='w'?'blanc':'negr')+('QR'.includes(piece[1])?'a':'o'):'vacía'
+    const tags=[target&&tr('destino legal','legal destination'),mark&&tr('resaltada','highlighted'),last&&tr('última jugada','last move'),check&&tr('jaque','check')]
+    const pieceName=pieceLabel(piece)
     const redraw=cell.dataset.square!==sq || cell._piece!==piece
     cell.dataset.square=sq
     cell.tabIndex=cursor===sq?0:-1
@@ -271,37 +281,42 @@ function hintButton(t,note) {
 function renderLesson(s) {
   const l=s.lesson, item=l.items[l.index]
   const last=l.index===l.items.length-1
-  update('meta',section('learn',`Lección ${l.index+1} de ${l.items.length}`)+uiButton('library','Temario','list','plain'))
+  update('meta',section('learn',tr('Lección ','Lesson ')+(l.index+1)+tr(' de ',' of ')+l.items.length)+uiButton('library',tr('Temario','Lessons'),'list','plain'))
   if(s.trainer.open) return
-  const heading=l.complete?'Lección completada':l.total>1?`Tu objetivo · Paso ${l.step+1} de ${l.total}`:'Tu objetivo'
-  const next=last?uiButton('library','Ver temario','list','primary'):linkButton('nextLesson','Siguiente lección',null,'primary')
-  const actions=l.complete?next+linkButton('retry','Repetir','reset'):
-    hintButton(l)+(last?uiButton('library','Temario','list'):linkButton('nextLesson','Saltar','skip'))
+  const heading=l.complete?tr('Lección completada','Lesson complete'):tr('Tu objetivo','Your goal')+
+    (l.total>1?tr(' · Paso ',' · Step ')+(l.step+1)+tr(' de ',' of ')+l.total:'')
+  const next=last?uiButton('library',tr('Ver temario','Browse lessons'),'list','primary'):linkButton('nextLesson',tr('Siguiente lección','Next lesson'),null,'primary')
+  const actions=l.complete?next+linkButton('retry',tr('Repetir','Repeat'),'reset'):
+    hintButton(l)+(last?uiButton('library',tr('Temario','Lessons'),'list'):linkButton('nextLesson',tr('Saltar','Skip'),'skip'))
   update('panel',`${image}<div class="content">
-    <div class="category">${esc(item.section)}${uiButton('plan','Sesión de hoy','clock','plan-link')}</div>
+    <div class="category">${esc(item.section)}${uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','plan-link')}</div>
     <h1>${esc(item.title)}</h1>
     ${!l.complete?`<p class="description">${esc(item.description)}</p>`:''}
     ${promptBox(l.complete?l.summary:l.prompt,l.complete,heading)}
     ${l.complete?'':hints(l)}
     ${liveNotice(s.notice)}
+    ${lessonPractice(l,{icon,esc})}
     <div class="actions">${actions}</div>
     ${l.complete?studyControls(s):''}
   </div>`)
 }
 function studyControls(s) {
-  if(s.terminal) return ''
   const busy=s.analyzing||s.comparing
-  return '<div class="study-actions">'+(busy?linkButton('cancel','Cancelar el análisis','close','inline'):
-    linkButton('analyze','Analizar posición','search','inline')+uiButton('lab','Probar variante','star','inline'))+'</div>'+
-    (busy?'<p class="hint">Calculando con Stockfish…</p>':'')+
+  const extra=s.mode==='learn'&&!busy?uiButton('workshop',workshopTitle,'target','inline'):''
+  if(s.terminal) return extra
+  const controls=busy?linkButton('cancel',tr('Cancelar el análisis','Cancel analysis'),'close','inline'):
+    linkButton('analyze',tr('Analizar posición','Analyse position'),'search','inline')+uiButton('lab',tr('Probar variante','Try a variation'),'star','inline')
+  return '<div class="study-actions">'+controls+extra+'</div>'+
+    (busy?'<p class="hint">'+tr('Calculando con Stockfish…','Calculating with Stockfish…')+'</p>':'')+
     positionAnalysis(s)
 }
 function renderPuzzle(s) {
   const p=s.puzzle
   const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?tr('Todos los temas','All themes'):themeLabel(t))}</option>`).join('')
-  update('meta',section('puzzles',tr('Táctica','Tactics'))+select('theme',tr('Tema de los ejercicios','Puzzle theme'),options))
+  update('meta',p.series?section('puzzles',tr('Práctica guiada','Guided practice'))+uiButton('library',tr('Temario','Lessons'),'list','plain'):
+    section('puzzles',tr('Táctica','Tactics'))+select('theme',tr('Tema de los ejercicios','Puzzle theme'),options))
   if(s.trainer.open) return
-  const next=p.personal?uiButton('challenges',tr('Mis retos','My challenges'),'target','primary'):linkButton('nextPuzzle',tr('Siguiente ejercicio','Next puzzle'),null,'primary')
+  const next=p.personal?uiButton('challenges',tr('Mis retos','My challenges'),'target','primary'):linkButton('nextPuzzle',nextPuzzleText(p),null,'primary')
   if(p.unverified) {
     update('panel',`<div class="content puzzle">
       <div class="category">${tr('Mis retos','My challenges')}</div><h1>${tr('Posición guardada','Saved position')}</h1>
@@ -318,12 +333,13 @@ function renderPuzzle(s) {
   const levels=[['auto',tr('Mi nivel','My level')],['700',tr('Iniciación','Beginner')],['1200',tr('Intermedio','Intermediate')],['1750',tr('Avanzado','Advanced')]]
   const band=select('band',tr('Dificultad de los ejercicios','Puzzle difficulty'),levels.map(([value,label])=>
     '<option value="'+value+'" '+(p.band===value?'selected':'')+'>'+label+'</option>').join(''))
-  const caption=p.personal?'':p.review?tr('Repaso','Review'):p.free?tr('Práctica libre','Free practice'):tr('Ejercicio ','Puzzle ')+num(p.number)
+  const caption=p.personal||p.series?'':p.review?tr('Repaso','Review'):p.free?tr('Práctica libre','Free practice'):tr('Ejercicio ','Puzzle ')+num(p.number)
   const {title,goal}=puzzleTask(p)
   const heading=p.complete?(p.assisted?tr('Resuelto con ayuda','Solved with help'):tr('Ejercicio resuelto','Puzzle solved')):tr('Tu objetivo','Your goal')
   const source=puzzleSource(p,{esc,num})
   update('panel',`<div class="content puzzle">
-    ${p.personal?`<div class="category">${tr('De tu partida','From your game')}${uiButton('challenges',tr('Mis retos','My challenges'),'target','inline')}</div>`:
+    ${p.series?`<div class="category">${esc(seriesText(p))}</div>`:
+      p.personal?`<div class="category">${tr('De tu partida','From your game')}${uiButton('challenges',tr('Mis retos','My challenges'),'target','inline')}</div>`:
       `<div class="puzzle-options">${trackControl(p)}${band}</div>`}
     <h1>${esc(title)}</h1>
     <p class="description">${[caption,source].filter(Boolean).join(' · ')}</p>
@@ -347,17 +363,19 @@ function materialRow({taken,balance}) {
     const piece=type.toUpperCase()
     return '<img src="'+pieceArt[(color==='w'?'b':'w')+piece]+'" alt="'+names[piece]+'">'
   }).join('')
-  const lead=balance===0?'Igualado':(balance>0?'Blancas':'Negras')+' +'+Math.abs(balance)
-  return '<div class="material" title="Balance aproximado de material. Peón 1, caballo y alfil 3, torre 5 y dama 9">'+
-    '<span aria-label="Capturas de las blancas">'+icons('w')+'</span><b>Material · '+lead+'</b>'+
-    '<span aria-label="Capturas de las negras">'+icons('b')+'</span></div>'
+  const lead=balance===0?tr('Igualado','Even'):(balance>0?tr('Blancas','White'):tr('Negras','Black'))+' +'+Math.abs(balance)
+  const label=tr('Balance aproximado de material. Peón 1, caballo y alfil 3, torre 5 y dama 9',
+    'Approximate material balance. Pawn 1, knight and bishop 3, rook 5 and queen 9')
+  return `<div class="material" title="${label}">
+    <span aria-label="${tr('Capturas de las blancas','Pieces taken by White')}">${icons('w')}</span><b>Material · ${lead}</b>
+    <span aria-label="${tr('Capturas de las negras','Pieces taken by Black')}">${icons('b')}</span></div>`
 }
 function positionAnalysis(s) {
   return s.analysis?'<p class="analysis">'+esc(s.analysis)+'</p>'+advancedAnalysis(s,{esc,icon}):''
 }
 function renderGame(s) {
   const p=s.play
-  update('meta',section('play','Partida')+uiButton('game','Nueva partida','new','plain'))
+  update('meta',section('play',tr('Partida','Game'))+uiButton('game',tr('Nueva partida','New game'),'new','plain'))
   if(s.trainer.open) return
   const rows=[]
   const jump=(n,label,disabled=false)=>`<button data-ply="${n}" ${n===p.ply?'aria-current="step"':''}
@@ -365,39 +383,39 @@ function renderGame(s) {
   for(let i=0;i<p.history.length;i+=2) {
     rows.push(`<div><span>${i/2+1}.</span>${jump(i+1,p.history[i])}${p.history[i+1]?jump(i+2,p.history[i+1]):''}</div>`)
   }
-  const list=rows.length?rows.join(''):'<p class="empty">Las jugadas aparecerán aquí.</p>'
+  const list=rows.length?rows.join(''):'<p class="empty">'+tr('Las jugadas aparecerán aquí.','Moves will appear here.')+'</p>'
   const busy=p.analyzing||p.reviewing
   const review=reviewOutcome(s,{esc,icon})
   const priority=review?.practice?'secondary':'primary'
-  const action=p.browsing?jump(p.history.length,'Volver a la partida'):p.failed?linkButton('resume','Reintentar','reset','primary'):busy?linkButton('cancel','Cancelar','close','secondary'):
-    p.over?uiButton('game','Jugar de nuevo','new',priority):linkButton('analyze','Analizar','search',priority,p.thinking)
+  const action=p.browsing?jump(p.history.length,tr('Volver a la partida','Back to the game')):p.failed?linkButton('resume',tr('Reintentar','Try again'),'reset','primary'):busy?linkButton('cancel',tr('Cancelar','Cancel'),'close','secondary'):
+    p.over?uiButton('game',tr('Jugar de nuevo','Play again'),'new',priority):linkButton('analyze',tr('Analizar','Analyse'),'search',priority,p.thinking)
   const disabled=p.thinking||p.failed||busy||p.browsing
-  const done=p.progress?' · '+p.progress.done+' de '+p.progress.total:''
+  const done=p.progress?' · '+p.progress.done+tr(' de ',' of ')+p.progress.total:''
   const rival=rivals[p.level-1],level=rivalOrder.indexOf(p.level)+1
   update('panel',`<div class="content game">
     <div class="category">${tr('Juegas con ','You play ')}${side(p.color)}<span class="level">${icon('level')}${tr('Nivel','Level')} ${level}</span></div>
     <h1>${p.browsing?tr('Historial','History'):p.over?tr('Fin de la partida','Game over'):level<=3?tr('Contra ','Against ')+rival:rival}</h1>
-    <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?'Revisando tu partida'+done:p.analyzing?'Analizando…':p.status)}</p>
+    <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?tr('Revisando tu partida','Reviewing your game')+done:p.analyzing?tr('Analizando…','Analysing…'):p.status)}</p>
     ${review?.html||''}
     ${p.history.length?materialRow(p.material):''}
     <div class="score">
-      <div class="legend"><span>#</span><span>Blancas</span><span>Negras</span></div>
-      <div class="moves" tabindex="0" role="region" aria-label="Jugadas en notación española">${list}</div>
+      <div class="legend"><span>#</span><span>${tr('Blancas','White')}</span><span>${tr('Negras','Black')}</span></div>
+      <div class="moves" tabindex="0" role="region" aria-label="${tr('Jugadas en notación española','Moves in algebraic notation')}">${list}</div>
     </div>
-    ${p.history.length?`<div class="timeline" role="group" aria-label="Recorrer la partida">
-      ${jump(0,'Inicio',!p.ply)}${jump(p.ply-1,'Anterior',!p.ply)}${jump(p.ply+1,'Siguiente',!p.browsing)}
-      ${jump(p.history.length,'Final',!p.browsing)}</div>`:''}
+    ${p.history.length?`<div class="timeline" role="group" aria-label="${tr('Recorrer la partida','Browse game moves')}">
+      ${jump(0,tr('Inicio','Start'),!p.ply)}${jump(p.ply-1,tr('Anterior','Previous'),!p.ply)}${jump(p.ply+1,tr('Siguiente','Next'),!p.browsing)}
+      ${jump(p.history.length,tr('Final','End'),!p.browsing)}</div>`:''}
     ${positionAnalysis(s)}
     ${review&&s.notice?.kind==='review'?'':liveNotice(s.notice)}
-    ${p.claimable&&!p.browsing?linkButton('claim','Reclamar tablas','check','inline'):''}
+    ${p.claimable&&!p.browsing?linkButton('claim',tr('Reclamar tablas','Claim draw'),'check','inline'):''}
     <div class="actions">${action}${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
     <div class="study-actions">
-      ${!p.over&&!disabled?uiButton('lab','Probar variante','star','inline'):''}
-      ${p.history.length>(p.color==='b'?1:0)&&!busy?linkButton('reviewGame','Revisar partida','search','inline',disabled):''}
-      ${s.challenges.length?uiButton('challenges','Mis retos ('+s.challenges.length+')','target','inline'):''}
+      ${!p.over&&!disabled?uiButton('lab',tr('Probar variante','Try a variation'),'star','inline'):''}
+      ${p.history.length>(p.color==='b'?1:0)&&!busy?linkButton('reviewGame',tr('Revisar partida','Review game'),'search','inline',disabled):''}
+      ${s.challenges.length?uiButton('challenges',tr('Mis retos (','My challenges (')+s.challenges.length+')','target','inline'):''}
     </div>
-    ${p.helped?'<small>Partida con ayuda</small>':''}
-    ${s.doingPlan?uiButton('plan','Sesión de hoy','clock','inline'):''}
+    ${p.helped?'<small>'+tr('Partida con ayuda','Assisted game')+'</small>':''}
+    ${s.doingPlan?uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','inline'):''}
   </div>`)
 }
 function renderStats(s) {
@@ -434,13 +452,13 @@ function renderStats(s) {
           ${x.helpedWins?'<small>'+counted(x.helpedWins,tr('victoria','win'),tr('victorias','wins'))+tr(' con ayuda o jugadas deshechas.',' with help or takebacks.')+'</small>':''}
         </section>
         <section class="block">
-          <h2>Datos de estudio</h2>
-          <p>${x.saved?'El progreso se guarda en este navegador. Exporta una copia para conservarlo al cambiar de dispositivo.':'El guardado local está desactivado o ha fallado. Exporta una copia antes de cerrar esta página.'}</p>
-          <div class="backup">${linkButton('export','Exportar','save')}${linkButton('import','Restaurar','folder','secondary',x.restoring||x.conflict) + (x.original?linkButton('original','Descargar original','file'):'' )}</div>
-          <small>La copia incluye el progreso, los retos, tus preferencias y la última partida.</small>
-          <div class="offline"><button class="inline" data-ui="offline">${icon('save')}Preparar sin conexión</button>
+          <h2>${tr('Datos de estudio','Study data')}</h2>
+          <p>${x.saved?tr('El progreso se guarda en este navegador. Exporta una copia para conservarlo al cambiar de dispositivo.','Your progress is saved in this browser. Export a copy to take it with you to another device.'):tr('El guardado local está desactivado o ha fallado. Exporta una copia antes de cerrar esta página.','Local saving is disabled or has failed. Export a copy before closing this page.')}</p>
+          <div class="backup">${linkButton('export',tr('Exportar','Export'),'save')}${linkButton('import',tr('Restaurar','Restore'),'folder','secondary',x.restoring||x.conflict) + (x.original?linkButton('original',tr('Descargar original','Download original'),'file'):'' )}</div>
+          <small>${tr('La copia incluye el progreso, los retos, tus preferencias y la última partida.','Your backup includes your progress, challenges, preferences and last game.')}</small>
+          <div class="offline"><button class="inline" data-ui="offline">${icon('save')}${tr('Preparar sin conexión','Prepare for offline use')}</button>
           <small role="status" id="offline-state"></small></div>
-          <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>
+          <a class="credits" href="./credits.html" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
         </section>
       </div>
     </div>`)
@@ -448,22 +466,35 @@ function renderStats(s) {
 }
 function showDialog(kind,title,html) {
   modal.dataset.dialog=kind
-  modal.innerHTML=`<div class="dialog-head"><h2 id="modal-heading">${title}</h2><button class="tool" aria-label="Cerrar" data-ui="close">${icon('close')}</button></div>${html}`
+  modal.innerHTML=`<div class="dialog-head"><h2 id="modal-heading">${esc(title)}</h2><button class="tool" aria-label="${tr('Cerrar','Close')}" data-ui="close">${icon('close')}</button></div>${html}`
   if(!modal.open) modal.showModal()
   modal.scrollTop=0
 }
 function library() {
-  const l=state.lesson
-  const items=l.items.map((item,i)=>`<button data-index="${i}" ${l.index===i?'aria-current="true"':''}>
-    <span class="index">${item.done?icon('check')+'<span class="sr">Completada</span>':i+1}</span>
-    <span>${esc(item.title)}<small>${esc(item.section)} · ${esc(item.level)}</small></span></button>`)
-  showDialog('library','Temario',`<div class="lessons">${items.join('')}</div>`)
+  showDialog('library',tr('Temario','Lessons'),lessonIndex(state.lesson,{esc,icon,uiButton,select}))
   modal.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+}
+async function workshop() {
+  showDialog('workshop',workshopTitle,`<div id="workshop"><p role="status">${tr('Preparando el taller…','Preparing the workshop…')}</p></div>`)
+  modal.querySelector('[data-ui="close"]')?.focus({preventScroll:true})
+  const root=byId('workshop')
+  // The dialog can be closed and reopened while its optional module loads.
+  const current=()=>modal.open&&modal.dataset.dialog==='workshop'&&byId('workshop')===root
+  try {
+    const {mountWorkshop}=await import('./workshop.js')
+    if(!current()) return
+    root.replaceChildren()
+    await mountWorkshop(root)
+  } catch {
+    if(!current()) return
+    root.innerHTML=`<p role="alert">${tr('No se pudo abrir el taller.','Could not open the workshop.')}</p>
+      <button class="secondary" data-ui="workshop">${tr('Reintentar','Try again')}</button>`
+  }
 }
 function game() {
   const p=state.play
   const choices=['w','b'].map(c=>`<label class="choice"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''}>
-    <span><i class="disk ${c}"></i>${c==='w'?'Blancas':'Negras'}</span></label>`)
+    <span><i class="disk ${c}"></i>${c==='w'?tr('Blancas','White'):tr('Negras','Black')}</span></label>`)
   const options=rivalOrder.map((id,i)=>`<option value="${id}" ${id===p.level?'selected':''}>${i+1} · ${esc(rivals[id-1])}</option>`)
   showDialog('game',tr('Nueva partida','New game'),`<form id="new-game">
     <fieldset><legend>${tr('Juega con','Play as')}</legend><div class="colors">${choices.join('')}</div></fieldset>
@@ -476,21 +507,22 @@ function game() {
 }
 function promote() {
   const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="${pieceArt[state.board.turn+p]}" alt="">${names[p]}</button>`)
-  showDialog('promote','Elige la promoción',`<div class="promotions">${choices.join('')}</div>`)
+  showDialog('promote',tr('Elige la promoción','Choose a promotion'),`<div class="promotions">${choices.join('')}</div>`)
 }
 function settings() {
   const materials=Object.entries(finishes).map(([v,label])=>
     `<button class="finish" data-finish="${v}" aria-pressed="${v===finish}"><i></i>${label}</button>`).join('')
   const levels=Object.entries(qualities).map(([v,label])=>
     `<option value="${v}" ${quality===v?'selected':''}>${label}</option>`).join('')
-  showDialog('settings','Aspecto y sonido',`<div class="explain">
-    <div class="finishes" role="group" aria-label="Acabado del tablero">${materials}</div>
-    <div class="preference"><b>Calidad 3D</b>${select('quality','Calidad 3D',levels)}</div>
-    <small>El modo Ahorro reduce el detalle gráfico para equipos modestos.</small>
-    <label class="preference"><b>Sonido de las jugadas</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
-    <p>Pulsa la pieza y su destino. En 2D también puedes arrastrarla. En 3D, arrastra para girar la cámara. Si una pieza tapa una casilla, sube la inclinación.</p>
-    <small>Las animaciones respetan la opción de reducir movimiento de tu dispositivo.</small>
-    <button class="primary" data-ui="close">Listo</button></div>`)
+  showDialog('settings',tr('Aspecto y sonido','Board and sound'),`<div class="explain">
+    <div class="finishes" role="group" aria-label="${tr('Acabado del tablero','Board finish')}">${materials}</div>
+    <div class="preference"><b>${tr('Calidad 3D','3D quality')}</b>${select('quality',tr('Calidad 3D','3D quality'),levels)}</div>
+    <small>${tr('El modo Ahorro reduce el detalle gráfico para equipos modestos.','Economy mode reduces graphical detail on less powerful devices.')}</small>
+    <label class="preference"><b>${tr('Sonido de las jugadas','Move sounds')}</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
+    <p>${tr('Pulsa la pieza y su destino. En 2D también puedes arrastrarla. En 3D, arrastra para girar la cámara. Si una pieza tapa una casilla, sube la inclinación.',
+      'Select a piece and its destination. In 2D you can also drag a piece. In 3D, drag to rotate the camera. Increase the tilt if a piece hides a square.')}</p>
+    <small>${tr('Las animaciones respetan la opción de reducir movimiento de tu dispositivo.','Animations follow your device’s reduced motion setting.')}</small>
+    <button class="primary" data-ui="close">${tr('Listo','Done')}</button></div>`)
 }
 function applySettings() {
   try{localStorage.setItem('chess-academy-web.settings',JSON.stringify({finish,quality,audio:audioOn}))}catch{}
@@ -498,21 +530,21 @@ function applySettings() {
 }
 function challenges() {
   const cards=state.challenges.map((c,i)=>`<button data-challenge="${i}"><span class="index">${c.review?icon('clock'):c.solved?icon('check'):i+1}</span>
-    <span>Jugada ${Math.ceil(c.ply/2)} · ${side(c.color)} · ${esc(c.played)}
-    <small>${c.unconfirmed?'Volver a comprobar con el motor':c.review?'Repasar ahora':c.solved?'Resuelto · Práctica libre':'Encuentra otra continuación'}</small></span></button>`)
-  showDialog('challenges','Mis retos',`<div class="explain">
-    <p>${cards.length?'Estas posiciones proceden de tus partidas. No cambian tu nivel.':'Juega una partida y pulsa Revisar partida. Si el motor encuentra una mejora clara, podrás practicarla aquí.'}</p>
+    <span>${tr('Jugada','Move')} ${Math.ceil(c.ply/2)} · ${side(c.color)} · ${esc(c.played)}
+    <small>${c.unconfirmed?tr('Volver a comprobar con el motor','Check again with the engine'):c.review?tr('Repasar ahora','Review now'):c.solved?tr('Resuelto · Práctica libre','Solved · Free practice'):tr('Encuentra otra continuación','Find another continuation')}</small></span></button>`)
+  showDialog('challenges',tr('Mis retos','My challenges'),`<div class="explain">
+    <p>${cards.length?tr('Estas posiciones proceden de tus partidas. No cambian tu nivel.','These positions come from your games. They do not affect your rating.'):tr('Juega una partida y pulsa Revisar partida. Si el motor encuentra una mejora clara, podrás practicarla aquí.','Play a game and select Review game. If the engine finds a clear improvement you can practise it here.')}</p>
     <div class="lessons">${cards.join('')}</div>
-    <small>Se conservan hasta 30 retos en este navegador. El análisis es una estimación del motor.</small></div>`)
+    <small>${tr('Se conservan hasta 30 retos en este navegador. El análisis es una estimación del motor.','This browser stores up to 30 challenges. The analysis is an engine estimate.')}</small></div>`)
 }
 function lab() {
-  showDialog('lab','Probar variante','<div id="lab"></div>')
+  showDialog('lab',tr('Probar variante','Try a variation'),'<div id="lab"></div>')
   laboratory(byId('lab'),state,{evaluate:line=>{modal.close();send('line',line)}})
 }
 function replay() {
   const saved=state.puzzle.reconstruction
   if(!saved) return
-  showDialog('lab','¿Qué pasó en la partida?','<div id="lab"></div>')
+  showDialog('lab',tr('¿Qué pasó en la partida?','What happened in the game?'),'<div id="lab"></div>')
   laboratory(byId('lab'),state,{replay:saved})
 }
 function plan() {
@@ -546,13 +578,13 @@ function trainerFocus(s,previous,inside) {
   if(progress) {
     control.removeAttribute('aria-expanded')
     control.setAttribute('aria-haspopup','dialog')
-    control.title='Sesión de hoy'
+    control.title=tr('Sesión de hoy','Today’s session')
   } else {
     control.setAttribute('aria-expanded',String(open))
     control.removeAttribute('aria-haspopup')
     control.removeAttribute('title')
   }
-  panel.setAttribute('aria-label',open?'Entrenador':'Actividad')
+  panel.setAttribute('aria-label',open?tr('Entrenador','Coach'):tr('Actividad','Activity'))
   const close=panel.querySelector('[data-action="trainerClose"]')
   if(open&&!previous?.trainer.open) {
     panel.scrollTop=0
@@ -605,6 +637,7 @@ function initialize() {
     const button=e.target.closest('button')
     if(!button || button.disabled) return
     const data=button.dataset
+    if(modal.open&&modal.dataset.dialog==='workshop'&&!['close','workshop'].includes(data.ui)) return
     if(data.finish) {
       finish=data.finish
       modal.querySelectorAll('[data-finish]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.finish===finish)))
@@ -634,7 +667,7 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
+      ({library,workshop,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),expand:()=>expand(!document.body.classList.contains('expanded')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
       send('lesson',Number(data.index))
@@ -644,11 +677,20 @@ function initialize() {
     } else if(data.action) {
       if(data.action==='import') return byId('import').click()
       if(modal.open) modal.close()
+      const series=data.action==='nextPuzzle'&&state.puzzle.series
       send(data.action)
-      if(data.action==='reviewDue'||data.action==='continueStudy') revealActivity()
+      if(series||['reviewDue','continueStudy','practiceLesson'].includes(data.action)) revealActivity()
     }
   })
   document.addEventListener('change',e=>{
+    if(modal.open&&modal.dataset.dialog==='workshop') return
+    if(e.target.name==='unit'&&modal.open&&modal.dataset.dialog==='library') {
+      const heading=byId('unit-'+e.target.value)
+      e.target.value=''
+      heading?.focus({preventScroll:true})
+      heading?.scrollIntoView({block:'start'})
+      return
+    }
     if(e.target.name==='quality'){quality=e.target.value;applySettings()}
     if(e.target.name==='sound'){
       audioOn=e.target.checked
@@ -680,10 +722,10 @@ export function render(s,dispatch) {
   send=dispatch
   const alert=byId('storage-alert')
   alert.hidden=s.stats.saved&&!s.stats.original
-  alert.textContent=s.stats.conflict?'Guardado en pausa por cambios en otra pestaña. Exporta una copia en Progreso.':
-    s.stats.blocked?'El perfil necesita recuperación. Abre Progreso para descargar el original o restaurar una copia.':
-    !s.stats.saved?'Sin guardado local. Exporta una copia en Progreso antes de cerrar.':
-    s.stats.original?'Perfil recuperado. Conservas una copia anterior en Progreso.':''
+  alert.textContent=s.stats.conflict?tr('Guardado en pausa por cambios en otra pestaña. Exporta una copia en Progreso.','Saving paused because another tab made changes. Export a copy in Progress.'):
+    s.stats.blocked?tr('El perfil necesita recuperación. Abre Progreso para descargar el original o restaurar una copia.','Your profile needs recovery. Open Progress to download the original or restore a copy.'):
+    !s.stats.saved?tr('Sin guardado local. Exporta una copia en Progreso antes de cerrar.','Local saving is unavailable. Export a copy in Progress before closing.'):
+    s.stats.original?tr('Perfil recuperado. Conservas una copia anterior en Progreso.','Profile recovered. An earlier copy is available in Progress.'):''
   if(s.stats.original&&s.stats.saved&&s.mode!=='progress') alert.hidden=true
   if(!squares.length) initialize()
   if(lastMode!==s.mode) {
@@ -701,8 +743,8 @@ export function render(s,dispatch) {
   else {
     const play=s.mode==='play'
     const over=play?s.play.over:s.mode==='learn'?s.lesson.complete:s.puzzle.complete
-    const status=s.play.browsing?section('clock','Historial'):over?section('check',play?'Partida terminada':'Completado'):turn(s.board.turn)
-    const control=play?tool('undo','undo','Deshacer jugada',s.play.browsing||over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset','Reiniciar posición')
+    const status=s.play.browsing?section('clock',tr('Historial','History')):over?section('check',play?tr('Partida terminada','Game over'):tr('Completado','Completed')):turn(s.board.turn)
+    const control=play?tool('undo','undo',tr('Deshacer jugada','Undo move'),s.play.browsing||over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset',tr('Reiniciar posición','Reset position'))
     renderToolbar(control,status)
     renderBoard(s.board)
     ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
@@ -710,8 +752,8 @@ export function render(s,dispatch) {
     const activity=play?s.play.status:s.mode==='learn'
       ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
       :over?s.puzzle.explanation:s.puzzle.hint||puzzleTask(s.puzzle).title
-    const working=s.trainer.busy?'Comprobando la posición…':s.play.reviewing?'Revisando tu partida…':s.puzzle.assessing?'Comprobando tu alternativa…':s.puzzle.checking?'Comprobando la posición…':
-      s.analyzing||s.comparing?'Calculando con Stockfish…':''
+    const working=s.trainer.busy?tr('Comprobando la posición…','Checking the position…'):s.play.reviewing?tr('Revisando tu partida…','Reviewing your game…'):s.puzzle.assessing?tr('Comprobando tu alternativa…','Checking your alternative…'):s.puzzle.checking?tr('Comprobando la posición…','Checking the position…'):
+      s.analyzing||s.comparing?tr('Calculando con Stockfish…','Calculating with Stockfish…'):''
     byId('arena-brief').textContent=s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
@@ -722,6 +764,6 @@ export function render(s,dispatch) {
      (inside||document.activeElement===document.body)) {
     byId('panel').querySelector('.review-result')?.scrollIntoView({block:'nearest',inline:'nearest'})
   }
-  const msg=s.mode==='progress'?s.notice?.text||'Mi progreso':byId('arena-brief').textContent
+  const msg=s.mode==='progress'?s.notice?.text||tr('Mi progreso','My progress'):byId('arena-brief').textContent
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

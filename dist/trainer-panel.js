@@ -1,4 +1,5 @@
-import {advancedAnalysis,advancedComparison,puzzleNote,puzzleTask,reviewOutcome} from './study-view.js'
+import {advancedAnalysis,advancedComparison,lessonPractice,nextPuzzleText,puzzleNote,puzzleTask,
+  reviewOutcome,seriesText,workshopTitle} from './study-view.js'
 import {tr} from './language.js'
 
 // Render only the position the student is looking at. The controller decides
@@ -23,14 +24,14 @@ function position(s) {
   const p=s.puzzle
   const caption=p.unverified?tr('Mis retos','My challenges'):p.complete?(p.assisted?tr('Resuelto con ayuda','Solved with help'):tr('Ejercicio resuelto','Puzzle solved')):
     turn+(p.personal?tr(' · De tu partida',' · From your game'):p.free?tr(' · Práctica libre',' · Free practice'):p.review?tr(' · Repaso',' · Review'):'')
-  return {...puzzleTask(p),caption}
+  return {...puzzleTask(p),caption:p.series?seriesText(p)+' · '+caption:caption}
 }
 
 function history(p,esc) {
   if(!p.history.length) return ''
   const jump=(n,label)=>`<button type="button" data-ply="${esc(n)}">${label}</button>`
   const latest=p.history.length
-  return `<div class="trainer-history" role="group" aria-label="Recorrer la partida">
+  return `<div class="trainer-history" role="group" aria-label="${tr('Recorrer la partida','Browse game moves')}">
     ${p.ply>0?jump(p.ply-1,p.browsing?tr('Anterior','Previous'):tr('Posición anterior','Previous position')):''}
     ${p.browsing&&p.ply+1<latest?jump(p.ply+1,tr('Siguiente','Next')):''}
     ${p.browsing?jump(latest,p.over?tr('Volver al final','Back to the end'):tr('Volver a la partida','Back to the game')):''}
@@ -96,13 +97,15 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
     action('hint',count>=3?tr('Pistas agotadas','No hints left'):count===2?tr('Ver la jugada','Show the move'):count?tr('Otra pista','Another hint'):tr('Pedir pista','Get a hint'),'bulb',count>=3)
   } else {
     if(learning&&task.index+1<task.items.length) action('nextLesson',tr('Siguiente lección','Next lesson'),'skip')
-    if(!learning&&!task.personal) action('nextPuzzle',tr('Siguiente ejercicio','Next puzzle'),'skip')
+    if(!learning&&!task.personal) action('nextPuzzle',nextPuzzleText(task),'skip')
+    if(learning&&task.practiceCount>0) actions.push(lessonPractice(task,{icon,esc}))
     if(!s.terminal&&t.canAnalyze) {
       action('analyze',tr('Analizar posición','Analyse position'),'search')
       dialog('lab',tr('Probar variante','Try a variation'),'star')
     }
     if(!learning&&task.alternative) action('compare',tr('Comparar jugadas','Compare moves'),'search')
     if(!learning&&task.reconstruction) dialog('replay',tr('Reconstruir la jugada','Replay the move'),'reset')
+    if(learning) dialog('workshop',workshopTitle,'target')
   }
   if(!working) {
     if(learning) dialog('library',tr('Temario','Lessons'),'list')
@@ -114,8 +117,8 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
   const tone=notice?.type==='error'?'error':notice?.type==='success'?'success':'info'
   return `<div class="content trainer">
     <div class="trainer-head">
-      <span><img src="./knight.svg" width="30" height="30" alt="">Entrenador</span>
-      <button type="button" class="tool" aria-label="Cerrar entrenador" title="Cerrar entrenador" data-action="trainerClose">${icon('close')}</button>
+      <span><img src="./knight.svg" width="30" height="30" alt="">${tr('Entrenador','Coach')}</span>
+      <button type="button" class="tool" aria-label="${tr('Cerrar entrenador','Close coach')}" title="${tr('Cerrar entrenador','Close coach')}" data-action="trainerClose">${icon('close')}</button>
     </div>
     <div class="trainer-body">
       <h1 id="trainer-title">${esc(title)}</h1>
@@ -132,7 +135,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       ${feedback?`<p class="notice ${tone}">${icon(tone==='success'?'check':'info')}<span>${esc(notice.text)}</span></p>`:''}
       ${note?`<small id="trainer-note" class="trainer-note${!learning&&!playing&&task.rated?' rated':''}">${esc(note)}</small>`:''}
       ${actions.length?'<div class="trainer-actions">'+actions.join('')+'</div>':''}
-      <a class="credits" href="./credits.html" target="_blank" rel="noopener">Créditos y licencias</a>
+      <a class="credits" href="./credits.html" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
     </div>
   </div>`
 }

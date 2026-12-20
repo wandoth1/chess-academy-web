@@ -4,6 +4,19 @@ import {academy} from './academy.js'
 import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
+import {language,tr,saveLanguage,translatePage} from './language.js'
+
+translatePage()
+function changeLanguage(code,mode) {
+  const url=new URL(location.href)
+  if(saveLanguage(code)) url.searchParams.delete('lang')
+  else url.searchParams.set('lang',code)
+  url.hash='resume-'+mode
+  if(url.search===location.search) {
+    history.replaceState(null,'',url)
+    location.reload()
+  } else location.replace(url)
+}
 
 let deciding=false
 const io={
@@ -14,14 +27,18 @@ const io={
     a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   },
-  preferences,applyPreferences,
+  preferences:()=>({...preferences(),language}),
+  applyPreferences(values) {
+    applyPreferences(values)
+    if(values.language && values.language!==language) changeLanguage(values.language,'progress')
+  },
   confirm(text,{expires=false}={}) {
     const dialog=document.querySelector('#decision')
     // close() removes [open] before the close event delivers the decision.
     // Never let a second request reuse the first one's pending answer.
     if(deciding || document.querySelector('dialog[open]')) return false
     const seconds=15
-    document.querySelector('#question').textContent=text+(expires?' La solicitud caduca en '+seconds+' segundos.':'')
+    document.querySelector('#question').textContent=text+(expires?tr(' La solicitud caduca en ',' This request expires in ')+seconds+tr(' segundos.',' seconds.'):'')
     dialog.returnValue='no'
     dialog.querySelectorAll('button').forEach(button=>button.onclick=()=>dialog.close(button.value))
     dialog.showModal()
@@ -40,7 +57,7 @@ const io={
 
 async function start() {
   const response=await fetch('./puzzles.json')
-  if (!response.ok) throw Error('No se pudieron cargar los ejercicios.')
+  if (!response.ok) throw Error(tr('No se pudieron cargar los ejercicios.','Could not load the puzzles.'))
   const puzzles=await response.json()
   let profile=fresh(),store,initialNotice,recovery,blocked=false
   try {
@@ -52,23 +69,24 @@ async function start() {
         profile=decode(saved,lessons,puzzles,Date.now(),report)
         if(report.retired || report.damaged) {
           recovery=saved
-          initialNotice={type:'info',text:(report.match?'No se pudo recuperar la partida guardada. ':'')+
-            'Se ha recuperado el progreso compatible. Puedes descargar el archivo anterior en Progreso.'}
+          initialNotice={type:'info',text:(report.match?tr('No se pudo recuperar la partida guardada. ','Could not restore the saved game. '):'')+
+            tr('Se ha recuperado el progreso compatible. Puedes descargar el archivo anterior en Progreso.','Compatible progress was recovered. Download the previous file in Progress.')}
         }
       } catch {
         // Keep the original until the student explicitly restores a valid copy.
         recovery=saved
         blocked=true
-        initialNotice={type:'error',text:'No se pudo leer el progreso. El original sigue disponible en Progreso.'}
+        initialNotice={type:'error',text:tr('No se pudo leer el progreso. El original sigue disponible en Progreso.','Could not read your progress. The original is available in Progress.')}
       }
     }
   } catch {
     store=null
-    initialNotice={type:'error',text:'No se pudo abrir el progreso local. Puedes practicar y guardar una copia en Progreso.'}
+    initialNotice={type:'error',text:tr('No se pudo abrir el progreso local. Puedes practicar y guardar una copia en Progreso.','Could not open local progress. You can practise and export a copy in Progress.')}
   }
   const engine=new Engine()
-  let reviewTimer
+  let reviewTimer,current
   function display(state,dispatch) {
+    current=state
     render(state,dispatch)
     clearTimeout(reviewTimer)
     // The regular clock check is every 30 s. Wake the progress view at
@@ -80,6 +98,26 @@ async function start() {
     }
   }
   const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked})
+  const toggle=document.querySelector('#language')
+  if(toggle && document.documentElement) {
+    const resume=location.hash.match(/^#resume-(play|puzzles|learn|progress)$/)?.[1]
+    if(resume) {
+      history.replaceState(null,'',location.pathname+location.search)
+      if(current.mode!==resume) app.dispatch('mode',resume)
+    }
+    toggle.onclick=async()=>{
+      if(current.stats.restoring || toggle.disabled) return
+      toggle.disabled=true
+      try {
+        if(!await app.flush() && !await io.confirm(tr(
+          'El progreso no se ha guardado. Cambiar de idioma recargará la página y se perderán los cambios sin guardar. ¿Continuar?',
+          'Progress was not saved. Switching languages reloads the page and discards unsaved changes. Continue?'))) return
+        const series=current.mode==='puzzles' && current.puzzle.series
+        const finished=series && current.puzzle.complete && series.index===series.total
+        changeLanguage(tr('en','es'),finished?'learn':current.mode)
+      } finally {toggle.disabled=false}
+    }
+  }
   registerTutor(app.bridge)
   document.addEventListener('visibilitychange',()=>{
     if (!document.hidden) app.show()
@@ -89,5 +127,5 @@ async function start() {
 }
 start().catch(e=>{
   console.error(e)
-  document.querySelector('#main').textContent='No se pudo iniciar el tablero. Recarga la página para volver a intentarlo.'
+  document.querySelector('#main').textContent=tr('No se pudo iniciar el tablero. Recarga la página para volver a intentarlo.','Could not start the board. Reload the page to try again.')
 })

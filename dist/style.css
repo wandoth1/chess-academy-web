@@ -112,6 +112,13 @@ select {
   line-height: 1.55;
 }
 .mast { background: #fff; border-bottom: 1px solid var(--line) }
+.mast-actions { display:flex; align-items:center; justify-self:end; gap:.625rem }
+#language {
+  font:700 .85rem/1 var(--sans); letter-spacing:.04em; padding:0;
+  min-width:2.75rem; min-height:2.75rem; border:1px solid var(--line);
+  color:var(--forest); background:transparent; border-radius:50%
+}
+#language:hover { color:var(--grass); background:var(--mint) }
 .mast-inner {
   margin: auto;
   width: min(91%,78rem);
@@ -416,7 +423,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
     padding-top:env(safe-area-inset-top)
   }
   .wordmark { grid-area:brand }
-  .coach { grid-area:coach }
+  .mast-actions { grid-area:coach; gap:.4rem }
   nav {
     grid-area:navigation; display:grid;
     grid-template-columns:repeat(4,minmax(0,1fr)); gap:0
@@ -451,6 +458,10 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
   .mast .wordmark { font-size:1.04rem }
   .mast .coach { padding-inline:.55rem }
   .mast .coach .icon { display:none }
+  .mast .wordmark img { display:none }
+  .mast .wordmark { white-space:normal; line-height:1.04 }
+  .mast-actions { gap:.25rem }
+  #language { min-width:2.5rem; min-height:2.5rem }
   nav button { font-size:.875rem; min-height:2.75rem }
   .meta { gap:.45rem }
   .meta .plain { padding-inline:.6rem }

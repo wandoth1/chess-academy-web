@@ -77,8 +77,9 @@ export function puzzleTask(p) {
 
 export function puzzleNote(p,doingPlan) {
   if(p.complete||p.assessing||p.unverified) return ''
-  if(p.rated) return tr('Tu primer intento puntúa. Si pides una pista, baja tu nivel.','Your first attempt counts. Asking for a hint lowers your rating.')
+  if(p.rated) return tr('Tu primer intento puntúa. Si pides una pista, tu nivel puede bajar.','Your first attempt counts. Asking for a hint can lower your rating.')
   if(p.free) return tr('Práctica libre. Tu nivel y tus repasos no cambian.','Free practice. Your rating and review schedule stay the same.')
+  if(p.series) return tr('Esta práctica no cambia tu nivel.','This practice does not affect your rating.')
   if(p.personal) return p.assisted?'':tr('Al pedir una pista, este reto quedará para repasar.','If you ask for a hint, this challenge will be scheduled for review.')
   if(p.review) return tr('El repaso ajusta tu calendario. Las pistas no restan puntos.','Reviews adjust your schedule. Hints cost no points.')
   if(p.assessment) return tr('Puedes terminar el ejercicio sin que vuelva a cambiar tu nivel.','Finish this puzzle without further changes to your rating.')
@@ -91,16 +92,64 @@ export function puzzleNote(p,doingPlan) {
 }
 
 export function trackControl(p) {
+  if(p.personal||p.series) return ''
   const choices=[['learn',tr('Aprender','Learn')],['assess',tr('Evaluar','Assess')]]
   return `<div class="puzzle-track" role="group" aria-label="${tr('Modo de ejercicios','Puzzle mode')}">
     ${choices.map(([id,label])=>`<button type="button" data-track="${id}" aria-pressed="${id===p.track}"${p.assessing?' disabled':''}>${label}</button>`).join('')}
   </div>`
 }
 
+export function seriesText({series}) {
+  if(!series) return ''
+  return tr('Práctica ','Practice ')+series.index+tr(' de ',' of ')+series.total+' · '+series.label
+}
+
+export function nextPuzzleText({series}) {
+  return series&&series.index===series.total?tr('Volver a la lección','Back to lesson'):tr('Siguiente ejercicio','Next puzzle')
+}
+
+export const workshopTitle=tr('Predice y defiende','Predict and defend')
+
+export function lessonPractice(l,{icon,esc}) {
+  if(!l.complete||!(l.practiceCount>0)) return ''
+  return `<button type="button" class="lesson-practice" data-action="practiceLesson">
+    ${icon('puzzles')}<span>${tr('Practicar la idea','Practise this idea')} · ${esc(l.practiceCount)}
+    ${l.practiceLabel?'<small>'+esc(l.practiceLabel)+'</small>':''}</span></button>`
+}
+
+export function lessonIndex(l,{esc,icon,uiButton,select}) {
+  // Keep the original lesson indexes for saved progress and controller actions.
+  const sections=new Map()
+  l.items.forEach((item,index)=>{
+    if(!sections.has(item.section)) sections.set(item.section,[])
+    sections.get(item.section).push({item,index})
+  })
+  const jump=tr('Ir a una sección','Jump to section')
+  const options=['<option value="">'+jump+'</option>']
+  const entries=[...sections].map(([title,items],i)=>{
+    const done=items.filter(({item})=>item.done).length
+    const progress=done+tr(' de ',' of ')+items.length
+    options.push(`<option value="${i}">${esc(title)} · ${progress}</option>`)
+    return `<section aria-labelledby="unit-${i}">
+      <h3 id="unit-${i}" tabindex="-1">${esc(title)}<small>${progress}${tr(' completadas',' complete')}</small></h3>
+      <div class="lessons">${items.map(({item,index})=>`
+        <button data-index="${index}" ${index===l.index?'aria-current="true"':''}>
+          <span class="index">${item.done?icon('check')+'<span class="sr">'+tr('Completada','Completed')+'</span>':index+1}</span>
+          <span>${esc(item.title)}<small>${esc(item.level)}</small></span>
+        </button>`).join('')}</div>
+    </section>`
+  })
+  return `<div class="course-options">
+    ${select('unit',jump,options.join(''))}
+    ${uiButton('workshop',workshopTitle,'target','plain')}
+  </div>
+  <div class="course-index">${entries.join('')}</div>`
+}
+
 export function themeProgress(themes,{esc,num}) {
   return `<h2 id="theme-progress">${tr('Ejercicios por tema','Puzzles by theme')}</h2>
-    <p>${tr('Dominas un ejercicio cuando vuelves a resolverlo sin ayuda en un repaso posterior.',
-      'You master a puzzle when you solve it without help in a later review.')}</p>
+    <p>${tr('Un ejercicio cuenta como dominado si lo acertaste sin ayuda en su último repaso registrado.',
+      'A puzzle counts as mastered if you solved it without help in its most recent recorded review.')}</p>
     <table class="theme-progress" aria-labelledby="theme-progress">
       <thead><tr><th scope="col">${tr('Tema','Theme')}</th><th scope="col">${tr('Resueltos','Solved')}</th><th scope="col">${tr('Dominados','Mastered')}</th></tr></thead>
       <tbody>${themes.map(t=>`<tr>
@@ -118,38 +167,39 @@ export function reviewTime(timestamp,now=new Date()) {
   if(!Number.isFinite(timestamp)||timestamp<=0) return ''
   const when=new Date(timestamp)
   if(!Number.isFinite(when.getTime())) return ''
-  if(timestamp>now.getTime() && timestamp-now.getTime()<60000) return 'en menos de un minuto'
+  if(timestamp>now.getTime() && timestamp-now.getTime()<60000) return tr('en menos de un minuto','in less than a minute')
   // Compare local calendar days, including 23- and 25-hour days.
   const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
-  const day=sameDay(when,now)?'hoy':sameDay(when,tomorrow)?'mañana':
-    'el '+when.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})
-  return day+' a las '+when.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+  const locale=tr('es-ES','en-GB')
+  const day=sameDay(when,now)?tr('hoy','today'):sameDay(when,tomorrow)?tr('mañana','tomorrow'):
+    tr('el ','on ')+when.toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'})
+  return day+tr(' a las ',' at ')+when.toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 }
 
 export function trainingToday({training,stats},{icon,esc,linkButton,uiButton},now=new Date()) {
   const {due,nextDue,resume}=training
   const time=reviewTime(nextDue,now)
   const schedule=time?
-    `Próximo repaso <time datetime="${new Date(nextDue).toISOString()}">${esc(time)}</time>`:
-    due?'':'Sin repasos pendientes'
-  const pending=due===1?'1 repaso pendiente':due.toLocaleString('es-ES')+' repasos pendientes'
-  const start=resume?.started?'Continuar':resume?.mode==='learn'?'Empezar lección':'Practicar'
+    `${tr('Próximo repaso','Next review')} <time datetime="${new Date(nextDue).toISOString()}">${esc(time)}</time>`:
+    due?'':tr('Sin repasos pendientes','No reviews due')
+  const pending=due===1?tr('1 repaso pendiente','1 review due'):due.toLocaleString(tr('es-ES','en-GB'))+tr(' repasos pendientes',' reviews due')
+  const start=resume?.started?tr('Continuar','Continue'):resume?.mode==='learn'?tr('Empezar lección','Start lesson'):tr('Practicar','Practise')
   return `<header class="training-today">
     <div class="stats-head">
-      <h1>Tu entrenamiento de hoy</h1>
-      ${uiButton('plan','Sesión de hoy','list','inline')}
+      <h1>${tr('Tu entrenamiento de hoy','Today’s training')}</h1>
+      ${uiButton('plan',tr('Sesión de hoy','Today’s session'),'list','inline')}
     </div>
     <div class="training-list">
       ${due?`<div class="training-row">
         ${icon('clock')}<div><h2>${esc(pending)}</h2>${schedule?'<p>'+schedule+'</p>':''}</div>
-        ${linkButton('reviewDue','Repasar ahora',null,'primary',stats.restoring)}
+        ${linkButton('reviewDue',tr('Repasar ahora','Review now'),null,'primary',stats.restoring)}
       </div>`:''}
       ${resume?`<div class="training-row">
         ${icon(resume.mode==='learn'?'learn':'puzzles')}
         <div><h2>${esc(resume.title)}</h2>${resume.detail?'<p>'+esc(resume.detail)+'</p>':''}</div>
         ${linkButton('continueStudy',start,null,due?'secondary':'primary',stats.restoring)}
       </div>`:''}
-      ${!due?`<div class="training-schedule">${icon(time?'clock':'check')}<span>${time?'Nada para repasar ahora · ':''}${schedule}</span></div>`:''}
+      ${!due?`<div class="training-schedule">${icon(time?'clock':'check')}<span>${time?tr('Nada para repasar ahora · ','Nothing due now · '):''}${schedule}</span></div>`:''}
     </div>
   </header>`
 }

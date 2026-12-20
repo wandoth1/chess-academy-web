@@ -73,5 +73,7 @@ for(const p of puzzles) {
     if(p.moves[i+1])b.move(p.moves[i+1])
  }
 }
-assert.equal(n,48+2394)
+const lessonTurns=lessons.reduce((sum,l)=>sum+l.steps.length,0)
+assert.equal(lessonTurns,85)
+assert.equal(n,lessonTurns+2394)
 console.log(n,'turnos y',total,'jugadas legales coinciden con Stockfish.')

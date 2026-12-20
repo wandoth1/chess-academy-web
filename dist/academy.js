@@ -5,6 +5,7 @@ import {beginnerMove} from './beginner.js'
 import {reviewGame,verifyChallenge,explainMove,compareMoves,assessMove} from './coach.js'
 import {guidedQuestion,teachingNote,threatAfter,wrongAttempt} from './tutor.js'
 import {tr,themeLabel} from './language.js'
+import {practiceFor} from './practice.js'
 import {today,dailyPlan,startingPool,previousPosition,material,evaluation,transferPuzzle} from './training.js'
 import {Chess} from './vendor/chess.js'
 import {lastMoveReview,attackedPieces} from './move-review.js'
@@ -110,12 +111,14 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       analysis:trainer.report?null:active().analysis, analyzing:job?.kind==='analysis',comparing:job?.kind==='compare',
       analysisDetail:!trainer.report&&active().analysis?active().analysisDetail:null,
       board,
-      lesson:{index:lesson.index,items:lessons.map(({id,title,section,level,description})=>
+      lesson:{index:lesson.index,practiceCount:lesson.practice?.items.length??0,practiceLabel:lesson.practice?.label,
+        items:lessons.map(({id,title,section,level,description})=>
         ({id,title,section,level,description,done:profile.lessons.includes(id)})),
         step:lesson.step,total:lesson.item.steps.length,prompt:lesson.item.steps[lesson.step].prompt,
         hint:lesson.hint,hints:lesson.hints,complete:lesson.complete,summary:lesson.item.summary},
       puzzle:{id:puzzle.item.id,theme:puzzle.item.theme,rating:puzzle.item.rating,themes,filter,band,step:puzzle.step,
         track:profile.track,assessment:puzzle.assessment,rated:scored(),
+        series:puzzle.series?{index:puzzle.series.index+1,total:puzzle.series.items.length,label:puzzle.series.label}:null,
         hint:puzzle.hint,hints:puzzle.hints,complete:puzzle.complete,due:stats.due,review:puzzle.review,number:count,
         free:puzzle.free,personal:!!puzzle.card,unverified:!!needsCheck(),checking:job?.kind==='verify',
         played:puzzle.card?challengeTitle(puzzle.card):null,assisted:puzzle.assisted,
@@ -159,6 +162,16 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(store && !blocked && !conflict) write(profile)
   }
   function checkpoint(changed=false) {
+    // Keep the solved board on screen, but resume on the next practice board
+    // if the student changes language or closes the page before pressing Next.
+    const series=mode==='puzzles' && puzzle.complete && puzzle.series
+    const item=series && series.items[series.index+1]
+    if(item) {
+      const next={item,series,step:0,hints:0,flipped:item.fen.split(' ')[1]==='w',
+        free:!eligible(profile.records[item.id])}
+      if(rememberStudy(profile,mode,next,{filter,band,count:count+1}) || changed) save()
+      return
+    }
     if(rememberStudy(profile,mode,active(),{filter,band,count}) || changed) save()
   }
   function saveMatch() {
@@ -167,7 +180,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function loadLesson(i) {
     const item=lessons[i]
-    lesson={...createBoard(item.fen),item,index:i,color:item.fen.split(' ')[1]}
+    lesson={...createBoard(item.fen),item,index:i,color:item.fen.split(' ')[1],practice:practiceFor(item.id,puzzles)}
     if(item.id==='primera-jugada') lesson.marks=['e2','e4']
   }
   function loadPuzzle(item,review=false,retry=false,card=null) {
@@ -176,6 +189,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const free=repeat ? puzzle.free || puzzle.complete : card ? !!(card.solved||card.due) && !cardDue(card) :
       !eligible(profile.records[item.id])
     puzzle={...createBoard(item.fen),item,review,free,card,
+      series:repeat?puzzle.series:null,
       assessment:repeat?puzzle.assessment:!card&&!review&&!doingPlan&&profile.track==='assess'&&
         filter==='Todos'&&band==='auto'&&!profile.records[item.id],
       assisted:!!(repeat && !puzzle.complete && puzzle.assisted),
@@ -188,6 +202,32 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       recent.push(item.id)
       if(recent.length>24) recent.shift()
     }
+  }
+  function seriesPuzzle(series,index) {
+    doingPlan=false
+    if(index>=series.items.length) {
+      // Skipping the last board also ends the series. Retire only that
+      // bookmark, without marking the skipped position solved.
+      if(!puzzle.complete && rememberStudy(profile,'puzzles',{...puzzle,complete:true})) save()
+      enter('learn')
+      if(lesson.item.id!==series.id||!lesson.complete) {
+        loadLesson(lessons.findIndex(l=>l.id===series.id))
+        // On reload reconstruct a finished lesson without granting credit again.
+        for(const step of lesson.item.steps) {
+          move(lesson,step.answer)
+          if(step.reply) move(lesson,step.reply)
+        }
+        lesson.complete=true
+        lesson.step=lesson.item.steps.length-1
+      }
+      puzzle.series=null
+      return
+    }
+    enter('puzzles')
+    filter='Todos';band='auto'
+    loadPuzzle(series.items[index])
+    puzzle.assessment=false
+    puzzle.series={...series,index}
   }
   function loadChallenge(card) {
     loadPuzzle({fen:card.fen,theme:'Tu jugada',moves:[null,card.answer]},false,false,card)
@@ -241,8 +281,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const target=band==='auto'?profile.rating:Number(band)
     const sorted=(unseenFresh.length?unseenFresh:fresh.length?fresh:preferred).sort((a,b)=>Math.abs(a.rating-target)-Math.abs(b.rating-target))
     loadPuzzle(sorted[Math.floor(Math.random()*Math.min(12,sorted.length))])
-    if(review && due.length) info(tr('El repaso sigue pendiente. Continúa con un ejercicio de práctica.','That review is still due. Try a practice puzzle.'))
-    else if(review) info(tr('Has terminado los repasos pendientes. Sigue con un ejercicio de práctica.','You have finished your reviews. Try a practice puzzle.'),'success')
+    if(review) {
+      const current=scored()?tr(' Este ejercicio es de evaluación.',' This is a rated puzzle.'):
+        tr(' Sigue con un ejercicio de práctica.',' Try a practice puzzle.')
+      if(due.length) info(tr('El repaso sigue pendiente.','That review is still due.')+current)
+      else info(tr('Has terminado los repasos pendientes.','You have finished your reviews.')+current,'success')
+    }
   }
 
   function stop() {
@@ -605,6 +649,14 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     // A practice board never becomes a graded question just because it was reloaded.
     puzzle.assessment=!!mark.assessment && profile.track==='assess' && !mark.review &&
       !mark.personal && mark.filter==='Todos' && mark.band==='auto'
+    if(mark.series && !mark.personal && profile.lessons.includes(mark.series)) {
+      const series=practiceFor(mark.series,puzzles)
+      const index=series?.items.indexOf(item)
+      if(index>=0) {
+        puzzle.series={...series,index}
+        puzzle.assessment=false
+      }
+    }
     // A scheduled date after using a hint belongs to this very attempt.
     // Keep its assisted status instead of reclassifying it as free practice.
     puzzle.free=mark.free || (!mark.assisted && puzzle.free)
@@ -749,6 +801,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         }
         case 'lesson': enter('learn');loadLesson(value);break
         case 'nextLesson': enter('learn');loadLesson((lesson.index+1)%lessons.length);break
+        case 'practiceLesson':
+          if(mode!=='learn'||!lesson.complete||!lesson.practice) return
+          seriesPuzzle(lesson.practice,0)
+          break
         case 'track':
           if(mode!=='puzzles'||puzzle.card||!['learn','assess'].includes(value)||job) return
           if(profile.track===value && !doingPlan && filter==='Todos' && band==='auto') return
@@ -766,6 +822,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           if(!['auto','700','1200','1750'].includes(value)) return
           enter('puzzles');band=value;choose();break
         case 'nextPuzzle':
+          if(puzzle.series) {seriesPuzzle(puzzle.series,puzzle.series.index+1);break}
           enter('puzzles')
           if(doingPlan && puzzle.complete && !puzzle.card && today(profile).tactics.length<2) dailyPuzzle()
           else choose(puzzle.review,puzzle.item.id)
@@ -905,5 +962,13 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(!restoring && clockAdjusted(profile)) save()
     if(mode==='puzzles'||mode==='progress') show()
   }
-  return {bridge,dispatch,show,updateTime}
+  async function flush() {
+    // Let a pending write complete before navigating to the other language.
+    while(true) {
+      const current=queue
+      await current
+      if(current===queue) return saved&&!conflict&&!blocked
+    }
+  }
+  return {bridge,dispatch,show,updateTime,flush}
 }

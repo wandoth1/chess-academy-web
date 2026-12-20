@@ -1,14 +1,17 @@
+import { language } from './language.js'
+import { inEnglish } from './lessons-en.js'
+
 // Las posiciones de apertura se reconstruyen en test-content.mjs.
 // Cada paso describe la jugada del alumno y, si figura "reply", una respuesta de ejemplo.
 // Las alternativas solo se aceptan al final de una lección, sin forzar otra continuación.
-export const lessons = [
+export const spanishLessons = [
   {
     id: 'primera-jugada', title: 'Tu primera jugada', section: 'Desde cero', level: 'Inicial',
     description: 'Las blancas empiezan. Cada casilla tiene un nombre formado por la letra de su columna y el número de su fila.',
     fen: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
     steps: [{
       prompt: 'Pulsa el peón blanco de e2 y después la casilla e4.',
-      hint: 'Busca la columna e y la fila 2. Ese peón está delante del rey, la pieza con la cruz.',
+      hint: 'Busca la columna e y la segunda fila. Ese peón está delante del rey, la pieza con la cruz.',
       answer: 'e2e4',
       explanation: 'El peón avanzó dos casillas porque estaba en su posición inicial y tanto e3 como e4 estaban libres. Ahora les toca a las negras.'
     }],
@@ -37,7 +40,7 @@ export const lessons = [
       explanation: 'Tu torre llega a d6 y el caballo sale del tablero. Las negras responden moviendo el rey a b8.'
     }, {
       prompt: 'Ahora captura el peón negro con esa misma torre.',
-      hint: 'Sigue la fila 6 desde d6 hasta g6.',
+      hint: 'Sigue la sexta fila desde d6 hasta g6.',
       answer: 'd6g6',
       explanation: 'La torre ha cambiado de dirección en su segundo turno. En cada jugada ha seguido una sola línea recta.'
     }],
@@ -86,7 +89,7 @@ export const lessons = [
   },
   {
     id: 'rey', title: 'Un paso seguro del rey', section: 'Desde cero', level: 'Inicial',
-    description: 'En una jugada normal el rey se mueve una casilla en cualquier dirección. Tiene prohibido entrar en una casilla atacada.',
+    description: 'En una jugada normal el rey se mueve una casilla en cualquier dirección. Tiene prohibido entrar en una casilla atacada. Aquí las negras tienen tres peones de ventaja.',
     fen: '7k/8/3p4/4p3/4K3/3p4/8/8 w - - 0 42',
     steps: [{
       prompt: 'Captura con tu rey de e4 el peón vecino que no está protegido.',
@@ -102,7 +105,7 @@ export const lessons = [
     fen: '4k3/8/8/8/8/8/8/R5K1 w - - 0 48',
     steps: [{
       prompt: 'Da jaque con la torre de a1. Hay dos soluciones.',
-      hint: 'Lleva la torre a la fila 8 o a la columna e para apuntar al rey de e8.',
+      hint: 'Lleva la torre a la octava fila o a la columna e para apuntar al rey de e8.',
       answer: 'a1a8', alternatives: ['a1e1'],
       explanation: 'La torre puede dar jaque desde a8 por la fila o desde e1 por la columna. En ambos casos el rey tiene casillas para escapar.'
     }],
@@ -110,7 +113,7 @@ export const lessons = [
   },
   {
     id: 'evitar-jaque', title: 'Pon a salvo a tu rey', section: 'Desde cero', level: 'Inicial',
-    description: 'La torre negra de e8 ataca a tu rey en e1. Estás en jaque y tienes que resolverlo ahora.',
+    description: 'La torre negra de e8 ataca a tu rey en e1. Estás en jaque y tienes que resolverlo ahora. Las negras aún tienen ventaja de material.',
     fen: '4r1k1/8/8/8/8/8/3P1P2/4K3 w - - 0 40',
     steps: [{
       prompt: 'Mueve tu rey blanco a una de las dos casillas seguras.',
@@ -184,6 +187,47 @@ export const lessons = [
       explanation: 'Tanto con h3 como con h4, si la torre da jaque en e1, tu rey tiene una salida en h2. Es la única respuesta legal a ese jaque.'
     }],
     summary: 'Antes de decidir, pregúntate qué haría el rival si ignorases su amenaza. Comprueba sus jaques y las salidas de tu rey.'
+  },
+  {
+    id: 'promocion', title: 'La promoción', section: 'Antes de practicar', level: 'Inicial',
+    description: 'Un peón blanco corona al alcanzar la octava fila y uno negro al alcanzar la primera. Se convierte en dama, torre, alfil o caballo de su color.',
+    fen: '8/4P3/4K3/8/8/8/7k/8 w - - 0 56',
+    steps: [{
+      prompt: 'Corona en una pieza que permita dar mate con la ayuda de tu rey.',
+      hint: 'Con rey y alfil o rey y caballo es imposible dar mate a un rey solo. Hay dos elecciones válidas.',
+      answer: 'e7e8q', alternatives: ['e7e8r'],
+      explanation: 'Tanto la dama como la torre permiten dar mate con apoyo del rey en esta posición. Ninguna de las dos deja ahogado al rival.'
+    }],
+    summary: 'Antes de coronar, compara las opciones. Puedes elegir una pieza aunque ya tengas otra igual.'
+  },
+  {
+    id: 'subpromocion', title: 'Evita el ahogado', section: 'Antes de practicar', level: 'Básico',
+    description: 'Si el rival recibe el turno sin estar en jaque y sin ninguna jugada legal, la partida acaba en tablas por ahogado.',
+    fen: '8/k1P5/2K5/8/8/8/8/8 w - - 0 55',
+    steps: [{
+      prompt: 'Corona sin ahogar al rey negro y conserva material suficiente para dar mate.',
+      hint: 'Una dama en c8 controlaría a6 en diagonal. Necesitas dominar la octava fila y dejar libre a6.',
+      answer: 'c7c8r',
+      explanation: 'La torre deja la salida a6. Con dama, el rey negro no estaría en jaque y ninguna de sus cinco casillas vecinas sería segura.'
+    }],
+    summary: 'La torre conserva la posibilidad de ganar. Con alfil o caballo quedaría material insuficiente para dar mate.'
+  },
+  {
+    id: 'tablas', title: 'Tablas por falta de material', section: 'Antes de practicar', level: 'Básico',
+    description: 'En unas tablas nadie gana. Aquí las negras tienen dos peones cerca de coronar, pero puedes eliminarlos antes de que avancen.',
+    fen: '7k/8/8/8/8/2p1pK2/3B4/8 w - - 0 52',
+    steps: [{
+      prompt: 'Captura un peón con el alfil y da jaque a la vez.',
+      hint: 'El alfil de d2 alcanza los dos peones. ¿Cuál está en la misma diagonal que el rey de h8?',
+      answer: 'd2c3', reply: 'h8g8',
+      explanation: 'Desde c3 tu alfil da jaque. Las negras deben mover el rey y en este ejemplo eligen g8. El peón de e3 sigue al alcance de tu rey.'
+    }, {
+      prompt: 'Toma el último peón con el rey y comprueba qué material queda.',
+      hint: 'El rey de f3 puede dar un paso hacia e3. Ni el otro rey ni ninguna otra pieza negra atacan esa casilla.',
+      answer: 'f3e3',
+      explanation: 'Quedan rey y alfil contra rey. Ningún bando puede dar mate. Son tablas automáticas por material insuficiente.'
+    }],
+    summary: 'Otras tablas se pueden reclamar al repetirse la misma posición tres veces o tras 50 jugadas de cada bando sin capturas ni movimientos de peón. Para que la posición se repita, deben coincidir las piezas, el turno y las jugadas posibles.'
   },
   {
     id: 'pastor', title: 'El mate del pastor', section: 'Primeros pasos', level: 'Inicial',
@@ -287,7 +331,7 @@ export const lessons = [
       answer: 'e5d6',
       explanation: 'Tu peón llega a d6 y el peón negro desaparece de d5. Es una captura en una casilla que estaba vacía.'
     }],
-    summary: 'La captura al paso solo se puede hacer como respuesta inmediata al avance doble del peón rival.'
+    summary: 'Solo puedes capturar al paso justo después del avance doble del peón rival. Aquí también puedes jugar d4. Compara las opciones antes de elegir.'
   },
   {
     id: 'bloqueo', title: 'Sal del jaque', section: 'Primeros pasos', level: 'Básico',
@@ -297,7 +341,7 @@ export const lessons = [
       prompt: 'Encuentra la única jugada legal para salir del jaque.',
       hint: 'No puedes capturar la torre ni mover al rey. Interpón una torre en la primera fila.',
       answer: 'f2f1', reply: 'a1f1',
-      explanation: 'Tu torre corta el jaque en f1. En esta variante las negras la capturan y vuelven a dar jaque.'
+      explanation: 'Tu torre corta el jaque en f1. Las negras pueden retirar su torre. Aquí practicamos qué hacer si capturan la tuya con jaque.'
     }, {
       prompt: 'Ahora elimina la pieza que da jaque.',
       hint: 'Mira la columna f. La torre de f8 tiene el camino libre.',
@@ -305,6 +349,138 @@ export const lessons = [
       explanation: 'La segunda torre recaptura en f1. Te quedan una torre y dos peones contra el rey solo.'
     }],
     summary: 'Ante un jaque, busca una salida del rey, una captura del atacante o una pieza que corte el ataque.'
+  },
+  {
+    id: 'apertura-espanola', title: 'La apertura española', section: 'Aperturas', level: 'Básico',
+    description: 'Tras 1.e4 e5 2.Cf3 Cc6, el caballo negro defiende e5. En la Española, las blancas atacan a ese defensor con un alfil.',
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+    steps: [{
+      prompt: 'Desarrolla el alfil de f1 para atacar al caballo de c6.',
+      hint: 'Sigue la diagonal desde f1 más allá de c4. Busca la casilla contigua al caballo.',
+      answer: 'f1b5', reply: 'a7a6',
+      explanation: 'Desde b5 el alfil ataca al caballo. El peón de d7 aún separa al caballo de su rey. Las negras responden con a6 y atacan tu alfil.'
+    }, {
+      prompt: 'Retira el alfil a la columna a sin dejar de atacar al caballo.',
+      hint: 'Desde b5 solo una casilla de la columna a mantiene la diagonal hacia c6.',
+      answer: 'b5a4', reply: 'g8f6',
+      explanation: 'El alfil conserva la presión desde a4. Las negras sacan su caballo de g8 a f6 y atacan el peón de e4.'
+    }, {
+      prompt: 'Enroca por el lado del rey antes de decidir cómo tratar el ataque a e4.',
+      hint: 'Tu alfil y tu caballo ya han dejado libres f1 y g1. Mueve el rey dos casillas.',
+      answer: 'e1g1',
+      explanation: 'El rey queda en g1 y la torre en f1. El caballo negro sigue atacando e4. Si lo captura, puedes llevar la torre a e1 para atacar al caballo.'
+    }],
+    summary: 'Antes de retirar una pieza atacada, busca una casilla desde la que conserve su función. En a4 el alfil sigue mirando a c6.'
+  },
+  {
+    id: 'apertura-escocesa', title: 'La apertura escocesa', section: 'Aperturas', level: 'Básico',
+    description: 'Tras 1.e4 e5 2.Cf3 Cc6, puedes abrir el centro de inmediato. En la Escocesa se adelanta el peón de dama.',
+    fen: 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3',
+    steps: [{
+      prompt: 'Ataca el peón de e5 con tu peón de la columna d.',
+      hint: 'Desde d2 avanza dos casillas. Comprueba qué peón negro podría capturar allí.',
+      answer: 'd2d4', reply: 'e5d4',
+      explanation: 'El peón de d4 ataca e5. En este ejemplo las negras aceptan el cambio con su peón de e5.'
+    }, {
+      prompt: 'Recaptura en el centro con un caballo.',
+      hint: 'El caballo de f3 alcanza d4. La dama también llega, pero queremos mantenerla en d1.',
+      answer: 'f3d4', reply: 'f8c5',
+      explanation: 'Tu caballo ocupa d4. Las negras sacan el alfil de f8 a c5. Ese alfil y el caballo de c6 atacan al tuyo.'
+    }, {
+      prompt: 'Desarrolla el alfil de c1 para sumar una segunda defensa al caballo de d4.',
+      hint: 'La dama ya protege d4 por la columna. Busca una casilla de la columna e para el alfil.',
+      answer: 'c1e3',
+      explanation: 'Desde e3 el alfil se suma a la dama en la defensa del caballo. Si el alfil negro captura en d4, puedes retomar con el tuyo.'
+    }],
+    summary: 'Después de abrir el centro, cuenta cuántas piezas atacan y defienden el punto donde terminaste el cambio.'
+  },
+  {
+    id: 'defensa-francesa', title: 'La defensa francesa', section: 'Aperturas', level: 'Básico',
+    description: 'Juegas con negras. Tras 1.e4 e6 2.d4, el peón de e6 puede apoyar un avance en el centro.',
+    fen: 'rnbqkbnr/pppp1ppp/4p3/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2',
+    steps: [{
+      prompt: 'Avanza dos casillas el peón de dama para atacar e4.',
+      hint: 'Tu peón de e6 ya controla d5. Lleva allí el peón de d7.',
+      answer: 'd7d5', reply: 'e4e5',
+      explanation: 'El peón de d5 ataca e4. Las blancas avanzan a e5 y el peón de d4 sostiene al de e5.'
+    }, {
+      prompt: 'Ataca la base de esa cadena de peones con el peón de la columna c.',
+      hint: 'Busca desde qué casilla tu peón de c7 atacaría d4 en diagonal.',
+      answer: 'c7c5', reply: 'c2c3',
+      explanation: 'Desde c5 el peón ataca d4. En esta línea las blancas juegan c3 para defender d4 con otro peón.'
+    }, {
+      prompt: 'Saca el caballo de b8 para aumentar la presión sobre d4.',
+      hint: 'Desde b8 busca un salto que deje d4 a un segundo salto de distancia.',
+      answer: 'b8c6',
+      explanation: 'El caballo de c6 y el peón de c5 atacan d4. El peón de c3 y la dama de d1 lo defienden.'
+    }],
+    summary: 'Si un peón sostiene a otro, puedes atacar al que da el apoyo. Comprueba las defensas antes de capturar.'
+  },
+  {
+    id: 'defensa-caro-kann', title: 'La defensa Caro-Kann', section: 'Aperturas', level: 'Básico',
+    description: 'Juegas con negras. Tras 1.e4 c6 2.d4, tu peón de c6 apoya d5 y el de e7 sigue en casa.',
+    fen: 'rnbqkbnr/pp1ppppp/2p5/8/3PP3/8/PPP2PPP/RNBQKBNR b KQkq - 0 2',
+    steps: [{
+      prompt: 'Ocupa d5 con un peón y ataca e4.',
+      hint: 'Desde d7 avanza dos casillas hasta el punto que ya protege c6.',
+      answer: 'd7d5', reply: 'b1c3',
+      explanation: 'El peón de d5 ataca e4. Las blancas sacan su caballo de b1 a c3 para proteger ese peón.'
+    }, {
+      prompt: 'Cambia tu peón de d5 por el de e4.',
+      hint: 'Los peones capturan una casilla en diagonal hacia delante. Con negras avanzas hacia la primera fila.',
+      answer: 'd5e4', reply: 'c3e4',
+      explanation: 'El caballo de c3 recaptura en e4. Como ya moviste el peón de d7, el alfil de c8 tiene la diagonal libre hasta f5.'
+    }, {
+      prompt: 'Desarrolla el alfil de c8 hasta la columna f para atacar al caballo.',
+      hint: 'Sigue la diagonal por d7 y e6. El peón de e7 no bloquea el paso.',
+      answer: 'c8f5',
+      explanation: 'Desde f5 el alfil ataca e4 y el caballo blanco puede retirarse, por ejemplo a g3.'
+    }],
+    summary: 'Antes de avanzar un peón, mira si cerraría el paso a un alfil. Aquí el de c8 sale antes de que el peón de e7 ocupe e6.'
+  },
+  {
+    id: 'gambito-dama', title: 'El gambito de dama', section: 'Aperturas', level: 'Intermedio',
+    description: 'Tras 1.d4 d5, las blancas ofrecen el peón de la columna c para disputar el centro.',
+    fen: 'rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2',
+    steps: [{
+      prompt: 'Avanza el peón de c2 para atacar el de d5.',
+      hint: 'Observa desde qué casilla de la columna c atacarías d5 en diagonal.',
+      answer: 'c2c4', reply: 'e7e6',
+      explanation: 'Las negras podían capturar en c4. Aquí eligen e6 para defender d5 con un peón. Esta respuesta se llama gambito de dama declinado.'
+    }, {
+      prompt: 'Desarrolla un caballo blanco que también ataque d5.',
+      hint: 'El caballo de b1 puede saltar a una casilla de la columna c desde la que alcanza d5.',
+      answer: 'b1c3', reply: 'g8f6',
+      explanation: 'El caballo de c3 y el peón de c4 apuntan a d5. Las negras llevan un caballo a f6 para defender ese peón.'
+    }, {
+      prompt: 'Desarrolla tu alfil de c1 para clavar el caballo de f6 contra la dama.',
+      hint: 'Busca una casilla de la columna g alineada en diagonal con f6 y d8.',
+      answer: 'c1g5',
+      explanation: 'Desde g5 el alfil apunta al caballo de f6 y detrás está la dama de d8. El caballo puede moverse legalmente, pero dejaría a la dama bajo ataque.'
+    }],
+    summary: 'La clavada es relativa cuando detrás hay una pieza como la dama. Antes de mover la pieza clavada, calcula qué pasaría si el rival capturase la que está detrás.'
+  },
+  {
+    id: 'defensa-alekhine', title: 'Frente a la defensa Alekhine', section: 'Aperturas', level: 'Básico',
+    description: 'Tras 1.e4 Cf6 el caballo negro ya ataca tu peón central. Puedes avanzar con una amenaza propia.',
+    fen: 'rnbqkb1r/pppppppp/5n2/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 1 2',
+    steps: [{
+      prompt: 'Avanza el peón de e4 y ataca al caballo.',
+      hint: 'Desde la quinta fila tu peón atacará d6 y f6.',
+      answer: 'e4e5', reply: 'f6d5',
+      explanation: 'El peón de e5 ataca al caballo de f6. En este ejemplo el caballo se retira a d5.'
+    }, {
+      prompt: 'Sostén el peón de e5 con el peón de la columna d.',
+      hint: 'Para proteger e5, tu peón tiene que estar una fila por detrás y una columna al lado.',
+      answer: 'd2d4', reply: 'd7d6',
+      explanation: 'El peón de d4 protege e5. Las negras responden con d6 y vuelven a atacar e5.'
+    }, {
+      prompt: 'Desarrolla un caballo blanco que también proteja e5.',
+      hint: 'Desde g1, busca una casilla de la tercera fila a un salto de e5.',
+      answer: 'g1f3',
+      explanation: 'El caballo de f3 y el peón de d4 protegen e5. Si las negras capturan allí con el peón de d6, puedes recapturar con cualquiera de los dos.'
+    }],
+    summary: 'Ganar espacio con un peón cambia las casillas que controla. Antes de seguir avanzando, revisa quién lo sostiene.'
   },
   {
     id: 'pasillo', title: 'El mate del pasillo', section: 'Táctica', level: 'Inicial',
@@ -372,7 +548,7 @@ export const lessons = [
       prompt: 'Mueve el caballo con jaque para abrir el ataque de la torre.',
       hint: 'Busca un salto desde a4 que ataque al rey de e6.',
       answer: 'a4c5', reply: 'e6e7',
-      explanation: 'El caballo da jaque desde c5 y descubre el ataque de la torre. En esta línea el rey se retira a e7.'
+      explanation: 'El caballo da jaque desde c5 y descubre el ataque de la torre. El rey tiene varias salidas. Aquí practicamos qué hacer si se retira a e7.'
     }, {
       prompt: 'Captura con la pieza cuyo ataque acabas de descubrir.',
       hint: 'La columna a ya está despejada hasta la octava fila.',
@@ -416,18 +592,6 @@ export const lessons = [
     summary: 'Frente a un jaque doble hay que mover el rey. Para calcular la combinación, revisa todas sus salidas.'
   },
   {
-    id: 'promocion', title: 'La promoción', section: 'Finales', level: 'Inicial',
-    description: 'Un peón blanco corona al alcanzar la fila 8 y uno negro al alcanzar la fila 1. Se convierte en dama, torre, alfil o caballo de su color.',
-    fen: '8/4P3/4K3/8/8/8/7k/8 w - - 0 56',
-    steps: [{
-      prompt: 'Corona en una pieza que permita dar mate con la ayuda de tu rey.',
-      hint: 'Con rey y alfil o rey y caballo es imposible dar mate a un rey solo. Hay dos elecciones válidas.',
-      answer: 'e7e8q', alternatives: ['e7e8r'],
-      explanation: 'Tanto la dama como la torre permiten dar mate con apoyo del rey en esta posición. Ninguna de las dos deja ahogado al rival.'
-    }],
-    summary: 'Antes de coronar, compara las opciones. Puedes elegir una pieza aunque ya tengas otra igual.'
-  },
-  {
     id: 'mate-dama', title: 'Mate con dama y rey', section: 'Finales', level: 'Inicial',
     description: 'Tu rey ya está cerca del rey rival. Úsalo para proteger a la dama en el momento decisivo.',
     fen: '7k/8/5K2/8/8/6Q1/8/8 w - - 0 46',
@@ -469,15 +633,132 @@ export const lessons = [
     summary: 'En una posición de oposición directa, quien debe mover puede verse obligado a ceder el paso.'
   },
   {
-    id: 'subpromocion', title: 'Evita el ahogado', section: 'Finales', level: 'Intermedio',
-    description: 'Si el rival recibe el turno sin estar en jaque y sin ninguna jugada legal, la partida acaba en tablas.',
-    fen: '8/k1P5/2K5/8/8/8/8/8 w - - 0 55',
+    id: 'cuadrado', title: 'La regla del cuadrado', section: 'Finales', level: 'Básico',
+    description: 'Juegas con negras. El peón de b5 necesita tres avances para coronar. Imagina un cuadrado con vértices en b5, b8, e8 y e5. Tu rey está justo fuera.',
+    fen: '8/8/8/1P3k2/8/8/8/7K b - - 0 50',
     steps: [{
-      prompt: 'Corona sin ahogar al rey negro y conserva material suficiente para dar mate.',
-      hint: 'Una dama en c8 controlaría a6 en diagonal. Necesitas dominar la octava fila y dejar libre a6.',
-      answer: 'c7c8r',
-      explanation: 'La torre deja la salida a6. Con dama, el rey negro no estaría en jaque y ninguna de sus cinco casillas vecinas sería segura.'
+      prompt: 'Entra en el cuadrado con un paso diagonal hacia la octava fila.',
+      hint: 'Desde f5, busca la casilla de la columna e que te acerque también a la octava fila.',
+      answer: 'f5e6', reply: 'b5b6',
+      explanation: 'Tu rey entra en e6. Tras b6, el peón queda a dos avances de coronar y el cuadrado se reduce hasta la columna d.'
+    }, {
+      prompt: 'Sigue en diagonal hacia la casilla de coronación.',
+      hint: 'Acércate una columna a la columna b y una fila a la octava.',
+      answer: 'e6d7', reply: 'b6b7',
+      explanation: 'Tu rey llega a d7. Las blancas avanzan a b7. Ahora basta llegar a una casilla vecina de b8 para poder capturar la nueva pieza.'
+    }, {
+      prompt: 'Acércate al peón por la séptima fila y controla b8.',
+      hint: 'Desde d7 da un paso hacia la columna b sin cambiar de fila.',
+      answer: 'd7c7', reply: 'b7b8q',
+      explanation: 'El rey de c7 controla b8. En esta línea las blancas coronan en dama y dan jaque, pero la dama queda sin defensa.'
+    }, {
+      prompt: 'Elimina la pieza que acaba de coronar.',
+      hint: 'Comprueba si el rey blanco de h1 puede proteger la dama de b8.',
+      answer: 'c7b8',
+      explanation: 'Tu rey captura la dama en b8. Solo quedan los dos reyes y la partida termina en tablas.'
     }],
-    summary: 'La torre conserva la posibilidad de ganar. Con alfil o caballo quedaría material insuficiente para dar mate.'
+    summary: 'El cuadrado ayuda a calcular si un rey alcanza a un peón que corre solo. Cuenta quién mueve primero y si el peón aún puede avanzar dos casillas.'
+  },
+  {
+    id: 'rey-peon', title: 'El rey escolta al peón', section: 'Finales', level: 'Básico',
+    description: 'Tu rey de d6 acompaña al peón de e6. Antes de coronar necesitas controlar e8, donde está el rey negro.',
+    fen: '4k3/8/3KP3/8/8/8/8/8 w - - 0 55',
+    steps: [{
+      prompt: 'Avanza el peón a la séptima fila con el apoyo de tu rey.',
+      hint: 'Tu rey de d6 protege e7. El peón no dará jaque al avanzar.',
+      answer: 'e6e7', reply: 'e8f7',
+      explanation: 'El peón controla d8 y f8. Tu rey protege d7 y e7. Al rey negro solo le queda f7.'
+    }, {
+      prompt: 'Avanza tu rey por la columna d para proteger la casilla de coronación.',
+      hint: 'Si coronas ahora, el rey de f7 puede capturar en e8. Busca la casilla que protege e7 y e8 a la vez.',
+      answer: 'd6d7', reply: 'f7f6',
+      explanation: 'El rey de d7 controla e8 y protege el peón de e7. Aquí las negras eligen f6.'
+    }, {
+      prompt: 'Corona en una pieza que permita dar mate con tu rey. Hay dos opciones.',
+      hint: 'Una sola pieza menor junto al rey no basta para dar mate a un rey solo.',
+      answer: 'e7e8q', alternatives: ['e7e8r'],
+      explanation: 'Con dama o torre conservas material suficiente para dar mate. El rey negro tiene movimientos legales en ambos casos.'
+    }],
+    summary: 'Defender al peón es solo el primer paso. Comprueba también si la pieza que corone se podrá quedar en el tablero.'
+  },
+  {
+    id: 'escalera', title: 'La escalera de dos torres', section: 'Finales', level: 'Básico',
+    description: 'El rey negro está en la sexta fila. Tu torre de a5 le corta el paso a la quinta. Usa la otra torre para obligarlo a retroceder.',
+    fen: '8/8/4k3/R7/1R6/8/8/6K1 w - - 0 53',
+    steps: [{
+      prompt: 'Da jaque por la sexta fila sin mover la torre de a5.',
+      hint: 'La torre de b4 puede subir por su columna hasta la fila del rey negro.',
+      answer: 'b4b6', reply: 'e6e7',
+      explanation: 'La torre de b6 da jaque y la de a5 cubre la fila inferior. Las negras solo pueden ir a la séptima fila. En este ejemplo eligen e7.'
+    }, {
+      prompt: 'Mantén el corte de la sexta fila y da jaque por la séptima con la otra torre.',
+      hint: 'Desde a5, sube dos casillas por la misma columna.',
+      answer: 'a5a7', reply: 'e7e8',
+      explanation: 'La torre de a7 da jaque. La de b6 impide bajar a la sexta fila. Las negras llevan el rey al borde, a e8.'
+    }, {
+      prompt: 'Completa la escalera con mate en una jugada.',
+      hint: 'Deja la torre de a7 en su sitio y lleva la otra a la última fila.',
+      answer: 'b6b8',
+      explanation: 'La torre de b8 da mate. El rey no puede refugiarse en la séptima fila porque la torre de a7 la controla.'
+    }],
+    summary: 'Alterna las torres. Mientras una da jaque, la otra corta la retirada. Vigila que el rey rival no se acerque lo suficiente para capturar una torre.'
+  },
+  {
+    id: 'simplificar', title: 'Cambia damas y corona', section: 'Finales', level: 'Intermedio',
+    description: 'Tu peón de a6 está a dos pasos de coronar. Si desaparecen las damas, importa qué rey llegará antes a la columna a.',
+    fen: '3kq3/8/PK6/8/8/8/8/4Q3 w - - 0 53',
+    steps: [{
+      prompt: 'Fuerza el cambio de damas dando jaque con una captura.',
+      hint: 'Las damas comparten la columna e. Tras tu captura, mira qué puede hacer el rey de d8.',
+      answer: 'e1e8', reply: 'd8e8',
+      explanation: 'La única respuesta es capturar tu dama con el rey. El rey negro se ha alejado hasta e8 y tu peón conserva el apoyo del rey de b6.'
+    }, {
+      prompt: 'Avanza el peón, ahora que las damas ya no pueden intervenir.',
+      hint: 'Desde a6 solo falta un paso para alcanzar la séptima fila.',
+      answer: 'a6a7', reply: 'e8d7',
+      explanation: 'El rey blanco protege a7. En este ejemplo el rey negro llega a d7 y queda demasiado lejos para impedir la promoción.'
+    }, {
+      prompt: 'Corona en una de las dos piezas que permiten dar mate con tu rey.',
+      hint: 'Elige la dama o la torre. Comprueba que el rival seguirá teniendo alguna jugada.',
+      answer: 'a7a8q', alternatives: ['a7a8r'],
+      explanation: 'Las dos promociones conservan la posibilidad de dar mate. El rey negro puede moverse y no puede capturar la nueva pieza de inmediato.'
+    }],
+    summary: 'Antes de cambiar damas, calcula el final que quedará. Cuenta los pasos del peón y los del rey que intenta detenerlo.'
+  },
+  {
+    id: 'recurso-ahogado', title: 'El ahogado como defensa', section: 'Finales', level: 'Intermedio',
+    description: 'Juegas con negras. Tu rey de h8 no está en jaque y no tiene salidas. Solo puedes mover la dama. ¿Qué pasaría si te quedaras sin ella?',
+    fen: '3q3k/5K2/6Q1/8/8/8/8/8 b - - 0 62',
+    steps: [{
+      prompt: 'Ofrece la dama con jaque en la séptima fila para forzar tablas por ahogado.',
+      hint: 'Colócala al lado del rey de f7, en una casilla donde solo el rey pueda capturarla.',
+      answer: 'd8e7',
+      explanation: 'La única respuesta al jaque de e7 es que el rey capture la dama. Entonces te tocará mover. La dama blanca de g6 controla g7, g8 y h7 sin dar jaque en h8. Son tablas por ahogado.'
+    }],
+    summary: 'Un sacrificio puede salvar la partida si obliga al rival a dejarte sin jugadas legales y sin jaque. Comprueba todas sus respuestas.'
+  },
+  {
+    id: 'corte-torre', title: 'La torre limita al rey', section: 'Finales', level: 'Intermedio',
+    description: 'El rey negro ya está en la última fila. Practica una forma de mantenerlo allí mientras acercas tu rey.',
+    fen: '1k6/8/8/1K6/8/8/8/7R w - - 0 56',
+    steps: [{
+      prompt: 'Corta la séptima fila con la torre de h1, sin dar jaque.',
+      hint: 'Mueve la torre por la columna h hasta una fila antes de la del rey negro.',
+      answer: 'h1h7', reply: 'b8c8',
+      explanation: 'Desde h7 la torre impide bajar al rey negro. Solo puede ir a a8 o c8. Practicaremos la salida a c8.'
+    }, {
+      prompt: 'Lleva tu rey a la sexta fila, en la misma columna que el rey rival.',
+      hint: 'Desde b5 da un paso en diagonal hasta quedar frente al rey de c8.',
+      answer: 'b5c6', reply: 'c8d8',
+      explanation: 'El rey de c6 protege b7, c7 y d7. Las negras vuelven a desplazarse por el borde, esta vez a d8.'
+    }, {
+      prompt: 'Sigue al rey rival con un paso lateral para volver a quedar frente a él.',
+      hint: 'Mueve tu rey por la sexta fila hasta la columna d.',
+      answer: 'c6d6',
+      explanation: 'Desde d6 tu rey controla c7, d7 y e7. El rey negro puede ir a c8 o a e8 y la torre sigue cortando la séptima fila.'
+    }],
+    summary: 'Una torre puede limitar al rey rival incluso sin dar jaque. Usa el tiempo para acercar tu propio rey y revisa cómo cambia la posición tras cada respuesta.'
   }
 ];
+
+export const lessons = language==='en' ? spanishLessons.map(inEnglish) : spanishLessons;
