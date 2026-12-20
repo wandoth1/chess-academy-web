@@ -46,6 +46,7 @@ const icons = {
   folder:'M3 6V4h6l2 3h9v3M3 6v14h16l3-9H6l-3 9',
   clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-5v5l3 2',
   info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0Zm-9-1v5m0-9v.3',
+  guide:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.1 9a3 3 0 1 1 4.4 2.7Q12 12.5 12 14m0 3v.15',
   level:'M5 18v-3m6 3v-8m6 8V5',
   chevron:'M6 9l6 6 6-6',
 }
@@ -420,7 +421,8 @@ function renderGame(s) {
     ${s.doingPlan?uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','inline'):''}
   </div>`)
 }
-const tourReplay=()=>`<button type="button" class="inline" data-tour-replay aria-haspopup="dialog">${icon('learn')}${tr('Visita guiada','Guided tour')}</button>
+const tourLabel=tr('Visita guiada','Guided tour')
+const tourReplay=()=>`<button type="button" class="inline" data-tour-replay aria-haspopup="dialog">${icon('learn')}${tourLabel}</button>
   <small data-tour-message role="status" hidden></small>`
 function renderStats(s) {
   const x=s.stats, sum=x.themes.reduce((a,t)=>a+t.total,0)
@@ -619,6 +621,15 @@ function revealActivity() {
 function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
   document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
+  const tourButton=document.querySelector('.mast-tour')
+  const tourMessage=document.querySelector('.mast-actions [data-tour-message]')
+  // An older cached page may still have the header from before the shortcut.
+  if(tourButton) {
+    tourButton.setAttribute('aria-label',tourLabel)
+    tourButton.title=tourLabel
+    tourButton.innerHTML=`${icon('guide')}<span>${tourLabel}</span><span class="short-label">${tr('Visita','Tour')}</span>`
+    tourButton.hidden=false
+  }
   buildBoard()
   cancelDrag=dragPieces(board,{read:()=>({version:state.version,board:state.board,gallery:use3d}),send:(a,v)=>send(a,v)})
   byId('reset-camera').innerHTML=icon('camera')
@@ -640,6 +651,7 @@ function initialize() {
     if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom) closeDialog()
   })
   document.addEventListener('click',e=>{
+    if(tourMessage) tourMessage.hidden=true
     if(byId('tour')?.contains(e.target)||byId('tour')?.open) return
     const button=e.target.closest('button')
     if(!button || button.disabled) return

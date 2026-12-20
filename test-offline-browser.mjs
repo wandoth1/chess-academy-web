@@ -57,6 +57,16 @@ async function load(path,tour=false) {
         if(!title) return false
         click('go')
         check(!dialog.open && doc.querySelector('#panel h1')?.textContent===title,'Abre la lección recomendada · '+title)
+        const replay=doc.querySelector('.mast [data-tour-replay]')
+        const label=lang==='en'?'Guided tour':'Visita guiada'
+        check(replay?.nextElementSibling?.matches('.coach') && replay.getAttribute('aria-label')===label &&
+          replay.getBoundingClientRect().height>=44,'Cabecera · '+label)
+        replay.focus()
+        replay.click()
+        check(dialog.open && !!dialog.querySelector('[data-tour="start"]'),'Reabre la bienvenida · '+label)
+        click('skip')
+        check(!dialog.open && doc.activeElement===replay && doc.querySelector('#panel h1')?.textContent===title,
+          'Vuelve a la misma lección y recupera el foco · '+label)
         // A second visit from Progress must leave the current activity intact.
         doc.querySelector('#nav [data-mode="progress"]').click()
         doc.querySelector('#progress [data-tour-replay]').click()
