@@ -1,0 +1,93 @@
+// Manual integration test. Serve the real build on a clean loopback origin
+// with the same HTML redirects as Sites. No write access to dist or user data.
+import {createServer} from 'node:http'
+import {readFile} from 'node:fs/promises'
+import {fileURLToPath} from 'node:url'
+import {extname,resolve,sep} from 'node:path'
+
+const dist=fileURLToPath(new URL('./dist/',import.meta.url))
+const port=Number(process.argv[2]||4287)
+const origin='http://127.0.0.1:'+port
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.woff2':'font/woff2','.wasm':'application/wasm','.txt':'text/plain','.png':'image/png'}
+const page=String.raw`<!doctype html><meta charset="utf-8"><title>Prueba de instalación</title>
+<h1>Reapertura de la academia</h1><pre id="result"></pre>
+<script type="module">
+const log=text=>document.querySelector('#result').textContent+=text+'\n'
+const check=(ok,text)=>{if(!ok) throw Error(text);log('OK · '+text)}
+async function mode(state) {
+  const r=await fetch('/server/'+state,{method:'POST',headers:{'X-Local-Test':'1'}})
+  if(!r.ok) throw Error('Servidor de prueba no disponible')
+}
+async function load(path) {
+  const frame=document.createElement('iframe')
+  frame.width=580;frame.height=390
+  try {
+    await new Promise((ok,fail)=>{
+      const timer=setTimeout(()=>fail(Error('No se pudo abrir '+path)),12000)
+      frame.onload=()=>{clearTimeout(timer);ok()}
+      frame.src=path
+      document.body.append(frame)
+    })
+    for(let i=0;i<60;i++) {
+      const doc=frame.contentDocument
+      if(path.includes('credits') ? doc?.querySelector('h1')?.textContent==='Créditos y licencias' :
+        doc?.querySelectorAll('[role=gridcell]').length===64) return true
+      await new Promise(r=>setTimeout(r,80))
+    }
+    return false
+  } finally {frame.remove()}
+}
+try {
+  const sw=navigator.serviceWorker
+  check(!!sw,'Service Worker disponible')
+  await mode('online')
+  const reg=await sw.register('/club/sw.js',{scope:'/club/',updateViaCache:'none'})
+  await reg.update()
+  let worker=reg.installing||reg.waiting||reg.active
+  for(let i=0;i<300&&worker?.state!=='activated'&&worker?.state!=='redundant';i++) await new Promise(r=>setTimeout(r,100))
+  check(worker?.state==='activated','Versión activada')
+  const keys=(await caches.keys()).filter(k=>k.startsWith('chess-academy-web:'+location.origin+'/club/:'))
+  check(keys.length===1,'Una sola edición disponible')
+  const cache=await caches.open(keys[0])
+  const cached=(await cache.keys()).map(request=>request.url).sort()
+  const manifest=await (await fetch('/club/offline-list.js')).text()
+  const all=JSON.parse(manifest.split('self.resources=')[1]).map(path=>location.origin+'/club/'+path).sort()
+  check(JSON.stringify(cached)===JSON.stringify(all),cached.length+' recursos exactos')
+  for(const key of all.filter(key=>key.endsWith('.html'))){
+    const response=await cache.match(key)
+    check(response?.status===200 && !response.redirected, key+' sin redirección')
+  }
+  check(await load('/club/'),'Reabrir con red')
+  await mode('offline')
+  for(const path of ['/club/','/club/index.html','/club/?inicio','/club/credits.html','/club/credits']) {
+    check(await load(path),'Sin servidor '+path)
+  }
+  log('PRUEBA COMPLETA')
+} catch(err) {log('FALLO · '+err.message)}
+finally {await mode('online')}
+</script>`
+let offline=false
+const server=createServer(async(req,res)=>{
+  const finish=(status,body,headers={})=>{res.writeHead(status,{'Cache-Control':'no-store',...headers});res.end(body)}
+  try {
+    if(req.headers.host!=='127.0.0.1:'+port) return finish(403)
+    const {pathname}=new URL(req.url,origin)
+    if(pathname==='/') return finish(200,page,{'Content-Type':types['.html']})
+    if(req.method==='POST' && req.headers.origin===origin && req.headers['x-local-test']==='1' && ['/server/offline','/server/online'].includes(pathname)){
+      offline=pathname.endsWith('offline')
+      return finish(204)
+    }
+    if(!pathname.startsWith('/club/'))return finish(404)
+    if(offline) return finish(503)
+    const path=pathname.slice(6)
+    if(path==='index.html'||path==='credits.html')return finish(307,'',{Location:path==='index.html'?'/club/':'/club/credits'})
+    const file=resolve(dist,path==='credits'?'credits.html':path||'index.html')
+    const type=types[extname(file)]
+    if(!type||!file.startsWith(dist.endsWith(sep)?dist:dist+sep))return finish(404)
+    return finish(200,await readFile(file),{'Content-Type':type})
+  } catch {return finish(404)}
+})
+server.listen(port,'127.0.0.1',()=>console.log(origin+'/'))
+process.stdin.on('data',data=>{
+  if(data.toString().trim()==='stop'){process.stdin.pause();server.close()}
+})
