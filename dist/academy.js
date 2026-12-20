@@ -3,7 +3,8 @@ import {createBoard,boardView,move,lookup,adjudicate,undo,standard,names,sanEs,t
 import {newMatch,snapshot,addChallenges,checkChallenge} from './sessions.js'
 import {beginnerMove} from './beginner.js'
 import {reviewGame,verifyChallenge,explainMove,compareMoves,assessMove} from './coach.js'
-import {guidedQuestion,teachingNote,threatAfter} from './tutor.js'
+import {guidedQuestion,teachingNote,threatAfter,wrongAttempt} from './tutor.js'
+import {tr,themeLabel} from './language.js'
 import {today,dailyPlan,startingPool,previousPosition,material,evaluation} from './training.js'
 import {Chess} from './vendor/chess.js'
 import {lastMoveReview,attackedPieces} from './move-review.js'
@@ -79,7 +80,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const s=active()
     return run('explain',async(signal,current)=>{
       if(!play.over && !play.helped) {
-        const approved=await io?.confirm?.('¿Usar la ayuda del entrenador? La partida quedará registrada como asistida.')
+        const approved=await io?.confirm?.(tr('¿Usar la ayuda del entrenador? La partida quedará registrada como asistida.','Use the coach? This game will be recorded as assisted.'))
         current()
         if(approved!==true) return
       }
@@ -117,12 +118,15 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         played:puzzle.card?challengeTitle(puzzle.card):null,assisted:puzzle.assisted,
         mateGoal:puzzle.card?.kind==='mateInOne',assessing:job?.kind==='assess',
         reconstruction:puzzle.complete&&puzzle.card?puzzle.reconstruction:null,
-        explanation:puzzle.explanation,comparison:puzzle.comparison,
+        explanation:puzzle.explanation,comparison:puzzle.comparison,comparisonDetail:puzzle.comparisonDetail,
         alternative:!!puzzle.alternative},
       play:{level:play.level,color:play.color,thinking:job?.kind==='reply',history:play.frames.slice(1).map(f=>f.es),
         browsing:!!preview,ply:(preview??play).moves.length,material:mode==='play'?material(preview??play):null,
         evaluation:preview?null:play.evaluation,status:(preview??play).status,over:play.over,analysis:preview?null:play.analysis,analyzing:job?.kind==='analysis',
         reviewing:job?.kind==='review',progress:job?.progress,helped:play.helped,
+        coverage:preview?null:play.coverage??null,
+        recentChallenge:!preview&&play.recentCard&&!play.recentCard.solved&&profile.challenges.includes(play.recentCard)
+          ?profile.challenges.indexOf(play.recentCard):null,
         claimable:play.claimable,failed:play.failed}
     },dispatch)
   }
@@ -142,8 +146,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     queue=result.catch(error=>{
       saved=false
       conflict=error?.message==='conflict'
-      info(conflict?'Otra pestaña ha guardado cambios. Exporta esta sesión antes de recargar.':
-        'No se pudo guardar. Exporta una copia desde Progreso.','error')
+      info(conflict?tr('Otra pestaña ha guardado cambios. Exporta esta sesión antes de recargar.','Another tab saved changes. Export this session before reloading.'):
+        tr('No se pudo guardar. Exporta una copia desde Progreso.','Could not save your data. Export a backup from Progress.'),'error')
       show()
     })
     return result
@@ -197,7 +201,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(!current) {
         unconfirmed.add(card)
         puzzle.failed=true
-        info('El motor no confirma una mejora clara en esta posición. Elige otro reto.')
+        info(tr('El motor no confirma una mejora clara en esta posición. Elige otro reto.','The engine could not confirm a clear improvement here. Choose another challenge.'))
         return
       }
       const confirmed=checkChallenge(current)
@@ -230,8 +234,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const target=band==='auto'?profile.rating:Number(band)
     const sorted=(fresh.length?fresh:preferred).sort((a,b)=>Math.abs(a.rating-target)-Math.abs(b.rating-target))
     loadPuzzle(sorted[Math.floor(Math.random()*Math.min(12,sorted.length))])
-    if(review && due.length) info('El repaso sigue pendiente. Continúa con un ejercicio de práctica.')
-    else if(review) info('Has terminado los repasos pendientes. Sigue con un ejercicio de práctica.','success')
+    if(review && due.length) info(tr('El repaso sigue pendiente. Continúa con un ejercicio de práctica.','That review is still due. Try a practice puzzle.'))
+    else if(review) info(tr('Has terminado los repasos pendientes. Sigue con un ejercicio de práctica.','You have finished your reviews. Try a practice puzzle.'),'success')
   }
 
   function stop() {
@@ -239,6 +243,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     job=null
   }
   function finishGame(claim=false) {
+    play.coverage=play.recentCard=null
     const result=adjudicate(play,claim)
     if(result) {
       play.claimed=claim
@@ -251,11 +256,11 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     saveMatch()
   }
   async function run(kind,task) {
-    if(job || restoring) throw Error('Espera a que termine el cálculo.')
+    if(job || restoring) throw Error(tr('Espera a que termine el cálculo.','Wait for the calculation to finish.'))
     const token=job={kind,controller:new AbortController()}
     const state=active()
     const assertCurrent=()=>{
-      if(job!==token || active()!==state || token.controller.signal.aborted) throw Error('La posición ha cambiado.')
+      if(job!==token || active()!==state || token.controller.signal.aborted) throw Error(tr('La posición ha cambiado.','The position has changed.'))
     }
     show()
     try {
@@ -267,7 +272,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           puzzle.failed=true
           unconfirmed.add(puzzle.card)
         }
-        info('No se pudo completar el cálculo. Vuelve a intentarlo.','error')
+        info(tr('No se pudo completar el cálculo. Vuelve a intentarlo.','Could not finish the calculation. Please try again.'),'error')
       }
       throw error
     } finally {
@@ -289,8 +294,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function analysis(moves=[]) {
     const s=active()
     if(mode==='progress' || preview || job || restoring || s.promotion || (mode==='play'
-      ? !s.over && s.color!==s.b.turn() : !s.complete)) throw Error('Análisis no disponible hasta terminar la actividad.')
-    if(!Array.isArray(moves)||moves.length>12) throw Error('Variante inválida')
+      ? !s.over && s.color!==s.b.turn() : !s.complete)) throw Error(tr('Análisis no disponible hasta terminar la actividad.','Finish this activity before using analysis.'))
+    if(!Array.isArray(moves)||moves.length>12) throw Error(tr('Variante inválida','Invalid line'))
     const root=mode==='play'?standard:s.item.fen
     const {b,san,end,keys}=traceLine({fen:s.b.fen(),historyKeys:s.keys,over:s.over},moves)
     report=undefined
@@ -306,8 +311,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       check()
       const {simple,detail,score}=terminal||end?{simple:terminal?s.status:endings[end],detail:''}:
         analysisLayers(b.fen(),result,{historyKeys:keys})
-      s.analysis=(moves.length?'Tu variante termina con '+sanEs(san.at(-1))+'. ':'')+simple
-      s.analysisDetail=[moves.length?'Has probado '+san.map(sanEs).join(' ')+'.':'',detail].filter(Boolean).join(' ')||null
+      s.analysis=(moves.length?tr('Tu variante termina con ','Your line ends with ')+sanEs(san.at(-1))+'. ':'')+simple
+      s.analysisDetail=[moves.length?tr('Has probado ','You tried ')+san.map(sanEs).join(' ')+'.':'',detail].filter(Boolean).join(' ')||null
       if(!moves.length) s.evaluation=evaluation(b.turn(),score)
       // An explicit choice of squares made during the search takes precedence.
       const legal=typeof result?.bestmove==='string' && lookup(b,result.bestmove)
@@ -325,17 +330,20 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     return run('compare',async(signal,check)=>{
       const result=await compareMoves(engine,{...puzzle.alternative,gameId:puzzle.positionId,signal})
       check()
-      puzzle.comparison=result.explanation
+      puzzle.comparison=result.simple||result.explanation
+      puzzle.comparisonDetail=result.detail
     })
   }
   function review() {
     if(mode!=='play'||preview||!play.moves.length || (!play.over && !canMove())) return
     return run('review',async(signal,check)=>{
       const items=await reviewGame(engine,{moves:play.moves.slice(),color:play.color,gameId:play.positionId,signal,
-        onProgress(done,total){if(!signal.aborted){job.progress={done,total};show()}}})
+        onProgress(done,total,unclear=0){if(!signal.aborted){job.progress={done,total,unclear};show()}}})
       check()
       const previous=puzzle.card && {played:puzzle.card.played,answer:puzzle.card.answer,kind:puzzle.card.kind}
       const total=addChallenges(profile,items)
+      play.coverage=job.progress
+      play.recentCard=items.map(note=>profile.challenges.find(c=>c.fen===note.fen)).find(c=>c&&!c.solved)
       for(const c of profile.challenges) {
         const note=items.find(v=>v.fen===c.fen)
         if(note) {unconfirmed.delete(c);challengeTitles.delete(c);challengeNotes.set(c,note)}
@@ -348,8 +356,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       }
       if(total) {
         save()
-        info(total===1?'Hay un reto de esta partida en Mis retos.':'Hay '+total+' retos de esta partida en Mis retos.','success')
-      } else info('En las jugadas revisadas el motor no encontró una mejora clara para practicar.')
+        info(total===1?tr('Hay un reto de esta partida en Mis retos.','A position from this game is ready in My challenges.'):tr('Hay ','You have ')+total+tr(' retos de esta partida en Mis retos.',' positions from this game in My challenges.'),'success')
+      } else if(play.coverage?.unclear) info(tr('No se pudo confirmar un reto. Algunas jugadas quedaron sin valoración.','No challenge was confirmed. Some moves could not be evaluated.'))
+      else info(tr('En las jugadas revisadas el motor no encontró una mejora clara para practicar.','The engine found no clear improvement to practise in the moves it reviewed.'))
+      notice.kind='review'
     })
   }
   function refresh() {
@@ -371,11 +381,21 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     preview=null
     mode=next
   }
+  function feedback(state,uci,fallback,type='error') {
+    const refutation=wrongAttempt(state.b.fen(),uci,{historyKeys:state.keys})
+    if(refutation) {
+      state.marks=refutation.marks
+      info(refutation.text,'error')
+    } else info(fallback,type)
+  }
   function solveLesson(uci) {
     const step=lesson.item.steps[lesson.step]
     if (uci!==step.answer && !step.alternatives?.includes(uci)) {
       const threat=threatAfter(lesson.b.fen(),uci)
-      info(threat || 'Es una jugada legal. Busca otra que cumpla el objetivo de este paso.',threat?'error':'info')
+      if(threat) feedback(lesson,uci,threat)
+      else if(step.answer && lookup(lesson.b,step.answer)?.san.endsWith('#'))
+        feedback(lesson,uci,tr('Busca una jugada que cumpla el objetivo de mate de este paso.','Look for a move that meets the checkmate goal for this step.'))
+      else info(tr('Es una jugada legal. Busca otra que cumpla el objetivo de este paso.','That move is legal. Try another move that meets the goal for this step.'))
       return
     }
     move(lesson,uci)
@@ -404,21 +424,22 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const threat=threatAfter(fen,uci)
     if(card?.kind==='mateInOne' || item.theme.startsWith('Mate en ')) {
       assist('miss')
-      info(threat || (card || step*2+2===item.moves.length?'No es mate en este turno. Prueba otra jugada.':
-        'Esta jugada no fuerza el mate en dos. Prueba otra.'),'error')
+      feedback(puzzle,uci,threat || (card || step*2+2===item.moves.length?
+        tr('No es mate en este turno. Prueba otra jugada.','This is not mate in one. Try another move.'):
+        tr('Esta jugada no fuerza el mate en dos. Prueba otra.','This move does not force mate in two. Try another move.')))
       return
     }
     const candidate={fen,played:uci,answer:expected}
     puzzle.alternative??=candidate
     if(threat || (card && uci===card.played)) {
       assist('miss')
-      info(threat || 'Esa fue la jugada de la partida. Busca otra continuación.','error')
+      feedback(puzzle,uci,threat || tr('Esa fue la jugada de la partida. Busca otra continuación.','That was your move in the game. Try a different continuation.'))
       return
     }
     // A cancelled or failed evaluation is never scored as a clean first try.
     const first=!card && !free && !puzzle.assisted && !profile.exploring.includes(item.id)
     if(first) {profile.exploring.push(item.id);checkpoint(true)}
-    const uncertain='No puedo confirmar si esta jugada es igual de buena. No te resta puntos. Prueba otra continuación.'
+    const uncertain=tr('No puedo confirmar si esta jugada es igual de buena. No te resta puntos. Prueba otra continuación.','I cannot verify that this move is just as good. You lose no points. Try another continuation.')
     if(!engine?.search) {info(uncertain);return}
     return run('assess',async(signal,check)=>{
       const result=await assessMove(engine,{...candidate,original:card?.played,signal,gameId:puzzle.positionId})
@@ -429,7 +450,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         finishPuzzleMove(uci,m,result)
       } else if(result.verdict==='worse') {
         assist('miss')
-        info(result.explanation || 'El motor encontró una continuación más fuerte. Inténtalo otra vez.','error')
+        feedback(puzzle,uci,result.explanation||tr('El motor encontró una continuación más fuerte. Inténtalo otra vez.','The engine found a stronger line. Try again.'))
       } else info(uncertain)
     }).catch(()=>{})
   }
@@ -446,12 +467,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(!mate && !assessment && reply) {
       move(puzzle,reply)
       puzzle.step++
-      info(explanation+' Continúa tras la respuesta del rival.','success')
+      info(explanation+tr(' Continúa tras la respuesta del rival.',' Continue after your opponent’s reply.'),'success')
       return
     }
     puzzle.complete=true
-    puzzle.explanation=explanation+(assessment&&reply?' La respuesta prevista era para otra jugada. Aquí termina esta variante.':'')
-    let result=mate?'¡Jaque mate!':assessment?'El motor acepta tu alternativa.':'Variante completada.'
+    puzzle.explanation=explanation+(assessment&&reply?tr(' La respuesta prevista era para otra jugada. Aquí termina esta variante.',' The recorded reply was for a different move. This line ends here.'):'')
+    let result=mate?tr('¡Jaque mate!','Checkmate!'):assessment?tr('El motor acepta tu alternativa.','The engine accepts your alternative.'):tr('Variante completada.','Line completed.')
     const d=today(profile)
     if(card) {
       d.personal=true
@@ -464,32 +485,33 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       puzzle.alternative={fen:card.fen,played:card.played,answer:uci,personal:true}
       puzzle.reconstruction={fen:card.fen,played:card.played,answer:uci,
         line:checked?.punishment?.[0]===card.played?checked.punishment:[card.played]}
-      result+=' Compara la jugada de la partida con tu solución.'
+      result+=tr(' Compara la jugada de la partida con tu solución.',' Compare your move in the game with your solution.')
     } else {
       if(d.tactics.length<2&&!d.tactics.includes(item.id)) d.tactics.push(item.id)
       if(free) {
         if(profile.records[item.id]) profile.records[item.id].solved=true
-        result+=' Práctica libre, sin cambios de nivel ni de repaso.'
+        result+=tr(' Práctica libre, sin cambios de nivel ni de repaso.',' Free practice. Your rating and review schedule stay the same.')
       } else if(puzzle.assisted) {
         profile.records[item.id].solved=true
-        result+=' Repaso programado.'
+        result+=tr(' Repaso programado.',' Review scheduled.')
       } else {
         const retried=profile.exploring.includes(item.id)
         record(profile,item,true,true)
-        result+=retried?' Tu nivel se mantiene tras el intento sin evaluar.':' Acertaste a la primera.'
+        result+=retried?tr(' Tu nivel se mantiene tras el intento sin evaluar.',' Your rating stays the same after an unverified attempt.'):tr(' Acertaste a la primera.',' You got it on your first try.')
       }
     }
     checkpoint(true)
     info(result,'success')
   }
   function attempt(uci) {
-    if(!canMove()) throw Error('Ahora no puedes mover.')
+    if(!canMove()) throw Error(tr('Ahora no puedes mover.','You cannot move right now.'))
     const state=active()
     const m=lookup(state.b,uci)
-    if(!m) throw Error('Jugada ilegal.')
+    if(!m) throw Error(tr('Jugada ilegal.','Illegal move.'))
     if(job?.kind==='explain') stop()
     report=undefined
     state.selected=null
+    state.marks=[]
     if(mode==='learn') solveLesson(uci)
     else if(mode==='puzzles') solvePuzzle(uci,m)
     else {
@@ -512,7 +534,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const candidates=b.moves({square:state.selected,verbose:true}).filter(m=>m.to===square)
     if(!candidates.length) {
       state.selected=null
-      info('No puedes mover esa pieza a esa casilla.','error')
+      info(tr('No puedes mover esa pieza a esa casilla.','That piece cannot move to this square.'),'error')
     } else if(candidates[0].promotion) {
       stop()
       state.promotion=state.selected+square
@@ -520,7 +542,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function giveHint() {
     if(!['learn','puzzles'].includes(mode)||!canMove()||active().hints===3)
-      throw Error('No hay otra pista disponible en esta posición.')
+      throw Error(tr('No hay otra pista disponible en esta posición.','There are no more hints for this position.'))
     const state=active()
     if(mode==='puzzles') assist('hint')
     paintHint(state,mode==='learn',state.hints+1)
@@ -532,9 +554,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const m=lookup(state.b,uci)
     const guide=step?null:guidedQuestion(state.b.fen(),uci)
     const hints=[
-      step?.hint || guide?.text || '¿Qué puede hacer '+('qr'.includes(m.piece)?'la ':'el ')+names[m.piece]+'?',
-      'Fíjate en la pieza de '+m.from+'.',
-      'Prueba '+sanEs(m.san)+' ('+m.from+' a '+m.to+').'
+      step?.hint || guide?.text || tr('¿Qué puede hacer '+('qr'.includes(m.piece)?'la ':'el ')+names[m.piece]+'?','What can the '+names[m.piece]+' do?'),
+      tr('Fíjate en la pieza de ','Look at the piece on ')+m.from+'.',
+      tr('Prueba ','Try ')+sanEs(m.san)+' ('+m.from+tr(' a ',' to ')+m.to+').'
     ]
     state.hints=level
     state.hint=hints[level-1]
@@ -584,15 +606,27 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     resumeLesson(marks.find(m=>m?.mode==='learn'))
     resumeExercise(marks.find(m=>m?.mode==='puzzles'))
   }
+  function resumed(mark) {
+    if(!mark || notice || !['learn','puzzles'].includes(mode)) return
+    const state=active()
+    const frame=state.frames.at(-1)
+    const side=frame.color==='w'?tr('Las blancas','White'):tr('Las negras','Black')
+    const last=frame.san?' '+side+(frame.captured?tr(' capturaron en ',' captured on ')+state.last[1]+' ('+frame.es+')':
+      tr(' jugaron ',' played ')+frame.es)+'.':''
+    const step=state.step+1, total=mode==='learn'?state.item.steps.length:Math.floor(state.item.moves.length/2)
+    info(tr('Has retomado el paso '+step+' de '+total+'.','Resuming step '+step+' of '+total+'.')+last)
+  }
   function continueStudy() {
     doingPlan=false
     const mark=continuation(profile,Date.now(),unconfirmed)
     if(mark?.mode==='puzzles') {
       enter('puzzles')
       resumeExercise(mark)
+      resumed(mark)
     } else if(mark||nextLesson(profile,lessons)>=0) {
       enter('learn')
       resumeLesson(mark)
+      resumed(mark)
     } else {
       enter('puzzles')
       filter='Todos';band='auto'
@@ -601,7 +635,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function reviewDue() {
     const first=firstReview(profile,Date.now(),unconfirmed)
-    if(!first) {info('Ya no hay repasos pendientes.');return}
+    if(!first) {info(tr('Ya no hay repasos pendientes.','You have no reviews due right now.'));return}
     doingPlan=false
     openReview(first)
   }
@@ -620,7 +654,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   async function restore(file) {
     if(!store||conflict) {
-      info('El guardado no está disponible. Conserva la copia y vuelve a abrir la academia antes de restaurar.','error')
+      info(tr('El guardado no está disponible. Conserva la copia y vuelve a abrir la academia antes de restaurar.','Saving is unavailable. Keep the backup and reopen the academy before restoring.'),'error')
       show()
       return
     }
@@ -633,10 +667,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       const report={}
       const next=decode(JSON.parse(await file.text()),lessons,puzzles,Date.now(),report)
       const skipped=report.retired+(report.damaged||0)-Number(!!report.match)-Number(!!report.rating)
-      const warning=(report.match?'La partida guardada en la copia no se podrá recuperar. ':'')+
-        (report.rating?'El nivel volverá a 800 puntos. ':'')+
-        (skipped?(skipped===1?'Se descartará o corregirá un registro. ':'Se descartarán o corregirán '+skipped+' registros. '):'')
-      if(!await io.confirm(warning+'La copia sustituirá tu progreso local y la partida guardada. ¿Quieres restaurarla?')) return
+      const warning=(report.match?tr('La partida guardada en la copia no se podrá recuperar. ','The game in the backup cannot be restored. '):'')+
+        (report.rating?tr('El nivel volverá a 800 puntos. ','Your rating will reset to 800. '):'')+
+        (skipped?(skipped===1?tr('Se descartará o corregirá un registro. ','One entry will be skipped or corrected. '):tr('Se descartarán o corregirán ','Entries to skip or correct · ')+skipped+tr(' registros. ','. ')):'')
+      if(!await io.confirm(warning+tr('La copia sustituirá tu progreso local y la partida guardada. ¿Quieres restaurarla?','The backup will replace your local progress and saved game. Restore it?'))) return
       try {await write(next)} catch {return}
       blocked=false
       profile=next
@@ -644,8 +678,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(profile.preferences) io.applyPreferences?.(profile.preferences)
       initStudy()
       play=newMatch(profile.match??{color:'w',level:1})
-      info(warning+'Copia restaurada y guardada.','success')
-    } catch { info('Esta copia está dañada o corresponde a otra versión. Se conserva tu progreso.','error') }
+      info(warning+tr('Copia restaurada y guardada.','Backup restored and saved.'),'success')
+    } catch { info(tr('Esta copia está dañada o corresponde a otra versión. Se conserva tu progreso.','This backup is damaged or incompatible. Your progress is safe.'),'error') }
     finally {restoring=false;refresh()}
   }
   function startTask(type) {
@@ -732,7 +766,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         case 'resume': if(mode==='play') play.failed=false;break
         case 'undo':
           if(mode==='play'&&!preview&&!play.over&&play.moves.length>(play.color==='b'?1:0)) {
-            stop();report=undefined;undo(play);play.helped=true;saveMatch()
+            stop();report=undefined;undo(play);play.coverage=play.recentCard=null;play.helped=true;saveMatch()
           }
           break
         case 'claim':
@@ -755,27 +789,27 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           return
         case 'import': return restore(value)
       }
-    } catch { info('La acción no está disponible en esta posición.','error') }
+    } catch { info(tr('La acción no está disponible en esta posición.','This action is unavailable in this position.'),'error') }
     return refresh()
   }
   function read() {
     const state=active()
     const goal=mode==='learn'?lesson.item.title+' · '+(lesson.complete?lesson.item.summary:lesson.item.steps[lesson.step].prompt):
-      mode==='puzzles'?(puzzle.card?.kind==='mateInOne'||puzzle.item.theme==='Mate en 2' && puzzle.step===1?'Mate en 1':
-        puzzle.card?'Busca una mejora sobre tu jugada de la partida.':puzzle.item.theme):
-      mode==='play'?(preview?'Historial de la partida':'Partida de entrenamiento'):'Progreso'
+      mode==='puzzles'?(puzzle.card?.kind==='mateInOne'||puzzle.item.theme==='Mate en 2' && puzzle.step===1?themeLabel('Mate en 1'):
+        puzzle.card?tr('Busca una mejora sobre tu jugada de la partida.','Find an improvement on your move in the game.'):themeLabel(puzzle.item.theme)):
+      mode==='play'?(preview?tr('Historial de la partida','Game history'):tr('Partida de entrenamiento','Practice game')):tr('Progreso','Progress')
     if(mode==='progress') return {mode,goal,status:goal,version:version(),fen:null,canMove:false}
     return {version:version(),mode,canMove:canMove(),goal,fen:state.b.fen(),color:state.color,
       browsing:!!preview,complete:!!state.complete,over:!!state.over,hint:state.hint,history:state.frames.slice(1).map(f=>f.san),historyKeys:state.keys.slice(),
       marks:(visibleReport()?.squares??state.marks).slice(),turn:state.b.turn(),
-      status:mode==='play'?state.status:state.complete?'Actividad completada':goal}
+      status:mode==='play'?state.status:state.complete?tr('Actividad completada','Activity completed'):goal}
   }
   function check(v) {
-    if(v!==version() || mode==='progress' || restoring) throw Error('La posición ha cambiado.')
+    if(v!==version() || mode==='progress' || restoring) throw Error(tr('La posición ha cambiado.','The position has changed.'))
   }
   function consent(v,message,apply) {
     const finish=accepted=>{
-      if(accepted!==true) throw Error('Solicitud cancelada.')
+      if(accepted!==true) throw Error(tr('Solicitud cancelada.','Request cancelled.'))
       check(v)
       return apply()
     }
@@ -788,26 +822,26 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     hint(v){
       check(v)
       const s=active()
-      if(mode==='play'||!canMove()||s.hints>=3) throw Error('No hay pistas disponibles.')
+      if(mode==='play'||!canMove()||s.hints>=3) throw Error(tr('No hay pistas disponibles.','No hints available.'))
       const warning=mode==='puzzles'&&!puzzle.card&&!puzzle.assisted&&!puzzle.free?
-        ' La primera pista cuenta como ayuda y puede bajar tu nivel.':''
-      const reveal=s.hints===2?' Esta pista muestra la jugada.':''
-      return consent(v,'El agente externo pide mostrar una pista.'+warning+reveal+' ¿Mostrarla?',()=>{
+        tr(' La primera pista cuenta como ayuda y puede bajar tu nivel.',' The first hint counts as assistance and may lower your rating.'):''
+      const reveal=s.hints===2?tr(' Esta pista muestra la jugada.',' This hint reveals the move.'):''
+      return consent(v,tr('El agente externo pide mostrar una pista.','The external assistant wants to show a hint.')+warning+reveal+tr(' ¿Mostrarla?',' Show it?'),()=>{
         giveHint();refresh();return read()
       })
     },
     move(uci,v){
       check(v)
-      if(mode!=='play'||!canMove()) throw Error('Solo se puede jugar en el turno del alumno.')
+      if(mode!=='play'||!canMove()) throw Error(tr('Solo se puede jugar en el turno del alumno.','The student can only move on their turn.'))
       const m=lookup(play.b,uci)
-      if(!m) throw Error('Jugada ilegal.')
-      return consent(v,'El agente externo propone jugar '+sanEs(m.san)+' ('+m.from+' a '+m.to+'). Contará como ayuda. ¿Jugar ahora?',()=>{
+      if(!m) throw Error(tr('Jugada ilegal.','Illegal move.'))
+      return consent(v,tr('El agente externo propone jugar ','The external assistant suggests ')+sanEs(m.san)+' ('+m.from+tr(' a ',' to ')+m.to+tr('). Contará como ayuda. ¿Jugar ahora?','). This counts as assistance. Play now?'),()=>{
         play.helped=true;attempt(uci);refresh();return read()
       })
     },
     mark(squares,v){
       check(v)
-      if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error('Casilla inválida.')
+      if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error(tr('Casilla inválida.','Invalid square.'))
       if(job?.kind==='explain') stop()
       report=null
       active().marks=squares.slice()
@@ -817,15 +851,16 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     analyze(v,moves=[]){
       check(v)
       if(mode!=='play' || play.over) return analysis(moves)
-      if(!canMove() || job) throw Error('Análisis no disponible.')
+      if(!canMove() || job) throw Error(tr('Análisis no disponible.','Analysis unavailable.'))
       const line=moves.slice()
       traceLine({fen:play.b.fen(),historyKeys:play.keys},line)
-      return consent(v,'El agente externo pide analizar '+(line.length?'una variante':'la posición')+
-        ' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',()=>analysis(line))
+      return consent(v,tr('El agente externo pide analizar ','The external assistant wants to analyse ')+(line.length?tr('una variante','a line'):tr('la posición','the position'))+
+        tr(' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',' with Stockfish. You will see a recommendation and the game will count as assisted. Analyse?'),()=>analysis(line))
     }
   }
   initStudy()
   mode=profile.bookmark?.mode??'learn'
+  resumed(profile.bookmark)
   if(needsCheck()) verifyCard().catch(()=>{})
   else show()
   function updateTime() {

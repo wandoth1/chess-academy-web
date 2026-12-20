@@ -1,12 +1,13 @@
 import { Chess } from './vendor/chess.js';
+import { tr } from './language.js';
 
 const uci = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
-const cancelled = () => new DOMException('Búsqueda cancelada.', 'AbortError');
+const cancelled = () => new DOMException(tr('Búsqueda cancelada.', 'Search cancelled.'), 'AbortError');
 
 function applyMove(board, move) {
-  if (typeof move !== 'string' || !uci.test(move)) throw new Error('Jugada UCI inválida.');
+  if (typeof move !== 'string' || !uci.test(move)) throw new Error(tr('Jugada UCI inválida.', 'Invalid UCI move.'));
   const result = board.move({from: move.slice(0, 2), to: move.slice(2, 4), promotion: move[4]});
-  if (result.lan !== move) throw new Error('Promoción inválida.');
+  if (result.lan !== move) throw new Error(tr('Promoción inválida.', 'Invalid promotion.'));
 }
 
 // UCI gives the score from the perspective of the side to move at the root.
@@ -46,7 +47,7 @@ export class Engine {
     if (typeof fen !== 'string' || !Array.isArray(moves)
       || (nodes !== undefined && (!Number.isSafeInteger(nodes) || nodes <= 0))
       || !Number.isFinite(level) || !Number.isFinite(ms)) {
-      throw new TypeError('Parámetros de búsqueda inválidos.');
+      throw new TypeError(tr('Parámetros de búsqueda inválidos.', 'Invalid search parameters.'));
     }
     const history = [...moves];
     const lifetime = this.#lifetime.signal;
@@ -80,7 +81,7 @@ export class Engine {
           }
           const legal = board.moves({verbose: true});
           if (searchmove !== undefined && !legal.some(m => m.lan === searchmove)) {
-            throw new Error('Jugada de comparación inválida.');
+            throw new Error(tr('Jugada de comparación inválida.', 'Invalid move for comparison.'));
           }
           if (!legal.length) {
             resolve({bestmove: null, depth: 0, pv: [], score: null});
@@ -116,7 +117,7 @@ export class Engine {
             return line.match(/^bestmove (\S+)/)?.[1];
           }, time + 15000);
           if (aborted()) return;
-          if (searchmove && bestmove !== searchmove) throw new Error('Comparación del motor inválida.');
+          if (searchmove && bestmove !== searchmove) throw new Error(tr('Comparación del motor inválida.', 'Invalid engine comparison.'));
           resolve({...checkedResult(board, bestmove, info), nodes: searched});
         } catch (error) {
           reject(error);
@@ -134,7 +135,7 @@ export class Engine {
     const worker = new Worker(new URL('./vendor/stockfish.js', import.meta.url));
     this.#worker = worker;
     worker.onerror = worker.onmessageerror = () => {
-      if (worker === this.#worker) this.#drop(new Error('Stockfish no se pudo iniciar.'));
+      if (worker === this.#worker) this.#drop(new Error(tr('Stockfish no se pudo iniciar.', 'Stockfish could not start.')));
     };
     await this.#exchange(['uci'], line => line === 'uciok', 60000);
   }
@@ -142,10 +143,10 @@ export class Engine {
   #exchange(commands, accept, timeout) {
     return new Promise((resolve, reject) => {
       const worker = this.#worker;
-      if (!worker) return reject(new Error('Stockfish no está disponible.'));
+      if (!worker) return reject(new Error(tr('Stockfish no está disponible.', 'Stockfish is unavailable.')));
       const active = () => this.#worker === worker && this.#reject === fail;
       const timer = setTimeout(() => {
-        if (active()) this.#drop(new Error('Stockfish no responde.'));
+        if (active()) this.#drop(new Error(tr('Stockfish no responde.', 'Stockfish is not responding.')));
       }, timeout);
       const finish = () => {
         clearTimeout(timer);

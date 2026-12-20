@@ -1,4 +1,5 @@
-import {advancedAnalysis} from './study-view.js'
+import {advancedAnalysis,advancedComparison,reviewOutcome} from './study-view.js'
+import {tr,themeLabel} from './language.js'
 
 // Render only the position the student is looking at. The controller decides
 // which engine actions are legal and whether a first use requires consent.
@@ -8,7 +9,7 @@ function exercise(p) {
   if(p.unverified) return {title:'Posición guardada',goal:''}
   const mateInOne=p.mateGoal||p.theme==='Mate en 1'||(p.theme==='Mate en 2'&&p.step===1&&!p.complete)
   const title=p.mateGoal?'Mate en una':p.personal?'Encuentra la mejora':
-    p.theme==='Mate en 2'&&mateInOne?'Ahora, mate en una':p.theme
+    p.theme==='Mate en 2'&&mateInOne?'Ahora, mate en una':themeLabel(p.theme)
   const goal=p.complete?p.explanation:
     mateInOne?'Da mate en una jugada.':
     p.personal?'Busca una mejora sobre tu jugada de la partida.':
@@ -68,8 +69,10 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
   const task=learning?s.lesson:s.puzzle
   const {title,caption,goal,last}=position(s)
   const working=progress(s)
+  const review=working?null:reviewOutcome(s,{esc,icon})
+  const comparison=!working&&s.mode==='puzzles'&&task.complete&&task.comparison
   const actions=[]
-  const style=()=>actions.length?'inline':'primary'
+  const style=()=>actions.length||review?.practice?'inline':'primary'
   const action=(key,label,glyph,disabled=false)=>actions.push(linkButton(key,label,glyph,style(),disabled))
   const dialog=(key,label,glyph)=>actions.push(uiButton(key,label,glyph,style()))
   let note='',navigation='',report=null
@@ -91,7 +94,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       }
       if(t.canInspect) action('showAttacks','Piezas atacadas','target')
       if(!ended&&t.canReview) action('reviewGame','Revisar partida','list')
-      if(ended&&t.canReview&&!s.notice) note='La revisión busca hasta tres posiciones para practicar en Mis retos.'
+      if(ended&&t.canReview&&!s.notice&&!review) note='La revisión busca hasta tres posiciones para practicar en Mis retos.'
       else if(!p.over&&p.helped) note='Partida con ayuda.'
       else if(!p.over&&t.canInspect) note='Usar el análisis o las pistas del entrenador cuenta como ayuda en esta partida.'
     }
@@ -120,12 +123,8 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
     if(learning) dialog('library','Temario','list')
     if(s.challenges.length) dialog('challenges','Mis retos','target')
     if(!report&&s.analysis) report={title:'Análisis de Stockfish',text:s.analysis,position:true}
-    if(s.mode==='puzzles'&&task.complete&&task.comparison) {
-      const comparison={title:'Comparación',text:task.comparison}
-      report=report?{...report,comparison}:comparison
-    }
   }
-  const notice=s.notice
+  const notice=review&&s.notice?.kind==='review'?null:s.notice
   const feedback=notice?.text&&notice.text!==report?.text&&notice.text!==goal
   const tone=notice?.type==='error'?'error':notice?.type==='success'?'success':'info'
   return `<div class="content trainer">
@@ -136,13 +135,14 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
     <div class="trainer-body">
       <h1 id="trainer-title">${esc(title)}</h1>
       <p class="trainer-caption">${esc(caption)}</p>
+      ${review?.html||''}
       ${goal?'<p class="trainer-goal">'+esc(goal)+'</p>':''}
       ${navigation}
       ${working?`<p class="trainer-working" role="status"><i class="spinner" aria-hidden="true"></i>${esc(working)}</p>`:''}
-      ${report?`<div id="trainer-report" ${report.position?'':'role="status"'} tabindex="-1">
-        <h2>${esc(report.title)}</h2><p>${esc(report.text)}</p>
-        ${report.position?advancedAnalysis(s,{icon,esc}):''}
-        ${report.comparison?'<h2>Comparación</h2><p>'+esc(report.comparison.text)+'</p>':''}
+      ${report||comparison?`<div id="trainer-report" ${report?.position?'':'role="status"'} tabindex="-1">
+        ${report?`<h2>${esc(report.title)}</h2><p>${esc(report.text)}</p>`:''}
+        ${report?.position?advancedAnalysis(s,{icon,esc}):''}
+        ${comparison?`<h2>${tr('Comparación','Comparison')}</h2><p>${esc(comparison)}</p>${advancedComparison(task,{icon,esc})}`:''}
       </div>`:''}
       ${feedback?`<p class="notice ${tone}">${icon(tone==='success'?'check':'info')}<span>${esc(notice.text)}</span></p>`:''}
       ${note?`<small class="trainer-note">${esc(note)}</small>`:''}

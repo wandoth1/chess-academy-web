@@ -153,11 +153,24 @@ test('Se practica el mate omitido incluso si se conserva la ventaja',async()=>{
   assert.deepEqual(await reviewGame(null,{fen,moves:[alt],color:'w'}),[])
 })
 
+test('Un cálculo tardío o demasiado superficial no puntúa ni confirma un reto personal',async t=>{
+  const item={fen:standard,played:'g1f3',answer:'e2e4',ply:1}
+  assert.equal(await verifyChallenge(measured({e2e4:40,g1f3:-90},1),item),null)
+  let ms=0
+  t.mock.method(performance,'now',()=>ms)
+  let calls=0
+  const engine={async search(fen,{searchmove,nodes}) {
+    ms+=++calls===4?12000:220
+    return {bestmove:searchmove,pv:[searchmove],nodes,depth:12,score:{type:'cp',value:searchmove==='g1f3'?-90:40}}
+  }}
+  assert.equal((await assessMove(engine,item)).verdict,'unclear')
+  assert.equal(calls,4)
+})
 function measured(scores,depth=12) {
-  return {async search(fen,{searchmove,ms}) {
+  return {async search(fen,{searchmove,nodes}) {
     const bestmove=searchmove??'e2e4'
     const value=scores[bestmove]
-    const cp=Array.isArray(value)?value[ms>200?1:0]:value
+    const cp=Array.isArray(value)?value[nodes>34000?1:0]:value
     return {bestmove,pv:[bestmove],score:cp===null?null:{type:'cp',value:cp},depth}
   }}
 }
@@ -326,10 +339,99 @@ test('No se guarda como reto una jugada que permite al rival reclamar la tercera
   // Isolate the draw-history filter from differences in search time.
   const engine={async search(fen,{searchmove}) {
     const bestmove=searchmove??'h2h3'
-    return {bestmove,pv:[bestmove],score:{type:'cp',value:bestmove==='e4d3'?0:400}}
+    return {bestmove,pv:[bestmove],depth:12,score:{type:'cp',value:bestmove==='e4d3'?0:400}}
   }}
   const game=await reviewGame(engine,{fen,moves:[...moves,'e4d3'],color:'w'})
   assert.deepEqual(game,[])
   const isolated=await reviewGame(engine,{fen:before,moves:['e4d3'],color:'w'})
   assert.equal(isolated.length,1)
+})
+
+test('A-01. Stockfish revisa los 40 turnos y vuelve a comprobar los tres peores, incluida 14.Dd5',async t=>{
+  const moves='e2e4 c7c5 b1c3 e7e5 f1c4 d7d5 e4d5 f8d6 g1f3 c8g4 e1g1 b8c6 d2d4 g4f3 c1h6 f3d1 c3d1 g8e7 d5c6 g7h6 d1c3 e5d4 c6b7 d4c3 b7a8q e8g8 a8d5 e7d5 c4d5 d6f4 d5b3 f4c7 b3d5 d8d5 b2c3 d5e4 a2a3 e4c2 f2f4 c2c3 f4f5 c3d4 f1f2 d4a1 f2f1 a1f1 g1f1 c7h2 f5f6 h2d6 f1e1 c5c4 g2g4 d6a3 e1d1 c4c3 d1e1 a7a5 e1d1 f8d8 d1c2 d8d3 c2d3 a5a4 d3d4 a3d6 d4d5 c3c2 d5d6 c2c1b d6d5 a4a3 d5c5 c1e3 c5d6 e3f4 d6d5 a3a2 d5c4 a2a1q'.split(' ')
+  const engine=nodeBudgetEngine(t)
+  const seen=[],confirmed=[],progress=[]
+  const game=await reviewGame({search(fen,opts) {
+    if(!opts.searchmove) {
+      const b=new Chess(fen)
+      for(const move of opts.moves) b.move(move)
+      const list=opts.ms<=100?seen:confirmed
+      list.push(b.fen())
+    }
+    return engine.search(fen,opts)
+  }},{moves,color:'w',onProgress:(...args)=>progress.push(args)})
+  const board=new Chess(),expected=[]
+  for(const uci of moves) {
+    if(board.turn()==='w') expected.push(board.fen())
+    board.move(uci)
+  }
+  assert.equal(expected.length,40)
+  assert.deepEqual(seen,expected)
+  assert.equal(confirmed.length,3)
+  assert.ok(confirmed.includes(expected[13]))
+  const queen=game.find(c=>c.ply===27)
+  assert.equal(queen.fen,expected[13])
+  assert.deepEqual(queen.punishment.slice(0,2),['a8d5','e7d5'])
+  assert.deepEqual(progress[0],[0,40,0])
+  assert.deepEqual(progress.at(-1),[40,40,0])
+  assert.deepEqual(progress.map(p=>p[0]),Array.from({length:41},(_,i)=>i))
+})
+
+test('Revisión. Contabiliza mates exactos, distingue datos insuficientes y admite cancelar desde el progreso',async()=>{
+  const fen='6k1/5ppp/8/8/8/3Q4/5PPP/4R1K1 w - - 0 1'
+  for(const played of ['h2h3','e1e8']) {
+    const progress=[]
+    await reviewGame(null,{fen,color:'w',moves:[played],onProgress:(...args)=>progress.push(args)})
+    assert.deepEqual(progress,[[0,1,0],[1,1,0]])
+  }
+  const progress=[]
+  const unreliable={async search(){return null}}
+  await reviewGame(unreliable,{moves:opening,color:'b',onProgress:(...args)=>progress.push(args)})
+  assert.deepEqual(progress.at(-1),[5,5,5])
+  const abort=new AbortController()
+  await assert.rejects(reviewGame(unreliable,{moves:opening,color:'b',signal:abort.signal,
+    onProgress(done){if(done===3) abort.abort()}
+  }),{name:'AbortError'})
+})
+
+test('M-02. A 100.000 nodos/s el error sigue contando y una búsqueda truncada no da puntos',async t=>{
+  const engine=nodeBudgetEngine(t),requests=[]
+  const slow={search(fen,opts) {
+    requests.push(opts)
+    return engine.search(fen,{...opts,nodes:Math.min(opts.nodes,opts.ms*100)})
+  }}
+  const fen='r1b1k2r/pppp2pp/5P2/2b5/1qB5/8/PPPN1QPP/R1B2RK1 b kq - 0 11'
+  const result=await assessMove(slow,{fen,played:'g7f6',answer:'c5f2'})
+  assert.equal(result.verdict,'worse')
+  assert.deepEqual(requests.map(r=>r.nodes),[34000,34000,66000,66000])
+  assert.ok(requests.every(r=>r.ms*100>=r.nodes))
+  assert.ok(requests.reduce((sum,r)=>sum+r.ms,0)<=4000)
+  const partial={async search(fen,{searchmove,nodes}) {
+    return {bestmove:searchmove,pv:[searchmove],depth:15,nodes:nodes-1,score:{type:'mate',value:3}}
+  }}
+  assert.equal((await assessMove(partial,{fen,played:'g7f6',answer:'c5f2'})).verdict,'unclear')
+})
+
+test('Comparar separa consecuencias y líneas, detecta una predicción de mate incompatible',async()=>{
+  const fen='r1b1k2r/pppp2pp/5P2/2b5/1qB5/8/PPPN1QPP/R1B2RK1 b kq - 0 11'
+  const engine={async search(fen,{searchmove,nodes}){
+    const ref=searchmove==='c5f2'
+    return {bestmove:searchmove,nodes,depth:16,score:{type:'cp',value:ref?128:-306},
+      pv:ref?['c5f2','f1f2','g7f6']:['g7f6','f1e1','e8d8','e1e3']}
+  }}
+  const r=await compareMoves(engine,{fen,played:'g7f6',answer:'c5f2'})
+  assert.match(r.simple,/gxf6.+jaque con Te1\+/)
+  assert.match(r.simple,/Axf2\+.+la dama/)
+  assert.doesNotMatch(r.simple,/Rd8|Te3|[+−-]\d|\d,\d/)
+  assert.match(r.detail,/gxf6 Te1\+ Rd8 Te3/)
+  assert.equal(r.detail,r.explanation)
+  const wrong={bestmove:'h2h3',depth:15,pv:['h2h3'],score:{type:'mate',value:1}}
+  assert.equal(structuredAnalysis(standard,wrong).score,null)
+  const start=fenAfter('e4','e5','Bc4','Nc6','Qh5','Nf6')
+  const personal=await compareMoves({async search(f,{searchmove}) {
+    return {...wrong,bestmove:searchmove,pv:[searchmove]}
+  }},{fen:start,played:'h2h3',answer:'h5f7',personal:true})
+  assert.match(personal.simple,/En la partida jugaste h3.+En el reto.+Dxf7#/)
+  assert.doesNotMatch(personal.simple,/ambas/)
+  assert.doesNotMatch(personal.detail,/mate en 1 para las blancas con h3/)
 })

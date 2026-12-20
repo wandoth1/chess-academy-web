@@ -1,38 +1,85 @@
 import { Chess } from './vendor/chess.js'
 import { automaticEnd, endings, key, lookup, names, sanEs } from './game.js'
+import { tr } from './language.js'
 
 const kingOf = (b, color) => b.findPiece({color,type:'k'})[0]
-const article = type => (type==='r' || type==='q' ? 'la ' : 'el ') + names[type]
-const at = (b, square) => article(b.get(square).type)+' de '+square
+const article = type => tr('qr'.includes(type)?'la ':'el ','the ') + names[type]
+const at = (b, square) => article(b.get(square).type)+tr(' de ',' on ')+square
 const upper = text => text[0].toUpperCase()+text.slice(1)
 const central = ['e4','d4','e5','d5']
+const victim = m => m.isEnPassant()?m.to[0]+m.from[1]:m.to
 
-// Siempre analizamos la posición anterior al intento. No cambiamos de turno
-// artificialmente. La FEN no basta para deducir una quíntuple repetición.
+// chess.js presupone que los derechos especiales de la FEN son coherentes
+// con sus piezas. No describir una torre o un peón inexistentes.
+function validRights(b,fen) {
+  // fen() ya simula la captura al paso. Primero hay que validar la FEN recibida.
+  const [,,rights='-',ep='-',half='0']=fen.trim().split(/\s+/)
+  const has=(s,color,type)=>b.get(s)?.color===color && b.get(s).type===type
+  for(const [color,rank,short,long] of [['w','1','K','Q'],['b','8','k','q']]) {
+    if((rights.includes(short)||rights.includes(long)) && !has('e'+rank,color,'k')) return false
+    if(rights.includes(short) && !has('h'+rank,color,'r')) return false
+    if(rights.includes(long) && !has('a'+rank,color,'r')) return false
+  }
+  if(ep==='-') return true
+  const [color,to,from]=b.turn()==='w'?['b','5','7']:['w','4','2']
+  return half==='0' && !b.get(ep) && has(ep[0]+to,color,'p') && !b.get(ep[0]+from)
+}
+
+// Siempre se simula el intento sobre su posición original y con el historial
+// real. La FEN por sí sola no acredita una quíntuple repetición.
 function position(fen, uci, {historyKeys}={}) {
-  if (typeof fen!=='string' || typeof uci!=='string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return
+  if (typeof fen!=='string') return
   let before
-  try { before = new Chess(fen) } catch { return }
-  const keys = historyKeys ?? [key(before)]
-  if (automaticEnd(before, keys)) return
-  const us = before.turn(), them = us==='w'?'b':'w'
-  const king = kingOf(before, them)
+  try {before=new Chess(fen)} catch {return}
+  if (!validRights(before,fen)) return
+  const keys=historyKeys==null || (Array.isArray(historyKeys)&& !historyKeys.length)?[key(before)]:historyKeys
+  if (!Array.isArray(keys) || keys.at(-1)!==key(before)) return
+  const us=before.turn(), them=us==='w'?'b':'w'
+  const king=kingOf(before,them)
   if (before.isAttacked(king,us)) return
-  const m = lookup(before,uci)
+  const terminal=automaticEnd(before,keys)
+  if (terminal) return {terminal}
+  if (typeof uci!=='string' || !/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) return
+  const m=lookup(before,uci)
   if (!m) return
-  const b = new Chess(m.after)
-  const trail = [...keys,key(b)]
-  const end = automaticEnd(b,trail)
-  const replies = end ? [] : b.moves()
-  const mate = replies.find(s => s.endsWith('#'))
+  const b=new Chess(m.after)
+  const trail=[...keys,key(b)]
+  const end=automaticEnd(b,trail)
+  const replies=end?[]:b.moves({verbose:true})
+  const mate=replies.find(r=>r.san.endsWith('#'))
   return {before,b,m,us,them,king,trail,end,replies,mate}
 }
 
-const warning = mate => 'El rival puede dar mate en una jugada con '+sanEs(mate)+'.'
+const warning = mate => tr('El rival puede dar mate en una jugada con ','Your opponent can give checkmate in one with ')+sanEs(mate.san)+'.'
 
 export function threatAfter(fen,uci,options) {
   const x = position(fen,uci,options)
   return x?.mate ? warning(x.mate) : null
+}
+
+// Solo se muestra una respuesta legal del rival al intento. No recibimos
+// ninguna solución ni buscamos cuál debería ser la jugada del alumno.
+export function wrongAttempt(fen,uci,options) {
+  const x=position(fen,uci,options)
+  if (!x?.replies?.length) return null
+  const {before,b,m,replies,mate,them}=x
+  const prefix=tr('Tras ','After ')+sanEs(m.san)+', '
+  const show=(r,text)=>({text:prefix+text,marks:[r.from,r.to]})
+  if (mate) return show(mate,warning(mate).replace(/^./,s=>s.toLowerCase()))
+  const check=b.inCheck()
+  const capture=replies.find(r=>r.captured && victim(r)===m.to)
+    ??(check ? replies.find(r=>r.captured) : replies.find(r=>r.captured &&
+      'qrbn'.includes(r.captured) && !before.attackers(r.to,them).includes(r.from)))
+  if (capture) {
+    const target=at(b,victim(capture)), move=sanEs(capture.san)
+    return show(capture,tr(
+      'el rival puede capturar '+(capture.isEnPassant()?'al paso ':'')+target+' con '+move+'.',
+      'your opponent can take '+target+(capture.isEnPassant()?' en passant':'')+' with '+move+'.'))
+  }
+  if (!check) return null
+  const r=replies.find(r=>r.piece!=='k')??replies[0]
+  if (r.piece==='k') return show(r,tr('el rey rival puede escapar a ','the opposing king can escape to ')+r.to+' ('+sanEs(r.san)+').')
+  return show(r,tr('el rival puede bloquear el jaque con ','your opponent can block the check with ')+sanEs(r.san)+'.')
 }
 
 // Casillas posteriores a "from" en la dirección de "towards", hasta el borde.
@@ -62,191 +109,282 @@ function pin(b,king,towards) {
   return {shield,attacker,line:path.slice(0,path.indexOf(attacker)+1)}
 }
 
-// El ataque a una pieza no demuestra por sí solo que pueda capturarse. En
-// jaques con pocos recursos comprobamos la captura tras cada respuesta rival.
+// Una captura prometida tras un jaque debe ser legal en todas las ramas,
+// incluidas las defensas que dan un jaque de vuelta o acaban la partida.
 function canAlwaysTake(x,from,target) {
   if (!x.b.inCheck() || !x.replies.length || x.replies.length>8) return false
-  return x.replies.every(san => {
-    const next = new Chess(x.b.fen())
-    next.move(san)
-    if (automaticEnd(next,[...x.trail,key(next)])) return false
+  return x.replies.every(r=>{
+    const next=new Chess(r.after)
+    if (r.from===target || automaticEnd(next,[...x.trail,key(next)])) return false
     return next.get(target)?.color===x.them && !!lookup(next,from+target)
   })
 }
 
 function tactic(x,show) {
-  const {before,b,m,us,them,king,replies} = x
-  const checkers = b.attackers(king,us)
-  const moved = b.get(m.to)
-  if (checkers.length===2 && replies.every(san=>san.startsWith('K'))) {
-    return show('Jaque doble desde '+checkers.join(' y ')+'. El rival tiene que mover el rey.',
-      '¿Cómo podrías dar jaque con dos piezas a la vez?',king)
+  const {before,b,m,us,them,king,replies}=x
+  const checkers=b.attackers(king,us)
+  const moved=b.get(m.to)
+  // El indicador lo determina el tablero, nunca el texto de una traducción.
+  const motif=(...args)=>({...show(...args),tactic:true})
+  if (checkers.length===2 && replies.every(r=>r.piece==='k')) {
+    const [a,c]=checkers.map(s=>at(b,s))
+    return motif(tr('Jaque doble. '+upper(a)+' y '+c+' dan jaque a la vez. El rival tiene que mover el rey.',
+      'Double check. '+upper(a)+' and '+c+' both give check. The king has to move.'),
+      tr('¿Cómo podrías dar jaque con dos piezas a la vez?','How could you give check with two pieces at once?'),king)
   }
-  // Una captura aparentemente defendida. Exigimos un rayo concreto y que
-  // la recaptura apartase de ese rayo a la pieza que protege a su propio rey.
   if (m.captured && !m.isEnPassant()) {
     for (const defender of b.attackers(m.to,them)) {
-      const p = pin(b,king,defender)
+      const p=pin(b,king,defender)
       if (p?.shield!==defender || p.line.includes(m.to) ||
-          b.moves({square:defender,verbose:true}).some(r=>r.to===m.to)) continue
-      return show('Clavada absoluta. Si '+at(b,defender)+' capturara en '+m.to+
+          replies.some(r=>r.from===defender && r.to===m.to)) continue
+      return motif(tr('Clavada absoluta. Si '+at(b,defender)+' capturara en '+m.to+
         ', dejaría a su rey en jaque por '+at(b,p.attacker)+'.',
-        '¿Qué defensor no puede apartarse de la línea que protege a su rey?',king,defender,p.attacker)
+        'Absolute pin. If '+at(b,defender)+' took on '+m.to+', '+at(b,p.attacker)+' would give check.'),
+        tr('¿Qué defensor no puede apartarse de la línea que protege a su rey?',
+          'Which defender has to stay in line with its king?'),king,defender,p.attacker)
     }
   }
   if ('brq'.includes(moved.type) && !checkers.length) {
-    const p = pin(b,king,m.to)
+    const p=pin(b,king,m.to)
     if (p?.attacker===m.to) {
-      return show('Clavada absoluta. '+upper(at(b,p.shield))+' no puede salir de la línea entre '+m.to+
-        ' y su rey de '+king+'.',
-        '¿Puedes alinear una pieza de largo alcance con el rey y una pieza rival interpuesta?',p.shield,king)
+      return motif(tr('Clavada absoluta. '+upper(at(b,p.shield))+' no puede salir de la línea entre '+m.to+
+        ' y su rey de '+king+'.','Absolute pin. '+upper(at(b,p.shield))+' cannot move off the line between '+m.to+
+        ' and its king on '+king+'.'),
+        tr('¿Puedes alinear una pieza de largo alcance con el rey y una pieza rival interpuesta?',
+          'Can you line up a long-range piece with the king and a defender in between?'),p.shield,king)
     }
   }
 
-  const targets = b.board().flat().filter(p => p?.color===them && 'qrbn'.includes(p.type))
-  const ours = kingOf(b,us)
+  const targets=b.board().flat().filter(p=>p?.color===them && 'qrbn'.includes(p.type))
+    .sort((a,b)=>'qrbn'.indexOf(a.type)-'qrbn'.indexOf(b.type))
+  const ours=kingOf(b,us)
   // Una descubierta debe haber abierto un rayo real al vaciar el origen.
   for (const target of [king,...targets.map(t=>t.square)]) {
     for (const source of b.attackers(target,us)) {
       if (source===m.to || !'brq'.includes(b.get(source).type) ||
           before.get(source)?.type!==b.get(source).type) continue
-      const path = ray(source,target)
+      const path=ray(source,target)
       if (!path.slice(0,path.indexOf(target)).includes(m.from)) continue
       if (target!==king && pin(b,ours,source)?.shield===source) continue
-      const note = target===king ? 'Jaque a la descubierta. ' : 'Ataque a la descubierta. '
-      return show(note+'Al quedar libre '+m.from+', '+at(b,source)+' apunta a la casilla '+target+'.',
-        '¿Qué pieza puedes apartar para despejar el camino a otra de tu color?',source,target)
+      const type=target===king?tr('Jaque a la descubierta. ','Discovered check. '):tr('Ataque a la descubierta. ','Discovered attack. ')
+      const effect=target===king?tr(' da jaque.',' gives check.'):tr(' ataca '+('a '+at(b,target)).replace(/^a el /,'al ')+'.',' attacks '+at(b,target)+'.')
+      return motif(type+tr('Al quedar libre '+m.from+', ','With '+m.from+' clear, ')+at(b,source)+effect,
+        tr('¿Qué pieza puedes apartar para despejar el camino a otra de tu color?',
+          'Which piece could move out of the way to open a line for another piece?'),source,target)
+    }
+  }
+  if (checkers.includes(m.to) && 'brq'.includes(moved.type)) {
+    const beyond=ray(m.to,king)
+    const target=beyond.slice(beyond.indexOf(king)+1).find(s=>b.get(s))
+    if (targets.some(p=>p.square===target) && canAlwaysTake(x,m.to,target)) {
+      return motif(tr('Enfilada. Tras cualquier respuesta al jaque, '+at(b,m.to)+' puede capturar '+at(b,target)+'.',
+        'Skewer. After any reply to the check, '+at(b,m.to)+' can take '+at(b,target)+'.'),
+        tr('¿Qué pieza está detrás del rey si das jaque a lo largo de la misma línea?',
+          'If you give check along a line, which piece is behind the king?'),king,target)
     }
   }
 
-  if (checkers.includes(m.to) && 'brq'.includes(moved.type)) {
-    const beyond = ray(m.to,king)
-    const target = beyond.slice(beyond.indexOf(king)+1).find(s=>b.get(s))
-    if (targets.some(p=>p.square===target) && canAlwaysTake(x,m.to,target)) {
-      return show('Enfilada. Tras cualquier respuesta al jaque, '+at(b,m.to)+' puede capturar '+at(b,target)+'.',
-        '¿Qué pieza está detrás del rey si das jaque a lo largo de la misma línea?',king,target)
-    }
-  }
-  const attacked = targets.filter(t => b.attackers(t.square,us).includes(m.to))
+  const attacked=targets.filter(t=>b.attackers(t.square,us).includes(m.to))
   if (checkers.includes(m.to)) {
-    const other = attacked.find(t=>canAlwaysTake(x,m.to,t.square))
+    const other=attacked.find(t=>canAlwaysTake(x,m.to,t.square))
     if (other) {
-      return show((moved.type==='n'?'Horquilla. ':'Ataque doble. ')+upper(at(b,m.to))+
-        ' da jaque y puede capturar '+at(b,other.square)+' tras cualquier defensa.',
-        '¿Puedes dar jaque y atacar otra pieza rival con la misma jugada?',king,other.square)
+      const name=moved.type==='n'?tr('Horquilla. ','Fork. '):tr('Ataque doble. ','Double attack. ')
+      return motif(name+upper(at(b,m.to))+tr(' da jaque y puede capturar '+at(b,other.square)+' tras cualquier defensa.',
+        ' gives check and can take '+at(b,other.square)+' after any reply.'),
+        tr('¿Puedes dar jaque y atacar otra pieza rival con la misma jugada?',
+          'Can you give check and attack another piece with the same move?'),king,other.square)
     }
   } else if (attacked.length>=2 && 'np'.includes(moved.type) &&
       !b.isAttacked(m.to,them) && pin(b,ours,m.to)?.shield!==m.to) {
-    const [a,c] = attacked
-    return show('Horquilla. '+upper(at(b,m.to))+' ataca a la vez '+at(b,a.square)+' y '+at(b,c.square)+'.',
-      '¿Qué dos piezas rivales puedes atacar a la vez con una sola pieza?',a.square,c.square)
+    const [a,c]=attacked
+    return motif(tr('Horquilla. '+upper(at(b,m.to))+' ataca a la vez '+at(b,a.square)+' y '+at(b,c.square)+'.',
+      'Fork. '+upper(at(b,m.to))+' attacks both '+at(b,a.square)+' and '+at(b,c.square)+'.'),
+      tr('¿Qué dos piezas rivales puedes atacar a la vez con una sola pieza?',
+        'Which two opposing pieces could one piece attack at the same time?'),a.square,c.square)
   }
   if (checkers.length) {
-    let detail = 'Compara las '+replies.length+' respuestas legales al jaque.'
+    let detail=tr('Compara las '+replies.length+' respuestas legales al jaque.','Compare the '+replies.length+' legal replies to the check.')
     if (replies.length===1) {
-      const answer = new Chess(b.fen()).move(replies[0])
-      detail = answer.piece==='k' ? 'El rey solo puede ir a '+answer.to+'.' :
-        answer.captured ? 'La única defensa es capturar en '+answer.to+'.' :
-        'El rival solo puede bloquear el jaque en '+answer.to+'.'
+      const answer=replies[0]
+      detail=(answer.piece==='k'?tr('El rey solo puede ir a ','The king can only move to '):
+        answer.captured?tr('La única defensa es capturar en ','The only defense is to capture on '):
+        tr('El rival solo puede bloquear el jaque en ','The only defense is to block the check on '))+answer.to+'.'
     }
-    return show(detail,
-      '¿Qué jaques puedes dar y qué respuestas tendría el rival?',king)
+    return {...show(detail,tr('¿Qué jaques puedes dar y qué respuestas tendría el rival?',
+      'Which checks could you give, and how could your opponent respond?'),king),extra:replies.length===1}
   }
 }
 
-// Para una jugada tranquila comprobamos qué ataque empieza o termina. Solo
-// afirmamos algo del tablero actual, nunca que se vaya a ganar la pieza.
+// Se informa de cambios comprobables en el tablero. Una casilla atacada
+// geométricamente no demuestra que la captura sea legal.
 function quiet(x,show) {
-  const {before,b,m,us,them,replies} = x
-  const king = kingOf(b,us)
+  const {before,b,m,us,them,replies,trail}=x
+  const king=kingOf(b,us)
+  const subject=at(before,m.from)
+  const pieces=b.board().flat().filter(p=>p && p.square!==m.to)
+  const friends=pieces.filter(p=>p.color===us && p.type!=='k')
+  const controls=sq=>b.attackers(sq,us).includes(m.to) && !before.attackers(sq,us).includes(m.from)
+  const pinned=pin(b,king,m.to)?.shield===m.to
+  const targets=pieces.filter(p=>p.color===them && controls(p.square))
+  const target=[...'qrbnp'].map(t=>targets.find(p=>p.type===t)).find(Boolean)
+  const source=before.attackers(m.from,them)[0]
+  const retreat=source && !b.isAttacked(m.to,them) && !replies.some(r=>r.isEnPassant() && victim(r)===m.to)
+  const center=central.filter(s=>s!==m.from && controls(s)).slice(0,2).sort().join(tr(' y ',' and '))
+  const opening=pieces.filter(p=>'qbrn'.includes(p.type)).length>=6
+  const lesson=(text,question,...marks)=>({...show(upper(text),question,...marks),effect:text})
+
+  if (retreat && m.piece!=='p') {
+    const attacker=at(before,source)
+    return lesson(tr(subject+' se aparta del ataque '+('de '+attacker).replace(/^de el /,'del ')+'.',
+      subject+' moves out of the attack from '+attacker+'.'),
+      tr('¿Qué pieza está bajo ataque y adónde puedes retirarla?',
+        'Which piece is under attack, and where could it retreat?'),source)
+  }
+
+  for (const p of friends) {
+    const from=before.attackers(p.square,them).find(s=>!b.attackers(p.square,them).includes(s))
+    if (from) {
+      const attacker=at(b,from)
+      return lesson(tr(subject+' corta el ataque '+('de '+attacker).replace(/^de el /,'del ')+' sobre '+p.square+'.',
+        subject+' blocks the attack from '+attacker+' on '+p.square+'.'),
+        tr('¿Cómo podrías interrumpir la línea de ataque '+('de '+attacker).replace(/^de el /,'del ')+'?',
+          'How could you block the attack from '+attacker+'?'),from,p.square)
+    }
+  }
+
+  if (!pinned && target && target.type!=='p') {
+    const other=at(b,target.square)
+    const advance=m.piece==='p'
+    return lesson(tr(subject+(advance?' avanza y ataca ':' ataca ')+('a '+other).replace(/^a el /,'al ')+'.',
+      subject+(advance?' advances and attacks ':' attacks ')+other+'.'),
+      tr('¿Cómo podrías atacar '+('a '+other).replace(/^a el /,'al ')+'?', 'How could you attack '+other+'?'),target.square)
+  }
+
   if (m.piece==='p' && b.attackers(m.from,us).includes(king)) {
-    for (const check of replies.filter(s=>s.endsWith('+'))) {
-      const next = new Chess(b.fen())
-      next.move(check)
-      const escape = lookup(next,king+m.from)
+    for (const check of replies.filter(r=>r.san.endsWith('+'))) {
+      const next=new Chess(check.after)
+      if (automaticEnd(next,[...trail,key(next)])) continue
+      const escape=lookup(next,king+m.from)
       if (escape) {
-        return show('Si el rival da jaque con '+sanEs(check)+', puedes responder '+sanEs(escape.san)+
+        const note=tr('Si el rival da jaque con '+sanEs(check.san)+', puedes responder '+sanEs(escape.san)+
           '. La casilla '+m.from+' acaba de quedar libre.',
-          '¿Qué salida puedes abrir para tu rey si el rival da jaque?',king)
+          'If your opponent plays '+sanEs(check.san)+', you can answer with '+sanEs(escape.san)+'. The move has just cleared '+m.from+'.')
+        return {...show(note,tr('¿Qué salida puedes abrir para tu rey si el rival da jaque?',
+          'How could you make an escape square for your king in case of check?'),king),extra:true,
+          effect:tr(subject+' deja libre '+m.from+' como posible salida para el rey.',
+            subject+' frees '+m.from+' as a possible escape square for the king.')}
       }
     }
   }
-  for (const p of b.board().flat()) {
-    if (!p || p.square===m.to) continue
-    if (p.color===us) {
-      const source = before.attackers(p.square,them).find(s=>
-        'brq'.includes(before.get(s).type) && !b.attackers(p.square,them).includes(s))
-      if (source) {
-        return show(upper(at(b,m.to))+' corta la línea de '+at(b,source)+' hacia '+p.square+'.',
-          '¿Cómo podrías interrumpir la línea de ataque de '+at(b,source)+'?',source,p.square)
-      }
-    } else if (b.attackers(p.square,us).includes(m.to) &&
-        !before.attackers(p.square,us).includes(m.from) && pin(b,king,m.to)?.shield!==m.to) {
-      return show('Desde '+m.to+', '+article(m.piece)+' apunta a la casilla '+p.square+'. ¿Cómo podría responder el rival?',
-        '¿Qué pieza tuya podría atacar '+at(b,p.square)+'?',p.square)
+  if (!pinned) {
+    const supported=friends.find(p=>controls(p.square) && b.isAttacked(p.square,them))
+    if (supported) {
+      return lesson(tr(subject+' protege '+at(b,supported.square)+', que está bajo ataque.',
+        subject+' defends '+at(b,supported.square)+', which is under attack.'),
+        tr('¿Qué pieza bajo ataque necesita apoyo?', 'Which piece under attack could use some support?'),supported.square)
     }
   }
-  if (central.includes(m.to)) return show('La pieza ocupa '+m.to+', una de las cuatro casillas centrales.',
-    '¿Qué pieza puedes llevar a una de las cuatro casillas centrales?')
+
+  if (!pinned && target && !(opening && m.piece==='p' && center)) {
+    const other=at(b,target.square)
+    return lesson(tr(subject+' ataca '+('a '+other).replace(/^a el /,'al ')+'.',subject+' attacks '+other+'.'),
+      tr('¿Cómo podrías atacar '+('a '+other).replace(/^a el /,'al ')+'?', 'How could you attack '+other+'?'),target.square)
+  }
+  if (retreat) {
+    return lesson(tr(subject+' se aparta del ataque desde '+source+'.', subject+' moves out of the attack from '+source+'.'),
+      tr('¿Qué peón está bajo ataque?', 'Which pawn is under attack?'),source)
+  }
+  if (!opening) return
+  const question=tr('¿Qué pieza puedes usar para controlar el centro?', 'Which piece could help you control the center?')
+  if (center) {
+    const effect=tr(subject+(m.piece==='p'?' disputa el centro y controla ':' controla ')+center+'.',
+      subject+(m.piece==='p'?' challenges for the center by controlling ':' controls ')+center+'.')
+    const note=central.includes(m.to)?tr('Ocupa '+m.to+', una de las cuatro casillas centrales.',
+      'It occupies '+m.to+', one of the four central squares.'):upper(effect)
+    return {...show(note,question),effect}
+  }
+  if (central.includes(m.to)) return lesson(tr(subject+' ocupa el centro.',subject+' takes a central square.'),question)
 }
 
 function explain(x) {
-  const {before,b,m,us,them,king,end,mate,replies} = x
-  // La pregunta no da la jugada. Solo resalta objetivos o piezas de apoyo.
-  const show = (note,text,...squares) => ({
-    note,question:{text,squares:squares.filter(s => s!==m.from && s!==m.to)}
+  const {before,b,m,us,them,king,end,mate,replies}=x
+  const show=(note,text,...squares)=>({
+    note,question:{text,squares:squares.filter(s=>s!==m.from && s!==m.to)}
   })
-  if (mate) return show(warning(mate),'¿Qué jaque decisivo podría dar el rival después de esa idea?',kingOf(before,us))
+  if (mate) return show(warning(mate),tr('¿Qué jaque decisivo podría dar el rival después de esa idea?',
+    'What decisive check could your opponent give after that move?'),kingOf(before,us))
   if (end==='checkmate') {
-    const checker = b.attackers(king,us)[0]
-    const support = b.attackers(checker,us)[0]
-    const adjacent = b.attackers(checker,them).includes(king)
-    const detail = support && adjacent ?
-      upper(at(b,support))+' protege '+checker+'. El rey rival no puede capturar allí.' :
-      'El rey no puede escapar y ninguna otra jugada resuelve el jaque.'
-    return show(detail,
-      '¿Qué jaque deja al rey sin escapatoria y no se puede bloquear ni neutralizar con una captura?',king)
+    const checker=b.attackers(king,us)[0]
+    const support=b.attackers(checker,us)[0]
+    const adjacent=b.attackers(checker,them).includes(king)
+    const detail=support && adjacent ?
+      upper(at(b,support))+tr(' protege '+checker+'. El rey rival no puede capturar allí.',
+        ' guards '+checker+'. The opposing king cannot capture there.') :
+      tr('El rey no puede escapar y ninguna otra jugada resuelve el jaque.',
+        'The king cannot escape and no other move gets it out of check.')
+    return show(detail,tr('¿Qué jaque deja al rey sin escapatoria y no se puede bloquear ni neutralizar con una captura?',
+      'Which check leaves the king no escape and cannot be blocked or stopped by a capture?'),king)
   }
-  if (end) return show(endings[end],
-    end==='stalemate'?'¿Qué ocurre si el rival no está en jaque y no tiene ninguna jugada legal?':
-      '¿Qué regla de tablas conviene comprobar en esta posición?',king)
+  if (end) return show(endings[end],end==='stalemate'?
+    tr('¿Qué ocurre si el rival no está en jaque y no tiene ninguna jugada legal?',
+      'What happens if your opponent has no legal move and is not in check?'):
+    tr('¿Qué regla de tablas conviene comprobar en esta posición?', 'Which draw rule should you check here?'),king)
 
-  const result = tactic(x,show)
+  const result=tactic(x,show)
   if (result) return result
   if (m.promotion) {
-    const alternatives = before.moves({square:m.from,verbose:true}).filter(v=>v.to===m.to && v.promotion!==m.promotion)
-    const draw = alternatives.find(v=>new Chess(v.after).isStalemate())
-    if (draw) return show('Coronar en '+names[draw.promotion]+' habría ahogado al rival. Con '+names[m.promotion]+' aún puede mover.',
-      'Antes de coronar, ¿qué pieza dejaría al rey rival sin jugadas y sin jaque?',king)
-    return show('El peón se convierte en '+names[m.promotion]+'. Ahora se mueve como esa pieza.',
-      'Si un peón llega al otro extremo, ¿qué diferencia haría cada promoción?',king)
+    const alternatives=before.moves({square:m.from,verbose:true}).filter(v=>v.to===m.to && v.promotion!==m.promotion)
+    const draw=alternatives.find(v=>new Chess(v.after).isStalemate())
+    if (draw) return show(tr('Coronar en '+names[draw.promotion]+' habría ahogado al rival. Con '+names[m.promotion]+' aún puede mover.',
+      'Promoting to a '+names[draw.promotion]+' would have caused stalemate. After promotion to a '+names[m.promotion]+', your opponent still has a move.'),
+      tr('Antes de coronar, ¿qué pieza dejaría al rey rival sin jugadas y sin jaque?', 'Which promotion would cause stalemate?'),king)
+    return show(tr('El peón se convierte en '+names[m.promotion]+'. Ahora se mueve como esa pieza.',
+      'The pawn becomes a '+names[m.promotion]+' and now moves like one.'),
+      tr('Si un peón llega al otro extremo, ¿qué diferencia haría cada promoción?',
+        'When a pawn reaches the last rank, how would each promotion change the position?'),king)
   }
-  if (m.isEnPassant()) return show('La oportunidad de capturar al paso solo dura un turno.',
-    '¿Qué peón rival acaba de avanzar dos casillas y podría capturarse al paso?',m.to[0]+m.from[1])
+  if (m.isEnPassant()) return show(tr('La oportunidad de capturar al paso solo dura un turno.',
+    'The chance to capture en passant lasts just one turn.'),
+    tr('¿Qué peón rival acaba de avanzar dos casillas y podría capturarse al paso?',
+      'Which enemy pawn just advanced two squares and could be taken en passant?'),victim(m))
   if (m.isKingsideCastle() || m.isQueensideCastle()) {
-    return show('El rey ha recorrido dos casillas sin pasar por ninguna casilla atacada.',
-      '¿Qué jugada de rey también pone una torre en movimiento?')
+    return show(tr('El rey ha recorrido dos casillas sin pasar por ninguna casilla atacada.',
+      'The king moved two squares without crossing an attacked square.'),
+      tr('¿Qué jugada de rey también pone una torre en movimiento?', 'Which king move also moves a rook?'))
   }
   if (m.captured) {
-    const recapture = replies.find(s=>s.includes('x'+m.to))
-    if (recapture) return show('El rival puede recapturar con '+sanEs(recapture)+'. Cuenta las piezas que salen del tablero en ese cambio.',
-      'Si capturas, ¿qué pieza rival puede recapturar? ¿Qué material quedaría después?')
-    const defended = before.isAttacked(m.to,them)
-    const detail = defended ? 'Tras la captura' : upper(article(m.captured))+' de '+m.to+' estaba sin defensa y'
-    return show(detail+' no hay recaptura legal en '+m.to+'.',
-      '¿Qué captura puedes hacer sin que el rival pueda recapturar en la misma casilla?')
+    const recapture=replies.find(r=>r.captured && r.to===m.to)
+    if (recapture) return {...show(tr('El rival puede recapturar con '+sanEs(recapture.san)+'. Cuenta las piezas que salen del tablero en ese cambio.',
+      'Your opponent can take back with '+sanEs(recapture.san)+'. Count the pieces that come off the board in this exchange.'),
+      tr('Si capturas, ¿qué pieza rival puede recapturar? ¿Qué material quedaría después?',
+        'If you capture, which piece can take back? What material would be left?')),extra:true}
+    const defended=before.isAttacked(m.to,them)
+    const detail=defended?tr('Tras la captura','After the capture,'):
+      upper(at(before,m.to))+tr(' estaba sin defensa y',' was undefended and')
+    return show(detail+tr(' no hay recaptura legal en ',' there is no legal recapture on ')+m.to+'.',
+      tr('¿Qué captura puedes hacer sin que el rival pueda recapturar en la misma casilla?',
+        'Which capture leaves your opponent unable to take back on the same square?'))
   }
-  if (before.inCheck()) return show('El jaque queda resuelto. El rey de '+kingOf(b,us)+' ya no está bajo ataque.',
-    '¿Puedes mover el rey, cubrir la línea del jaque o capturar al atacante?',kingOf(before,us))
-  return quiet(x,show) || show('', 'Compara dos jugadas. ¿Qué jaques, capturas o amenazas tendría el rival tras cada una?')
+  if (before.inCheck()) return show(tr('El jaque queda resuelto. El rey de '+kingOf(b,us)+' ya no está bajo ataque.',
+    'The king on '+kingOf(b,us)+' is out of check.'),
+    tr('¿Puedes mover el rey, cubrir la línea del jaque o capturar al atacante?',
+      'Could you move the king, block the check or take the attacker?'),kingOf(before,us))
+  return quiet(x,show) || show('',tr('Compara dos jugadas. ¿Qué jaques, capturas o amenazas tendría el rival tras cada una?',
+    'Compare two moves. What checks, captures or threats could your opponent play after each one?'))
+}
+
+// Compartimos las jugadas ya comprobadas para que ambas capas expliquen la
+// misma posición y no necesiten volver a generar todas las respuestas.
+export function inspectMove(fen,uci,options) {
+  const x=position(fen,uci,options)
+  return x?.m?{...x,...explain(x)}:x
 }
 
 export function guidedQuestion(fen,uci,options) {
-  const x = position(fen,uci,options)
-  return x ? explain(x).question : {text:'¿Qué jugadas legales tienes en esta posición?',squares:[]}
+  return inspectMove(fen,uci,options)?.question ??
+    {text:tr('¿Qué jugadas legales tienes en esta posición?', 'What legal moves do you have in this position?'),squares:[]}
 }
 
 export function teachingNote(fen,uci,options) {
-  const x = position(fen,uci,options)
-  return x ? explain(x).note : ''
+  return inspectMove(fen,uci,options)?.note ?? ''
 }

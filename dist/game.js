@@ -129,23 +129,24 @@ export function boardView(state,locked) {
     ply:state.moves.length,recent:state.moves.slice(-2)}
 }
 export function describeLine(b,result,{locale=language}={}) {
+  const say=(es,en)=>locale==='en'?en:es
   const board = new Chess(b.fen())
   const line = result.pv.slice(0,5).map(uci=>{
     const m=lookup(board,uci)
-    if (!m) throw Error(tr('Variante inválida','Invalid line'))
+    if (!m) throw Error(say('Variante inválida','Invalid line'))
     const san = board.move(m).san
     return sanEs(san,locale)
   })
-  if (!line.length) throw Error(tr('Sin variante','No line'))
+  if (!line.length) throw Error(say('Sin variante','No line'))
   const s = result.score
   let evaluation = ''
   if (s && s.type==='cp') {
     const v = (b.turn()==='w'?1:-1)*s.value/100
-    evaluation = tr(' Evaluación para blancas ',' Evaluation for White ')+(v>0?'+':'')+v.toFixed(2).replace('.',tr(',','.'))+'.'
+    evaluation = say(' Evaluación para blancas ',' Evaluation for White ')+(v>0?'+':'')+v.toFixed(2).replace('.',say(',','.'))+'.'
   } else if (s && s.type==='mate' && s.value!==0) {
     const good = s.value>0 ? b.turn() : (b.turn()==='w'?'b':'w')
-    evaluation = tr(' El motor anuncia mate en '+Math.abs(s.value)+' para las ',
-      ' The engine reports mate in '+Math.abs(s.value)+' for ')+sides[good]+'.'
+    evaluation = say(' El motor anuncia mate en '+Math.abs(s.value)+' para las '+(good==='w'?'blancas':'negras'),
+      ' The engine reports mate in '+Math.abs(s.value)+' for '+(good==='w'?'White':'Black'))+'.'
   }
-  return tr('Stockfish sugiere ','Stockfish suggests ')+line.join(' ')+'.'+evaluation
+  return say('Stockfish sugiere ','Stockfish suggests ')+line.join(' ')+'.'+evaluation
 }

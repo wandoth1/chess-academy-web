@@ -24,7 +24,7 @@ function layers(fen,move,continuation=[],score,keys) {
   else assert.equal(out.score,null)
   assert(out.simple.includes(sanEs(best.san)),out.simple)
   assert.equal(typeof out.detail,'string')
-  assert.doesNotMatch(out.simple,/stockfish|valoraci|estim|\bcp\b|\bpv\b|variante|profundidad|continuación|[+-]\d|\d,\d|horquilla|clavada|enfilada/i)
+  assert.doesNotMatch(out.simple,/stockfish|valoraci|estim|\bcp\b|\bpv\b|variante|profundidad|continuación|[+-]\d|\d,\d/i)
   assert.doesNotMatch(out.simple+out.detail,/undefined|null|NaN|\uFFFD|\bde el\b|\ba el\b|controla \./)
   return out
 }
@@ -41,11 +41,11 @@ test('Tras 1.e4 el motivo coincide con la sugerencia real y deja las respuestas 
   for(const m of new Chess(e4).moves({verbose:true})) layers(e4,m.lan)
 })
 
-test('Un peón que cruza el centro apunta a casillas más avanzadas de ambos lados',()=>{
+test('Un peón que cruza el centro descubre el ataque de su alfil o ataca una dama',()=>{
   const white='r3k2r/1b1p1ppp/4pn2/p1q5/1pP1P3/1P3B2/P2N1PPP/R2Q1RK1 w kq - 2 15'
   const black='1kr5/qpr2p1p/p1n1p1pP/2PpP3/1P6/P1R1Q3/4BPP1/1KR5 b - - 0 27'
-  assert.match(layers(white,'e4e5').simple,/e5.*controla d6 y f6/)
-  assert.match(layers(black,'d5d4').simple,/d4.*controla c3 y e3/)
+  assert.match(layers(white,'e4e5').simple,/e5.*descubierta.*e4.*alfil de f3.*alfil de b7/)
+  assert.match(layers(black,'d5d4').simple,/d4.*peón de d5.*ataca.*dama de e3/)
 })
 
 test('Un análisis del Stockfish WASM local usa la jugada del motor y respeta su signo',async t=>{
@@ -86,8 +86,8 @@ test('Capturas, recapturas, pieza clavada y rey que toma sin entrar en jaque',()
   assert.doesNotMatch(capture.simple,/Dxd5/)
   assert.match(capture.detail,/exd5 Dxd5/)
   const pinned=layers(fen('clavada'),'d1d5')
-  assert.match(pinned.simple,/Txd5.*no puede capturar esa torre/)
-  assert.match(pinned.detail,/Clavada.*caballo de e7.*rey en jaque/)
+  assert.match(pinned.simple,/Txd5.*Clavada.*caballo de e7.*rey en jaque/)
+  assert.doesNotMatch(pinned.detail,/Clavada/)
   const king=layers(fen('rey'),'e4d3')
   assert.match(king.simple,/rey captura.*sin entrar en jaque/)
   assert.doesNotMatch(king.simple,/capturar (?:el|ese) rey/)
@@ -98,11 +98,13 @@ test('Distingue dar jaque, descubrirlo, bloquearlo y dar mate sin confundir la p
   const fork=layers(fen('doble'),'d5c7',['e8d7','c7a6'])
   assert.match(fork.simple,/Cc7\+.*jaque.*dama de a6/)
   assert.doesNotMatch(fork.simple,/Rd7|Cxa6/)
-  assert.match(fork.detail,/Cc7\+ Rd7 Cxa6.*Horquilla/)
+  assert.match(fork.simple,/Horquilla/)
+  assert.match(fork.detail,/Cc7\+ Rd7 Cxa6/)
+  assert.doesNotMatch(fork.detail,/Horquilla/)
   assert.match(layers(fen('bloqueo'),'f2f1').simple,/Tf1.*interpone.*a1.*h1/)
   assert.match(layers(fen('evitar-jaque'),'e1d1').simple,/Rd1.*resuelve el jaque/)
   const double='3k4/8/8/8/8/8/3B4/3R2K1 w - - 0 1'
-  assert.match(layers(double,'d2g5').simple,/Ag5\+.*jaque.*alfil de g5.*torre de d1/)
+  assert.match(layers(double,'d2g5').simple,/Ag5\+.*Jaque doble.*alfil de g5.*torre de d1/)
   assert.match(layers(double,'d2e3').simple,/Ae3\+.*torre de d1 da jaque/)
   const pastor=layers(fen('pastor'),'h5f7',[],mate(1))
   assert.match(pastor.simple,/Dxf7#.*mate.*alfil de c4 protege f7/)

@@ -8,6 +8,31 @@
 .study-actions .inline { margin:0 }
 .block .inline {align-self:flex-start}
 .content .analysis { overflow-wrap:anywhere; margin:.75rem 0 0 }
+.puzzle-source { color:var(--grass); text-decoration:underline; text-underline-offset:.2em; padding-block:.3rem }
+.puzzle-source:hover { text-decoration-thickness:2px }
+.review-result {
+  color:var(--forest);
+  margin-top:.8rem;
+  padding:.8rem .95rem;
+  background:var(--mint);
+  border-radius:.82rem;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.review-result p:first-child {
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) max-content;
+  align-items:center;
+  gap:.25rem .4rem;
+  font-size:.94rem;
+  font-weight:650;
+}
+.review-result strong { margin-left:auto; font-variant-numeric:tabular-nums }
+.review-result p+p { margin-top:.3rem; text-wrap:pretty; font-size:.94rem }
+.review-result .primary { width:100%; margin-top:.65rem; min-height:2.8rem; padding:.6rem }
+.gallery-mode .review-result button:focus-visible,.gallery-mode .puzzle-source:focus-visible { outline-color:#ffda8b }
+.game:has(.review-result) .actions > :first-child { flex:1 }
+.game:has(.review-result) .actions { padding-top:.9rem }
 .content.game small { color:var(--muted); margin-top:.5rem }
 .explain h3 { margin:.25rem 0 0; color:var(--forest); font:600 1.28rem var(--serif) }
 .explain .study-actions {margin:0}

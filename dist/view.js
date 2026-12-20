@@ -6,7 +6,8 @@ import {enableAudio,moveSound} from './sound.js'
 import {dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
-import {advancedAnalysis,analysisKey,trainingToday} from './study-view.js'
+import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,puzzleSource,reviewOutcome,trainingToday} from './study-view.js'
+import {tr,themeLabel} from './language.js'
 
 // The controller owns all game state. The view handles focus, dialogs and the trainer panel.
 const byId = id => document.getElementById(id)
@@ -63,28 +64,43 @@ const liveNotice = n => n?.text ? `<p class="notice ${n.type}">${icon(n.type==='
 const select = (name,label,options) => `<label class="select"><span class="sr">${label}</span><select name="${name}" aria-label="${label}">${options}</select>${icon('chevron')}</label>`
 function update(id,html) {
   const box=byId(id)
-  const analysis=id==='panel'?analysisKey(state):null
-  if (box._rendered===html && box._analysisKey===analysis) return
+  const keys=id==='panel'?{
+    '.analysis-detail:not(.comparison-detail)':analysisKey(state),
+    '.comparison-detail':comparisonKey(state)
+  }:{}
+  const unchanged=selector=>keys[selector]===box._detailKeys?.[selector]
+  if (box._rendered===html && Object.keys(keys).every(unchanged)) return
   const active = document.activeElement
-  const detail=analysis&&box._analysisKey===analysis?box.querySelector('.analysis-detail'):null
-  const summaryFocused=detail?.querySelector('summary')===active
-  const previous = box.contains(active) && active.closest('[data-action],[data-ui],[data-ply],select')
+  // A solved puzzle may have a comparison and a position analysis together.
+  // Each disclosure keeps its own open state and keyboard focus.
+  const keep=[]
+  for(const selector of Object.keys(keys)) {
+    if(!keys[selector]||!unchanged(selector)) continue
+    const detail=box.querySelector(selector)
+    if(detail) keep.push({selector,open:detail.open,focused:detail.querySelector('summary')===active})
+  }
+  const previous = box.contains(active) && active.closest('[data-action],[data-ui],[data-ply],[data-challenge],select')
   const history=box.querySelector('.moves')
   const scrollTop=history?.scrollTop
   const atBottom=!history || history.scrollHeight-history.clientHeight-scrollTop<8
   box.innerHTML=html
   box._rendered=html
-  box._analysisKey=analysis
-  if(detail) {
-    const replacement=box.querySelector('.analysis-detail')
+  box._detailKeys=keys
+  for(const {selector,open,focused} of keep) {
+    const replacement=box.querySelector(selector)
     if(replacement) {
-      replacement.open=detail.open
-      if(summaryFocused) replacement.querySelector('summary').focus({preventScroll:true})
+      replacement.open=open
+      if(focused) replacement.querySelector('summary').focus({preventScroll:true})
     }
   }
   if (previous) {
-    const key = previous.hasAttribute('data-ply')?'data-ply':previous.getAttribute('data-action') ? 'data-action' : previous.getAttribute('data-ui') ? 'data-ui' : 'name'
-    box.querySelector(`[${key}="${CSS.escape(previous.getAttribute(key))}"]`)?.focus({preventScroll:true})
+    const key = ['data-ply','data-action','data-ui','data-challenge','name'].find(attr=>previous.hasAttribute(attr))
+    let target=box.querySelector(`[${key}="${CSS.escape(previous.getAttribute(key))}"]`)
+    if(!target&&previous.dataset.action==='reviewGame'&&state.play.reviewing)
+      target=box.querySelector('[data-action="cancel"]')
+    if(!target&&previous.dataset.action==='cancel'&&state.notice?.kind==='review')
+      target=box.querySelector('.review-result [data-challenge]')||box.querySelector('.review-result')
+    target?.focus({preventScroll:true})
   }
   const next=box.querySelector('.moves')
   if(next) next.scrollTop=atBottom ? next.scrollHeight : scrollTop
@@ -280,7 +296,7 @@ function studyControls(s) {
 }
 function renderPuzzle(s) {
   const p=s.puzzle
-  const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?'Todos los temas':t)}</option>`).join('')
+  const options=[...new Set(['Todos',...p.themes])].map(t=>`<option value="${esc(t)}" ${p.filter===t?'selected':''}>${esc(t==='Todos'?tr('Todos los temas','All themes'):themeLabel(t))}</option>`).join('')
   update('meta',section('puzzles','Táctica')+select('theme','Tema de los ejercicios',options))
   if(s.trainer.open) return
   const next=p.personal?uiButton('challenges','Mis retos','target','primary'):linkButton('nextPuzzle','Siguiente ejercicio',null,'primary')
@@ -301,13 +317,12 @@ function renderPuzzle(s) {
     '<option value="'+value+'" '+(p.band===value?'selected':'')+'>'+label+'</option>').join(''))
   const caption=p.personal?'De tu partida':p.review?'Repaso':p.free?'Práctica libre':'Ejercicio '+num(p.number)
   const title=p.mateGoal?'Mate en una':p.personal?'Encuentra la mejora':p.theme==='Mate en 2'&&p.step===1&&!p.complete?'Ahora, mate en una':p.theme
-  const subtitle=p.personal?'Jugaste '+p.played+'. Vuelve a intentarlo sin cambiar tu partida.':'Lichess · #'+p.id+' · '+num(p.rating)+' puntos'
   const titleGoal=p.mateGoal?'Da mate en una jugada.':p.personal?'Busca una mejora sobre tu jugada de la partida.':p.theme.startsWith('Mate en ')?
     (title==='Mate en 2'?'Fuerza el mate en dos jugadas.':'Da mate en una jugada.'):'Encuentra la mejor continuación.'
   update('panel',`<div class="content puzzle">
     <div class="category">${esc(caption)}${p.personal?uiButton('challenges','Mis retos','target','inline'):band}</div>
-    <h1>${esc(title)}</h1>
-    <p class="description">${esc(subtitle)}</p>
+    <h1>${esc(themeLabel(title))}</h1>
+    <p class="description">${puzzleSource(p,{esc,num})}</p>
     ${promptBox(p.complete?p.explanation:'Juegan '+side(s.board.turn)+'. '+titleGoal,p.complete,p.complete?(p.assisted?'Resuelto con ayuda':'Ejercicio resuelto'):'Tu objetivo')}
     ${p.assessing?'<p class="hint"><i class="spinner"></i>Comprobando tu alternativa con Stockfish…</p>':''}
     ${p.complete?'':hints(p)}
@@ -315,7 +330,7 @@ function renderPuzzle(s) {
     <div class="actions">${actions}</div>
     ${p.reconstruction?uiButton('replay','Reconstruir la jugada','reset','inline'):''}
     ${p.complete&&p.alternative&&!s.analyzing&&!s.comparing?linkButton('compare','Comparar jugadas','search','inline'):''}
-    ${p.comparison?'<p class="analysis">'+esc(p.comparison)+'</p>':''}
+    ${p.complete&&p.comparison?'<p class="analysis">'+esc(p.comparison)+'</p>'+advancedComparison(p,{icon,esc}):''}
     ${p.complete?studyControls(s):''}
     ${s.doingPlan?uiButton('plan','Sesión de hoy','clock','inline'):''}
     ${review}
@@ -347,8 +362,10 @@ function renderGame(s) {
   }
   const list=rows.length?rows.join(''):'<p class="empty">Las jugadas aparecerán aquí.</p>'
   const busy=p.analyzing||p.reviewing
+  const review=reviewOutcome(s,{esc,icon})
+  const priority=review?.practice?'secondary':'primary'
   const action=p.browsing?jump(p.history.length,'Volver a la partida'):p.failed?linkButton('resume','Reintentar','reset','primary'):busy?linkButton('cancel','Cancelar','close','secondary'):
-    p.over?uiButton('game','Jugar de nuevo','new','primary'):linkButton('analyze','Analizar','search','primary',p.thinking)
+    p.over?uiButton('game','Jugar de nuevo','new',priority):linkButton('analyze','Analizar','search',priority,p.thinking)
   const disabled=p.thinking||p.failed||busy||p.browsing
   const done=p.progress?' · '+p.progress.done+' de '+p.progress.total:''
   const rival=rivals[p.level-1]
@@ -356,6 +373,7 @@ function renderGame(s) {
     <div class="category">Juegas con ${side(p.color)}<span class="level">${icon('level')}Nivel ${p.level}</span></div>
     <h1>${p.browsing?'Historial':p.over?'Fin de la partida':p.level<=2?'Contra '+rival:rival}</h1>
     <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?'Revisando tu partida'+done:p.analyzing?'Analizando…':p.status)}</p>
+    ${review?.html||''}
     ${p.history.length?materialRow(p.material):''}
     <div class="score">
       <div class="legend"><span>#</span><span>Blancas</span><span>Negras</span></div>
@@ -365,7 +383,7 @@ function renderGame(s) {
       ${jump(0,'Inicio',!p.ply)}${jump(p.ply-1,'Anterior',!p.ply)}${jump(p.ply+1,'Siguiente',!p.browsing)}
       ${jump(p.history.length,'Final',!p.browsing)}</div>`:''}
     ${positionAnalysis(s)}
-    ${liveNotice(s.notice)}
+    ${review&&s.notice?.kind==='review'?'':liveNotice(s.notice)}
     ${p.claimable&&!p.browsing?linkButton('claim','Reclamar tablas','check','inline'):''}
     <div class="actions">${action}${linkButton('pgn','PGN','file','secondary',!p.history.length)}</div>
     <div class="study-actions">
@@ -590,10 +608,9 @@ function initialize() {
       if(data.task==='turns' && state.play.over) game()
       revealActivity()
     } else if(data.challenge!==undefined) {
-      modal.close()
-      const fromProgress=state.mode==='progress'
+      if(modal.open) modal.close()
       send('challenge',Number(data.challenge))
-      if(fromProgress) revealActivity()
+      revealActivity()
     } else if(data.view) {
       chooseView(data.view)
     } else if(data.mode) {
@@ -682,7 +699,7 @@ export function render(s,dispatch) {
     const activity=play?s.play.status:s.mode==='learn'
       ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
       :over?s.puzzle.explanation:s.puzzle.hint||(s.puzzle.mateGoal?'Mate en una':s.puzzle.personal?'Encuentra la mejora':
-        s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':s.puzzle.theme)
+        s.puzzle.theme==='Mate en 2' && s.puzzle.step===1?'Ahora, mate en una':themeLabel(s.puzzle.theme))
     const working=s.trainer.busy?'Comprobando la posición…':s.play.reviewing?'Revisando tu partida…':s.puzzle.assessing?'Comprobando tu alternativa…':s.puzzle.checking?'Comprobando la posición…':
       s.analyzing||s.comparing?'Calculando con Stockfish…':''
     byId('arena-brief').textContent=s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
@@ -691,6 +708,10 @@ export function render(s,dispatch) {
   }
   setLayout()
   trainerFocus(s,previous,inside)
+  if(previous?.play.reviewing&&s.mode==='play'&&s.notice?.kind==='review'&&!modal.open&&
+     (inside||document.activeElement===document.body)) {
+    byId('panel').querySelector('.review-result')?.scrollIntoView({block:'nearest',inline:'nearest'})
+  }
   const msg=s.mode==='progress'?s.notice?.text||'Mi progreso':byId('arena-brief').textContent
   if(byId('live').textContent!==msg) byId('live').textContent=msg
 }

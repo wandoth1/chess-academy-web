@@ -223,6 +223,8 @@ test('Un ejercicio sin ayuda reanudado a mitad de variante solo puntúa una vez'
   const a=await u.reload()
   assert.equal(a.ui.fen,u.ui.fen)
   assert.deepEqual(a.ui.historyKeys,u.ui.historyKeys)
+  assert.match(a.ui.notice.text,/retomado el paso 2 de 3/)
+  assert.ok(a.ui.notice.text.includes(a.ui.board.turn==='w'?'Las negras':'Las blancas'))
   assert.equal(a.ui.stats.attempts,0)
   a.move(multi.moves[3]);a.move(multi.moves[5])
   assert.equal(a.ui.stats.attempts,1)

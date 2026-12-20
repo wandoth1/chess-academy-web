@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {advancedAnalysis,analysisKey,reviewTime,trainingToday} from '../dist/study-view.js'
+import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,puzzleSource,reviewOutcome,reviewTime,trainingToday} from '../dist/study-view.js'
 import {trainerPanel} from '../dist/trainer-panel.js'
 
 const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -55,6 +55,69 @@ test('Seleccionar, girar o mostrar avisos conserva el desplegable, pero cambia a
   assert.notEqual(analysisKey({...position,analysisDetail:'Otra variante'}),id)
   assert.notEqual(analysisKey({...position,mode:'learn'}),id)
   assert.equal(analysisKey({...position,analysisDetail:null}),null)
+})
+
+test('La comparación conserva su propio desplegable sin revelar la variante ni el análisis de otra posición',()=>{
+  const puzzle={...position.puzzle,comparison:'El alfil defiende la torre.',comparisonDetail:'+0,22 · Ab5 <img>'}
+  const state={...position,mode:'puzzles',puzzle}
+  const detail=advancedComparison(puzzle,controls)
+  assert.match(detail,/^<details class="analysis-detail comparison-detail">\s*<summary>Ver comparación avanzada/)
+  assert.match(detail,/\+0,22 · Ab5 &lt;img&gt;/)
+  assert.doesNotMatch(detail,/<img|class="evaluation"/)
+  for(const analysis of [null,position.analysis]) {
+    const html=trainerPanel({...state,analysis},controls)
+    const visible=html.replace(/<details[\s\S]*?<\/details>/g,'')
+    assert.ok(visible.includes(puzzle.comparison))
+    assert.doesNotMatch(visible,/Ab5|Cf3|\+0,/)
+    assert.equal(html.split(detail).length,2)
+    assert.equal(html.split('<details ').length,analysis?3:2)
+    assert.equal(comparisonKey({...state,analysis}),comparisonKey(state))
+  }
+  const flipped={...state.board,selected:'e2',flipped:true}
+  assert.equal(comparisonKey({...state,board:flipped}),comparisonKey(state))
+  assert.notEqual(comparisonKey({...state,board:{...flipped,positionId:21}}),comparisonKey(state))
+  assert.notEqual(comparisonKey({...state,puzzle:{...puzzle,comparisonDetail:'otra'}}),comparisonKey(state))
+  for(const patch of [{comparison:null},{comparisonDetail:null},{complete:false}]) {
+    assert.equal(advancedComparison({...puzzle,...patch},controls),'')
+    assert.equal(comparisonKey({...state,puzzle:{...puzzle,...patch}}),null)
+  }
+})
+
+test('La revisión distingue la cobertura del motor y enlaza el reto correcto, incluido el índice cero',()=>{
+  const play={...position.play,coverage:{done:21,total:21,unclear:3},recentChallenge:0}
+  const notice={kind:'review',type:'success',text:'Hay un reto de esta partida en Mis retos.'}
+  const state={...position,play,notice,challenges:[{ply:5,played:'e4',solved:false}]}
+  const result=reviewOutcome(state,controls)
+  assert.ok(result.practice)
+  assert.match(result.html,/18 de 21/)
+  assert.match(result.html,/class="primary" data-challenge="0"/)
+  const html=trainerPanel(state,controls)
+  assert.ok(html.includes(result.html))
+  assert.equal(html.split(notice.text).length,2)
+  assert.equal(html.split('class="primary"').length,2)
+  for(const patch of [{coverage:null},{reviewing:true},{browsing:true},{analyzing:true}])
+    assert.equal(reviewOutcome({...state,play:{...play,...patch}},controls),null)
+  for(const i of [null,-1,1,'0']) {
+    const empty=reviewOutcome({...state,notice:null,play:{...play,recentChallenge:i}},controls)
+    assert.match(empty.html,/No hay un reto nuevo/)
+    assert.doesNotMatch(empty.html,/data-challenge/)
+  }
+  const solved=reviewOutcome({...state,challenges:[{solved:true}]},controls)
+  assert.equal(solved.practice,false)
+  const noCard=trainerPanel({...state,play:{...play,recentChallenge:null},
+    notice:{kind:'review',text:'No se pudo confirmar un reto.'}},controls)
+  assert.equal(noCard.split('No se pudo confirmar un reto.').length,2)
+  assert.doesNotMatch(noCard,/data-challenge/)
+})
+
+test('La atribución conserva el enlace de Lichess sin exponer códigos al alumno ni enlazar retos privados',()=>{
+  const source=puzzle=>puzzleSource(puzzle,{esc,num:String})
+  const html=source({id:'BKLTK',rating:920})
+  assert.match(html,/href="https:\/\/lichess\.org\/training\/BKLTK"/)
+  assert.match(html,/rel="noopener noreferrer"/)
+  assert.equal(html.replace(/<[^>]*>/g,''),'Lichess · 920 puntos')
+  assert.doesNotMatch(source({id:'" onload="bad',rating:800}),/href|onload/)
+  assert.doesNotMatch(source({personal:true,played:'e4 <img>',id:'BKLTK'}),/href|Lichess|BKLTK|<img>/)
 })
 
 test('La fecha de repaso usa los días del calendario y la hora local al cruzar el año',()=>{

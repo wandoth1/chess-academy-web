@@ -260,6 +260,10 @@ test('WebMCP mock: strict schemas, stale version checks, legality, no graded ans
   assert.equal(study.san,'Nf3');
   assert.match(study.explanation,/caballo/);
   assert.match(study.question,/¿.+\?$/);
+  // An unrelated history key is private and cannot substantiate a teaching claim.
+  const invalid = await call('study_move',{version,move:'e2e4'});
+  assert.equal(invalid.note,'');
+  state.historyKeys=[state.fen.split(' ').slice(0,4).join(' ')];
   const center = await call('study_move',{version,move:'e2e4'});
   assert.match(center.note,/centrales/);
   assert.equal(analyses,0);

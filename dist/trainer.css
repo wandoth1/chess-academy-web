@@ -42,7 +42,7 @@
   margin-top:var(--rhythm);
 }
 #trainer-report p { white-space:pre-line }
-#trainer-report p+h2 { margin-top:.8rem }
+#trainer-report :is(p,details)+h2 { margin-top:.8rem }
 #trainer-report h2 {
   font:720 1rem/1.35 var(--sans);
   color:var(--forest);

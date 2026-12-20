@@ -42,7 +42,7 @@ function suggest(profile,lessons,puzzles,mark) {
     } else {
       const item=puzzles.find(p=>p.id===mark.id)
       if(item) return {mode:'puzzles',started:true,title:item.theme,
-        detail:'Ejercicio #'+item.id+' · Paso '+(mark.step+1)+' de '+Math.floor(item.moves.length/2)}
+        detail:'Ejercicio · Paso '+(mark.step+1)+' de '+Math.floor(item.moves.length/2)}
     }
   }
   const saved=mark?.mode==='learn'?lessons.findIndex(l=>l.id===mark.id):-1

@@ -4,9 +4,11 @@ import { automaticEnd, endings, key, lookup, names, sanEs, sides } from './game.
 import { explainMove, structuredAnalysis } from './coach.js'
 import { teachingNote } from './tutor.js'
 
+import { language, tr } from './language.js'
+
 const label = m => sanEs(m.san)
 const squares = m => [m.from,m.to]
-const piece = type => (type==='r' || type==='q' ? 'la ' : 'el ')+names[type]
+const piece = type => tr('qr'.includes(type)?'la ':'el ','the ')+names[type]
 const other = color => color==='w' ? 'b' : 'w'
 const result = (text,m) => ({text,squares:m ? squares(m) : [],suggested:m?.lan})
 
@@ -22,18 +24,28 @@ export function attackedPieces(board,color) {
   const priority=p=>p.type==='k'?0:p.square===victim?1:p.covered?3:2
   targets.sort((a,b)=>priority(a)-priority(b))
   const squares=targets.map(p=>p.square)
-  if(!targets.length) return {title:'Sin ataques directos',text:'Ninguna de tus piezas está bajo ataque directo. Al pensar en tu próxima jugada, comprueba qué casillas dejarías de cubrir.',squares}
+  if(!targets.length) return {
+    title:tr('Sin ataques directos','No direct attacks'),
+    text:tr('Ninguna de tus piezas está bajo ataque directo. Al pensar en tu próxima jugada, comprueba qué casillas dejarías de cubrir.',
+      'None of your pieces is under direct attack. When planning your next move, check which squares you would stop guarding.'),squares}
   const first=targets[0]
-  const from=first.attackers.map(sq=>piece(board.get(sq).type)+' de '+sq)
-  const source=new Intl.ListFormat('es').format(from)
-  const text=first.square===victim?'El peón rival de '+ep.from+' puede capturar al paso tu peón de '+victim+
-    '. Al hacerlo, termina en '+ep.to+'. Esta opción solo existe en este turno.':
-    first.type==='k'?'Tu rey está en jaque por '+source+'.':
-    'Tu '+names[first.type]+' de '+first.square+' está bajo el ataque '+('de '+source).replace(/^de el /,'del ')+'. '+
-      (first.covered?'Otra pieza tuya cubre esa casilla.':'Ninguna otra pieza tuya cubre esa casilla.')
-  return {title:targets.length===1?'Una pieza atacada':targets.length+' piezas atacadas',
-    text:text+(targets.length>1?' El rival también apunta a '+new Intl.ListFormat('es').format(squares.slice(1))+'.':'')+
-      (first.type==='k'||first.square===victim?'':' Un ataque no garantiza que la captura sea legal.'),squares}
+  const list=new Intl.ListFormat(language)
+  const from=first.attackers.map(sq=>piece(board.get(sq).type)+tr(' de ',' on ')+sq)
+  const source=list.format(from)
+  const text=first.square===victim?
+    tr('El peón rival de '+ep.from+' puede capturar al paso tu peón de '+victim+
+      '. Al hacerlo, termina en '+ep.to+'. Esta opción solo existe en este turno.',
+      'The opposing pawn on '+ep.from+' can take your pawn on '+victim+' en passant, landing on '+ep.to+'. This is only possible on this turn.'):
+    first.type==='k'?tr('Tu rey está en jaque por ','Your king is in check from ')+source+'.':
+    tr('Tu '+names[first.type]+' de '+first.square+' está bajo el ataque '+('de '+source).replace(/^de el /,'del ')+'. ',
+      'Your '+names[first.type]+' on '+first.square+' is under attack from '+source+'. ')+
+      (first.covered?tr('Otra pieza tuya cubre esa casilla.','Another of your pieces guards that square.'):
+        tr('Ninguna otra pieza tuya cubre esa casilla.','None of your other pieces guards that square.'))
+  return {title:targets.length===1?tr('Una pieza atacada','One piece under attack'):
+      targets.length+tr(' piezas atacadas',' pieces under attack'),
+    text:text+(targets.length>1?tr(' El rival también apunta a ',' Your opponent also targets ')+list.format(squares.slice(1))+'.':'')+
+      (first.type==='k'||first.square===victim?'':tr(' Un ataque no garantiza que la captura sea legal.',
+        'An attack alone does not guarantee a legal capture.')),squares}
 }
 
 export async function lastMoveReview(engine,state,signal) {
@@ -41,15 +53,15 @@ export async function lastMoveReview(engine,state,signal) {
   const frame=state.frames[i+1], move=state.moves[i]
   const result=await explainChoice(engine,{fen:state.frames[i].fen,move,historyKeys:state.keys.slice(0,i+1),
     signal,gameId:'review-'+state.positionId+'-'+i})
-  const san=(Math.floor(i/2)+1)+(frame.color==='w'?'.':'…')+frame.es
+  const san=(Math.floor(i/2)+1)+(frame.color==='w'?'.':'…')+sanEs(frame.san??frame.es)
   // The text describes a decision from the mover's point of view. The
   // highlighted move must be the one played, never a hypothetical alternative.
-  return {title:san+' · Desde el lado de las '+sides[frame.color],text:result.text,squares:[move.slice(0,2),move.slice(2,4)]}
+  return {title:san+' · '+tr('Desde el lado de las '+sides[frame.color],sides[frame.color]+'’s perspective'),text:result.text,squares:[move.slice(0,2),move.slice(2,4)]}
 }
 
 function claim(b,keys) {
-  if (keys.filter(k=>k===keys.at(-1)).length>=3) return 'triple repetición'
-  if (Number(b.fen().split(' ')[4])>=100) return 'la regla de las 50 jugadas'
+  if (keys.filter(k=>k===keys.at(-1)).length>=3) return tr('triple repetición','threefold repetition')
+  if (Number(b.fen().split(' ')[4])>=100) return tr('la regla de las 50 jugadas','the 50-move rule')
 }
 
 function branch(root,m) {
@@ -93,10 +105,10 @@ async function search(root,searchmove) {
     data.pv=steps
     // A time-limited, shallow score is not a basis for judging the student.
     // A reported mate also needs a legal line ending in mate at the right ply.
-    const s=line.score
+    const s=raw.score?.pov!=null && raw.score.pov!==line.turn?null:line.score
     const enough=raw.nodes===undefined ? line.depth>=14 : Number.isSafeInteger(raw.nodes) &&
       raw.nodes>=nodes && line.depth>=10
-    if (!restricted && s?.type==='cp' && enough) data.score=s
+    if (!restricted && !board.isCheckmate() && s?.type==='cp' && enough) data.score=s
     if (!restricted && s?.type==='mate' && line.depth>=12 && board.isCheckmate() &&
         steps.length === 2*Math.abs(s.value)-(s.value>0 ? 1 : 0)) data.score=s
     return data
@@ -108,23 +120,18 @@ async function search(root,searchmove) {
 }
 
 function lineText(option) {
-  return option.pv.length>1 ? ' Una línea posible es '+option.pv.slice(0,4).map(label).join(' ')+'.' : ''
+  return option.pv.length>1 ? tr(' Una línea posible es ',' One possible line is ')+option.pv.slice(0,4).map(label).join(' ')+'.' : ''
+}
+
+function claimText(color,draw) {
+  return tr('Las '+sides[color]+' pueden reclamar tablas por ',sides[color]+' can claim a draw by ')+draw+'.'
 }
 
 function idea(root,option) {
   const {m,b,end,draw}=option
   if (end && end!=='checkmate') return endings[end]
-  if (draw && !option.mate) return 'Las '+sides[b.turn()]+' pueden reclamar tablas por '+draw+'.'
-  const note=teachingNote(root.fen,m.lan,{historyKeys:root.keys})
-  if (note) return note
-  const central=['d4','e4','d5','e5'].filter(s=>b.attackers(s,m.color).includes(m.to))
-  if (central.length) return 'Desde '+m.to+', '+piece(m.piece)+' apunta a '+central.join(' y ')+'.'
-  if (m.piece==='p') {
-    const targets=['a','b','c','d','e','f','g','h'].map(file=>file+(Number(m.to[1])+(m.color==='w'?1:-1)))
-      .filter(s=>b.attackers(s,m.color).includes(m.to))
-    if (targets.length) return 'Desde '+m.to+', el peón apunta a '+targets.join(' y ')+'.'
-  }
-  return explainMove(root.fen,m.lan)
+  if (draw && !option.mate) return claimText(b.turn(),draw)
+  return teachingNote(root.fen,m.lan,{historyKeys:root.keys}) || explainMove(root.fen,m.lan)
 }
 
 // This is an example of a legal response, not a claim that the sequence is forced.
@@ -132,40 +139,52 @@ function consequence(root,option) {
   const {m,pv,draw,end}=option
   const reply=pv[1]
   if (end || draw || !reply) return label(m)+'. '+idea(root,option)
-  const start='Tras '+label(m)+', el rival puede '
+  const start=tr('Tras '+label(m)+', el rival puede ','After '+label(m)+', the opponent can ')
   if (reply.captured) {
     const square=reply.isEnPassant()?reply.to[0]+reply.from[1]:reply.to
     const next=branch(option,reply)
-    let text=start+'capturar '+piece(reply.captured)+' de '+square+' con '+label(reply)+'.'
+    const text=start+tr('capturar '+piece(reply.captured)+' de '+square+' con ',
+      'take '+piece(reply.captured)+' on '+square+' with ')+label(reply)+'.'
     if (next.end) return text+' '+endings[next.end]
     const take=next.b.moves({verbose:true}).find(r=>r.to===reply.to && r.captured)
-    return text+(take ? ' Puedes recapturar con '+label(take)+'.' :
-      ' No hay recaptura legal en '+reply.to+'.')
+    return text+(take ? tr(' Puedes recapturar con ',' You can take back with ')+label(take)+'.' :
+      tr(' No hay recaptura legal en ',' There is no legal recapture on ')+reply.to+'.')
   }
   if (reply.san.endsWith('+')) {
     const next=branch(option,reply)
     const king=next.b.findPiece({color:m.color,type:'k'})[0]
     const checkers=next.b.attackers(king,reply.color)
-    return start+'dar jaque con '+label(reply)+'. El ataque al rey de '+king+
-      ' viene de '+checkers.join(' y ')+'.'
+    return start+tr('dar jaque con '+label(reply)+'. El ataque al rey de '+king+' viene de ',
+      'give check with '+label(reply)+'. The attack on the king on '+king+' comes from ')+checkers.join(tr(' y ',' and '))+'.'
   }
   return label(m)+'. '+idea(root,option)
 }
 
 function comparison(chosen,best) {
-  const a=chosen.score, b=best.score, side=sides[chosen.m.color]
-  if (!a || !b) return 'El cálculo no basta para decidir entre ambas.'
+  const a=chosen.score, b=best.score, side=sides[chosen.m.color], enemy=sides[other(chosen.m.color)]
+  if (!a || !b) return tr('El cálculo no basta para decidir entre ambas.','The search is too limited to choose between these moves.')
   if (a.type==='mate' && a.value>0) return b.type==='mate' && b.value>0 ?
-    'Stockfish encuentra mate a favor de las '+side+' con ambas jugadas.' :
-    'Stockfish encuentra mate a favor de las '+side+' con '+label(chosen.m)+'.'
-  if (a.type==='mate' && a.value<0 && b.type==='mate' && b.value<0)
-    return 'El motor encuentra mate para las '+sides[other(chosen.m.color)]+' en ambas líneas.'
-  if (a.type==='mate') return 'Stockfish calcula un mate en contra tras '+label(chosen.m)+'.'
-  if (a.value>250) return 'Stockfish aún estima ventaja para las '+side+' con '+label(chosen.m)+'.'
-  if (b.type==='mate') return b.value>0 ? 'Stockfish encuentra mate con '+label(best.m)+'.' : ''
-  if (Math.abs(b.value-a.value)<=50) return 'El motor valora las dos jugadas de forma parecida.'
-  if (b.value-a.value>=100) return 'En este cálculo, Stockfish valora mejor '+label(best.m)+'.'
-  return 'Una búsqueda breve no permite descartar '+label(chosen.m)+'.'
+    tr('Stockfish encuentra mate a favor de las '+side+' con ambas jugadas.','Stockfish finds mate for '+side+' with both moves.') :
+    tr('Stockfish encuentra mate a favor de las '+side+' con ','Stockfish finds mate for '+side+' with ')+label(chosen.m)+'.'
+  if (a.type==='mate' && a.value<0 && b.type==='mate' && b.value<0) {
+    return tr('El motor encuentra mate para las '+enemy+' en ambas líneas. Con '+label(chosen.m)+' calcula mate en '+
+      (-a.value)+' y con '+label(best.m)+', en '+(-b.value)+'.',
+      'The engine finds mate for '+enemy+' in both lines. It sees mate in '+(-a.value)+' after '+label(chosen.m)+
+      ' and in '+(-b.value)+' after '+label(best.m)+'.')
+  }
+  if (a.type==='mate') return tr('Stockfish calcula un mate en contra tras ',
+    'Stockfish finds mate for '+enemy+' after ')+label(chosen.m)+'.'
+  if (a.value>250) return tr('Stockfish aún estima ventaja para las '+side+' con ',
+    'Stockfish still sees an advantage for '+side+' after ')+label(chosen.m)+'.'
+  if (b.type==='mate') return b.value>0 ? tr('Stockfish encuentra mate con ','Stockfish finds mate with ')+label(best.m)+'.' : ''
+  // Una ventaja de centipeones, por grande que sea, no certifica un mate.
+  if (a.value<=-250 && b.value<=-250) return tr('Stockfish estima una clara ventaja para las '+enemy+' en ambas líneas.',
+    'Stockfish sees a clear advantage for '+enemy+' in both lines.')
+  if (Math.abs(b.value-a.value)<=50) return tr('El motor valora las dos jugadas de forma parecida.',
+    'The engine rates the two moves about the same.')
+  if (b.value-a.value>=100) return tr('En este cálculo, Stockfish valora mejor ',
+    'In this search, Stockfish prefers ')+label(best.m)+'.'
+  return tr('Una búsqueda breve no permite descartar ','A brief search cannot rule out ')+label(chosen.m)+'.'
 }
 
 async function safeChoice(root,first) {
@@ -185,8 +204,10 @@ async function safeChoice(root,first) {
 
 function defense(root,chosen,safe) {
   const attack=chosen.b.moves({verbose:true}).find(r=>r.san===chosen.mate)
-  const problem='Tras '+label(chosen.m)+', el rival tiene mate en una con '+label(attack)+'.'
-  if (!safe) return result(problem+' Todas las jugadas legales permiten un mate inmediato.',attack)
+  const problem=tr('Tras '+label(chosen.m)+', el rival tiene mate en una con ',
+    'After '+label(chosen.m)+', the opponent has mate in one with ')+label(attack)+'.'
+  if (!safe) return result(problem+tr(' Todas las jugadas legales permiten un mate inmediato.',
+    ' Every legal move allows immediate mate.'),attack)
   const response=!safe.end && lookup(safe.b,attack.lan)
   let why=idea(root,safe)
   if (!safe.end && response) {
@@ -194,50 +215,61 @@ function defense(root,chosen,safe) {
     if (!after.end && after.b.inCheck()) {
       const replies=after.b.moves({verbose:true})
       const escape=replies.find(r=>r.to===response.to && r.captured)??replies[0]
-      const how=escape.piece==='k' ? 'mover el rey' : escape.captured ? 'responder' : 'bloquear el jaque'
-      why='Si sigue '+label(response)+', puedes '+how+' con '+label(escape)+'.'
-    } else if (!after.end) why='Ahora '+label(response)+' ni siquiera da jaque.'
+      const how=escape.piece==='k' ? tr('mover el rey','move the king') :
+        escape.captured ? tr('responder','respond') : tr('bloquear el jaque','block the check')
+      why=tr('Si sigue '+label(response)+', puedes '+how+' con ',
+        'If the opponent plays '+label(response)+', you can '+how+' with ')+label(escape)+'.'
+    } else if (!after.end) why=tr('Ahora '+label(response)+' ni siquiera da jaque.',
+      'Now '+label(response)+' does not even give check.')
   }
-  return result(problem+'\n\n'+label(safe.m)+' evita el mate inmediato. '+why+lineText(safe),safe.m)
+  return result(problem+'\n\n'+label(safe.m)+tr(' evita el mate inmediato. ',' avoids immediate mate. ')+why+lineText(safe),safe.m)
 }
 
 function alternative(root,actual,best) {
   const reply=actual.pv[1]
   if (reply?.san.endsWith('+') && best.b.inCheck() && !best.end && !lookup(best.b,reply.lan)) {
-    return 'Con '+label(best.m)+' das jaque primero. '+label(reply)+' ya no es una respuesta legal.'
+    return tr('Con '+label(best.m)+' das jaque primero. '+label(reply)+' ya no es una respuesta legal.',
+      'With '+label(best.m)+' you give check first. '+label(reply)+' is no longer a legal reply.')
   }
-  return 'Otra opción es '+label(best.m)+'. '+idea(root,best)
+  return tr('Otra opción es ','Another option is ')+label(best.m)+'. '+idea(root,best)
 }
 
 export async function explainChoice(engine,{fen,move=null,historyKeys,gameId,signal}) {
   signal?.throwIfAborted()
   const b=new Chess(fen)
   const keys=historyKeys?.length ? historyKeys.slice() : [key(b)]
-  if (keys.at(-1)!==key(b)) throw Error('El historial no corresponde a esta posición.')
+  if (keys.at(-1)!==key(b)) throw Error(tr('El historial no corresponde a esta posición.',
+    'The move history does not match this position.'))
   const end=automaticEnd(b,keys)
-  if (end) return result(endings[end]+(end==='checkmate'?' Ganan las '+sides[other(b.turn())]+'.':''))
+  if (end) {
+    const winner=sides[other(b.turn())]
+    return result(endings[end]+(end==='checkmate'?tr(' Ganan las '+winner+'.',' '+winner+' wins.'):''))
+  }
   const legal=b.moves({verbose:true})
   const root={engine,fen,keys,gameId,signal,legal}
   const m=legal.find(m=>m.lan===move)
-  if (move!==null && !m) throw Error('Jugada ilegal en esta posición.')
+  if (move!==null && !m) throw Error(tr('Jugada ilegal en esta posición.','Illegal move in this position.'))
   const chosen=m && branch(root,m)
   const mate=chosen?.end==='checkmate' ? m : legal.find(m=>m.san.endsWith('#'))
   if (mate) {
     const option=branch(root,mate)
     const context=!chosen || chosen.m===mate ? '' :
-      (chosen.end ? 'Tras '+label(m)+', '+endings[chosen.end].toLowerCase() :
-        chosen.mate ? 'Tras '+label(m)+', el rival puede dar mate con '+sanEs(chosen.mate)+'.' :
-        label(m)+' deja pasar un mate en una.')+' '
-    return result(context+label(mate)+' es jaque mate. '+idea(root,option),mate)
+      (chosen.end ? tr('Tras ','After ')+label(m)+', '+endings[chosen.end].toLowerCase() :
+        chosen.mate ? tr('Tras '+label(m)+', el rival puede dar mate con ',
+          'After '+label(m)+', the opponent can checkmate with ')+sanEs(chosen.mate)+'.' :
+        label(m)+tr(' deja pasar un mate en una.',' misses a mate in one.'))+' '
+    return result(context+label(mate)+tr(' es jaque mate. ',' is checkmate. ')+idea(root,option),mate)
   }
   if (chosen?.end) {
-    const reason=chosen.end==='stalemate' ? ' El rival no está en jaque y no tiene jugadas legales.' : ''
+    const reason=chosen.end==='stalemate'?tr(' El rival no está en jaque y no tiene jugadas legales.',
+      ' The opponent is not in check and has no legal moves.'):''
     return result(label(m)+'. '+endings[chosen.end]+reason,m)
   }
   const advice=await consult(root,chosen,b)
   signal?.throwIfAborted()
   const draw=claim(b,keys)
-  if (draw) advice.text='Antes de mover, las '+sides[b.turn()]+' pueden reclamar tablas por '+draw+'. '+advice.text
+  if (draw) advice.text=tr('Antes de mover, las '+sides[b.turn()]+' pueden reclamar tablas por ',
+    'Before moving, '+sides[b.turn()]+' can claim a draw by ')+draw+'. '+advice.text
   return advice
 }
 
@@ -246,7 +278,7 @@ async function consult(root,chosen,b) {
   const m=chosen?.m
   if (legal.length===1) {
     const only=chosen??branch(root,legal[0])
-    return result(label(only.m)+' es la única jugada legal. '+idea(root,only),only.m)
+    return result(label(only.m)+tr(' es la única jugada legal. ',' is the only legal move. ')+idea(root,only),only.m)
   }
   const best=await search(root)
   signal?.throwIfAborted()
@@ -254,20 +286,23 @@ async function consult(root,chosen,b) {
     const safe=await safeChoice(root,best)
     signal?.throwIfAborted()
     if (chosen?.mate) return defense(root,chosen,safe)
-    if (!safe) return result('Todas las jugadas legales permiten al rival dar mate en una.',null)
+    if (!safe) return result(tr('Todas las jugadas legales permiten al rival dar mate en una.',
+      'Every legal move allows the opponent to give mate in one.'),null)
     const option=chosen??safe
-    return result(label(option.m)+' evita el mate inmediato. '+idea(root,option),option.m)
+    return result(label(option.m)+tr(' evita el mate inmediato. ',' avoids immediate mate. ')+idea(root,option),option.m)
   }
   if (!best) {
-    if (!chosen) return result('Stockfish no pudo calcular una recomendación. '+
-      (b.inCheck() ? 'Estás en jaque. Busca una defensa legal.' :
-        'Antes de elegir una jugada, comprueba los jaques y las capturas del rival.'))
-    return result('No se pudo contrastar con Stockfish. '+label(m)+'. '+idea(root,chosen),m)
+    if (!chosen) return result(tr('Stockfish no pudo calcular una recomendación. ','Stockfish could not find a recommendation. ')+
+      (b.inCheck() ? tr('Estás en jaque. Busca una defensa legal.','You are in check. Look for a legal defense.') :
+        tr('Antes de elegir una jugada, comprueba los jaques y las capturas del rival.',
+          'Before choosing a move, check what checks and captures your opponent could play.')))
+    return result(tr('No se pudo contrastar con Stockfish. ','Could not compare this move with Stockfish. ')+label(m)+'. '+idea(root,chosen),m)
   }
   if (!chosen || best.m===m) {
-    const lead=chosen ? label(m)+' coincide con la propuesta de Stockfish.' : 'Stockfish propone '+label(best.m)+'.'
-    const mate=best.score?.type==='mate' ? ' El motor calcula mate en '+Math.abs(best.score.value)+
-      ' para las '+sides[best.score.value>0 ? b.turn() : other(b.turn())]+'.' : ''
+    const lead=chosen ? label(m)+tr(' coincide con la propuesta de Stockfish.',' matches the Stockfish suggestion.') :
+      tr('Stockfish propone ','Stockfish suggests ')+label(best.m)+'.'
+    const mate=best.score?.type==='mate' ? tr(' El motor calcula mate en '+Math.abs(best.score.value)+' para las ',
+      ' The engine sees mate in '+Math.abs(best.score.value)+' for ')+sides[best.score.value>0 ? b.turn() : other(b.turn())]+'.' : ''
     return result(lead+' '+idea(root,best)+mate+lineText(best),best.m)
   }
   const actual=await search(root,m.lan)??chosen

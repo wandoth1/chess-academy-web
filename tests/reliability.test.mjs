@@ -231,7 +231,7 @@ test('Un análisis cancelado al volver a empezar no revela la línea en un ejerc
 function reviewEngine(answer) {
   return {async search(fen,{searchmove}) {
     const bestmove=searchmove??answer
-    return {bestmove,pv:[bestmove],score:{type:'cp',value:searchmove?-330:15}}
+    return {bestmove,pv:[bestmove],depth:12,score:{type:'cp',value:searchmove?-330:15}}
   }}
 }
 function simpleChallenge() {
@@ -257,9 +257,14 @@ test('Revisar de nuevo una partida no desvincula su reto abierto',async()=>{
   profile.match=snapshot(newMatch({color:'w',level:3,moves:['a2a3','e7e5']}))
   const ui=start(mate,{profile,engine:reviewEngine('e2e4')})
   ui.act('mode','play')
+  assert.equal(ui.view.play.coverage,null)
   ui.act('reviewGame')
   await tick()
-  await ui.act('challenge',0)
+  assert.equal(ui.view.play.coverage.done,1)
+  assert.equal(ui.view.play.coverage.total,1)
+  assert.equal(ui.view.play.recentChallenge,0)
+  await ui.act('challenge',ui.view.play.recentChallenge)
+  assert.equal(ui.view.puzzle.personal,true)
   ui.act('mode','play')
   ui.act('reviewGame')
   await tick()
@@ -267,6 +272,10 @@ test('Revisar de nuevo una partida no desvincula su reto abierto',async()=>{
   ui.play('e2e4')
   assert.equal(profile.challenges.length,1)
   assert(profile.challenges[0].solved)
+  ui.act('mode','play')
+  assert.equal(ui.view.play.recentChallenge,null)
+  ui.act('undo')
+  assert.equal(ui.view.play.coverage,null)
 })
 test('Un reto importado no puede inventar una torre, crear una captura al paso ni recomendar dejarse dar mate',()=>{
   const profile=fresh()
@@ -349,6 +358,8 @@ test('Comparar y reconstruir usan la partida original incluso tras reintentar ot
   await tick()
   assert.deepEqual(searched,['h5f7','h2h3'])
   assert.match(ui.view.puzzle.comparison,/En la partida jugaste h3/)
+  assert.doesNotMatch(ui.view.puzzle.comparison,/\bcp\b|[+−]\d|\d,\d/)
+  assert.match(ui.view.puzzle.comparisonDetail,/Dxf7#/)
   assert.equal(profile.challenges[0].stage,0)
 })
 test('Dh6+ resuelve el reto y la siguiente sesión respeta su repaso aunque cambie la mejor jugada',async()=>{
@@ -435,8 +446,14 @@ test('El plan diario salta los retos sin confirmar y conserva su calendario',asy
 test('Defiende f7 y DPNxl avisan del mate exacto y el fallo computa una sola vez',()=>{
   const ui=start(puzzles.find(p=>p.id==='DPNxl'))
   ui.act('lesson',lessons.findIndex(l=>l.id==='defensa-pastor'))
+  const before=ui.view.fen
   ui.play('g8f6')
   assert.match(ui.view.notice.text,/Dxf7#/)
+  assert.equal(ui.view.fen,before)
+  assert.deepEqual(ui.view.board.marks,['h5','f7'])
+  assert.deepEqual(ui.app.bridge.read().marks,['h5','f7'])
+  ui.play('g7g6')
+  assert.deepEqual(ui.view.board.marks,[])
   ui.act('mode','puzzles')
   ui.play('b1a1')
   assert.match(ui.view.notice.text,/Db2#/)

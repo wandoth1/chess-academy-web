@@ -47,10 +47,13 @@ test('El entrenador distingue una diferencia pequeña de una pérdida de dos peo
 
 test('Un apoyo nuevo debe partir de la casilla de llegada y alcanzar la pieza nombrada',()=>{
   for(const [uci,target] of [['b1a3','c2'],['g1h3','f2']]) {
-    const b=new Chess()
+    const fen='6k1/8/8/8/8/3pp3/2P2P2/1N2K1N1 w - - 0 1'
+    const b=new Chess(fen)
     const m=b.move(uci)
     assert.deepEqual(b.attackers(target,'w').filter(s=>s===m.to),[m.to])
-    const {simple}=analysisLayers(standard,{bestmove:uci,pv:[uci]})
+    const {simple}=analysisLayers(fen,{bestmove:uci,pv:[uci]})
+    assert(b.isAttacked(target,'b'))
+    assert.doesNotMatch(analysisLayers(standard,{bestmove:uci}).simple,/protege/)
     assert(simple.includes('protege el peón de '+target),simple)
   }
 })

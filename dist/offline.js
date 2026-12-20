@@ -1,20 +1,21 @@
+import {tr} from './language.js'
 let status='',busy=false,updated=false,watched
 const scope=new URL('./',location.href).href
 // Restricted storage can disable this API. The board still needs to start.
 let workers
 try {workers=navigator.serviceWorker} catch {}
 const ours=worker=>worker?.scriptURL===scope+'sw.js'
-const ready='Academia disponible sin conexión.'
-const update='Nueva versión sin conexión disponible. Recarga la página cuando termines para usarla.'
-const failed='No se pudo completar la descarga. Comprueba la conexión y el espacio disponible.'
+const ready=tr('Academia disponible sin conexión.','The academy is ready offline.')
+const update=tr('Nueva versión sin conexión disponible. Recarga la página cuando termines para usarla.','An offline update is ready. Reload when you finish to use it.')
+const failed=tr('No se pudo completar la descarga. Comprueba la conexión y el espacio disponible.','Download failed. Check your connection and free storage.')
 function refresh() {
   const button=document.querySelector('[data-ui="offline"]')
   const note=document.querySelector('#offline-state')
   if(!button || !note) return
   const supported=!!workers && window.isSecureContext
   button.disabled=busy||!supported
-  note.textContent=supported?status||'Descarga la academia completa, incluido el motor local (unos 9 MB).':
-    'El modo sin conexión requiere HTTPS o un servidor local y un navegador compatible.'
+  note.textContent=supported?status||tr('Descarga la academia completa, incluido el motor local (unos 9 MB).','Download the full academy, including the local engine (about 9 MB).'):
+    tr('El modo sin conexión requiere HTTPS o un servidor local y un navegador compatible.','Offline mode requires a compatible browser and HTTPS or a local server.')
 }
 function waitForActivation(worker) {
   return new Promise((resolve,reject)=>{
@@ -23,7 +24,7 @@ function waitForActivation(worker) {
       clearTimeout(timer)
       worker.removeEventListener('statechange',done)
       if(ok) resolve()
-      else reject(Error('Descarga incompleta'))
+      else reject(Error(tr('Descarga incompleta','Incomplete download')))
     }
     const done=()=>{
       if(worker.state==='activated' || worker.state==='redundant') finish(worker.state==='activated')
@@ -66,10 +67,10 @@ function watch(reg) {
   function found() {
     const worker=reg.installing || reg.waiting
     if(!ours(worker) || !ours(reg.active)) return
-    status='Descargando una actualización de la academia…'
+    status=tr('Descargando una actualización de la academia…','Downloading an academy update…')
     refresh()
     waitForActivation(worker).then(announce,()=>{
-      status='No se pudo completar la actualización. Vuelve a intentarlo con conexión.'
+      status=tr('No se pudo completar la actualización. Vuelve a intentarlo con conexión.','Could not complete the update. Try again when online.')
       refresh()
     })
   }
@@ -83,7 +84,7 @@ async function observe() {
   if(!status && !busy) {
     const ok=await complete(reg.active)
     if(!status && !busy) {
-      status=ok?ready:'Comprueba la conexión y vuelve a preparar la academia sin conexión.'
+      status=ok?ready:tr('Comprueba la conexión y vuelve a preparar la academia sin conexión.','Check your connection and set up offline access again.')
       refresh()
     }
   }
@@ -100,7 +101,7 @@ if(workers && window.isSecureContext) {
 export async function offlineButton(start) {
   if(!start || busy || !workers || !window.isSecureContext) return refresh()
   busy=true
-  status='Descargando actividades, tableros y Stockfish…'
+  status=tr('Descargando actividades, tableros y Stockfish…','Downloading activities, boards and Stockfish…')
   refresh()
   try {
     const registration=await workers.register('./sw.js',{scope:'./',updateViaCache:'none'})
@@ -113,8 +114,8 @@ export async function offlineButton(start) {
     if(!await complete(worker,true)) throw Error()
     let persistent=false
     try {persistent=await navigator.storage?.persist?.()} catch {}
-    status=(updated?update:ready)+(persistent?' Almacenamiento persistente concedido.':
-      ' Exporta tu progreso para tener una copia adicional.')
+    status=(updated?update:ready)+(persistent?tr(' Almacenamiento persistente concedido.',' Persistent storage granted.'):
+      tr(' Exporta tu progreso para tener una copia adicional.',' Export your progress as an extra backup.'))
   } catch {
     status=failed
   } finally {busy=false;refresh()}
