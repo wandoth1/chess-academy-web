@@ -1,0 +1,71 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {estimate} from '../sites-usage.mjs'
+import {roomSync} from '../dist/room-sync.js'
+
+test('El coste separa aperturas, mensajes sin tarifa confirmada y consumo compartido',()=>{
+  const base={visits:30000,games:15000,databaseGiB:0.1}
+  assert.equal(estimate(base).credits,134.5)
+  const report=estimate({...base,reviews:3750,otherCredits:10,cachedVisits:24000,engineLoads:2000,
+    reconnects:600,offlineDownloads:50,offlineRequests:100,extraRequests:200})
+  assert.deepEqual(report.breakdown,{pages:126000,games:120000,reviews:7500,
+    reconnects:600,engine:4000,offline:5000,extraRequests:200})
+  assert.equal(report.requests,263300)
+  assert.equal(report.credits,89.5)
+  assert.equal(report.webSocket.estimatedMessages,22770000)
+  assert.equal(report.webSocket.pricingConfirmed,false)
+  assert.ok(report.plans.Pro.exceedsIfAllMessagesCount && !report.plans.Pro.exceeds)
+  assert.ok(report.invitations.capacityWarning && !report.invitations.hardSpendingCap)
+  assert.ok(estimate({...base,games:0,peakInvites:500}).invitations.capacityWarning)
+  for(const options of [{offlineDownloads:1},{cachedVisits:30001},{engineLoads:-1},{reviews:1.2},{reconnects:1e30}])
+    assert.throws(()=>estimate({...base,...options}))
+})
+
+// Deterministic two-tab model. The real scheduler runs on both sides.
+// A move is visible to the rival only after a watch crosses the server.
+// HTTP counts and wire transport are separately exercised by sites.test.
+test('Dos pestañas, 80 medias jugadas y 20 minutos de reloj simulado',t=>{
+  const saved=globalThis.document
+  globalThis.document={querySelector:()=>({content:'sites'})}
+  t.after(()=>{if(saved) globalThis.document=saved;else delete globalThis.document})
+  t.mock.timers.enable({apis:['setTimeout']})
+  let time=0,ply=0,watches=0,opens=0
+  const received=[]
+  function seat(color) {
+    let count=0
+    const room=()=>({color,code:'ABC234',state:'active',revision:count+2,moves:Array(count)})
+    const sync=roomSync({now:()=>time,current:room,pause:()=>assert.fail('pausa durante el juego'),
+      subscribe:({onStatus})=>{
+        opens++
+        onStatus('open')
+        const off=()=>{}
+        off.watch=()=>{
+          watches++
+          if(count<ply) {
+            assert.equal(count+1,ply)
+            count=ply
+            received.push(time-ply*15000)
+            sync.follow()
+          }
+        }
+        return off
+      }})
+    t.after(sync.stop)
+    sync.follow()
+    return ()=>{
+      assert.equal(count,ply)
+      count=++ply
+      sync.follow()
+    }
+  }
+  const players=[seat('w'),seat('b')]
+  for(time=100;time<=1205000;time+=100) {
+    t.mock.timers.tick(100)
+    if(time%15000===0) players[ply%2]()
+  }
+  t.diagnostic(JSON.stringify({watches,opens,confirmed:received.length,maxDelayMs:Math.max(...received)}))
+  assert.equal(received.length,80)
+  assert.ok(Math.max(...received)<=5000)
+  assert.ok(watches<=410)
+  assert.equal(opens,2)
+})

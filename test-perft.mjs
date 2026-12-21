@@ -74,6 +74,6 @@ for(const p of puzzles) {
  }
 }
 const lessonTurns=lessons.reduce((sum,l)=>sum+l.steps.length,0)
-assert.equal(lessonTurns,85)
+assert.equal(lessonTurns,755)
 assert.equal(n,lessonTurns+2394)
 console.log(n,'turnos y',total,'jugadas legales coinciden con Stockfish.')

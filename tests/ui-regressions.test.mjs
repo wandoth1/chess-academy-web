@@ -6,7 +6,7 @@ import { setImmediate as tick } from 'node:timers/promises'
 import { Chess } from '../dist/vendor/chess.js'
 import { Vector3 } from '../dist/vendor/three.module.min.js'
 import { center } from '../dist/camera.js'
-import { academy } from '../dist/academy.js'
+import { academy, watchVisibility } from '../dist/academy.js'
 import { lessons } from '../dist/lessons.js'
 import { laboratory } from '../dist/lab.js'
 import { key, standard, boardView, createBoard, move } from '../dist/game.js'
@@ -318,6 +318,10 @@ test('La interfaz en inglés localiza vista, accesibilidad, filtros y fechas sin
   assert.match(get('tools').innerHTML,/White to move/)
   assert.match(get('board').children[7].children[3]['aria-label'],/d1, White queen/)
   assert.match(panel.innerHTML,/Your goal/)
+  const {html}= (await import('../dist/course-view.js?ui-en')).courseView(
+    {items:lessons,index:0},{esc:String,icon:()=>'',select:(name,label,options)=>options})
+  assert.match(html,/Starting out[\s\S]*Choose any level[\s\S]*Search by title[\s\S]*Completed/)
+  assert.doesNotMatch(html,/Todos los niveles|Pendientes|Lección recomendada/)
   app.dispatch('mode','puzzles')
   app.dispatch('theme','Clavada')
   assert.match(get('meta').innerHTML,/value="Clavada" selected>Pin/)
@@ -342,8 +346,14 @@ test('Temario agrupado y serie de tres prácticas desde una lección completada'
   assert.match(index,/name="unit"/)
   assert.match(index,/data-ui="workshop"/)
   assert.match(index,/1 de \d+ completadas/)
-  assert.equal(index.split('<section ').length-1,new Set(lessons.map(l=>l.section)).size)
-  assert.deepEqual([...index.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]).sort((a,b)=>a-b),lessons.map((_,i)=>i))
+  const first=lessons.flatMap((l,i)=>l.stage===lessons[0].stage?[i]:[])
+  const topics=new Set(first.map(i=>lessons[i].section))
+  const options=index.match(/name="unit"[^>]*>([\s\S]*?)<\/select>/)[1]
+  assert.equal(options.split('<option ').length-1,topics.size+1)
+  for(const name of topics) assert.ok(options.includes(name))
+  const list=index.split('class="course-rows"')[1]
+  assert.deepEqual([...list.matchAll(/data-index="(\d+)"/g)].map(m=>+m[1]),first.slice(0,10))
+  assert.match(index,/data-index="0" aria-current="true"/)
   ui.click({ui:'close'})
   ui.click({action:'practiceLesson'})
   for(let i=1;i<=3;i++) {
@@ -361,6 +371,33 @@ test('Temario agrupado y serie de tres prácticas desde una lección completada'
   assert.equal(ui.state.mode,'learn')
   assert.equal(ui.state.lesson.index,0)
   assert.equal(ui.state.lesson.complete,true)
+})
+
+test('Volver a la lección en curso desde Temario conserva la posición y las pistas, y repetir la completada las reinicia',async t=>{
+  const ui=await activity(t)
+  const index=lessons.findIndex(item=>item.id==='torre')
+  const enter=()=>{
+    ui.click({ui:'library'})
+    ui.click({index:String(index)})
+    assert.equal(ui.get('modal').open,false)
+  }
+  enter()
+  ui.move(lessons[index].steps[0].answer)
+  ui.click({action:'hint'})
+  const before=ui.state.fen
+  assert.equal(ui.state.lesson.step,1)
+  assert.equal(ui.state.lesson.hints,1)
+  enter()
+  assert.match(ui.get('modal').innerHTML,/Reanudar · Paso 2 de 2/)
+  assert.equal(ui.state.fen,before)
+  assert.equal(ui.state.lesson.hints,1)
+  ui.move(lessons[index].steps[1].answer)
+  assert.ok(ui.state.lesson.complete)
+  enter()
+  assert.equal(ui.state.lesson.step,0)
+  assert.equal(ui.state.lesson.hints,0)
+  assert.equal(ui.state.lesson.complete,false)
+  assert.ok(ui.state.lesson.items[index].done)
 })
 
 test('El taller ignora una carga tardía y aísla los clics del tablero de la academia',async t=>{
@@ -444,10 +481,11 @@ async function boot(t) {
   install(t,{
     fetch:async path=>{assert.equal(path,'./puzzles.json');return {ok:true,json:async()=>puzzles}},
     createAcademy(options) {return app=academy({...options,profile:p})},
+    watchVisibility,
     recordState(s) {state=s}
   })
   await withImports('app.js?'+encodeURIComponent(t.name),{
-    './academy.js':'export const academy=globalThis.createAcademy',
+    './academy.js':'export const academy=globalThis.createAcademy, watchVisibility=globalThis.watchVisibility',
     './view.js':'export const render=globalThis.recordState, preferences=()=>({}), applyPreferences=()=>{}',
     './profile.js':'export const fresh=()=>({}), connect=async()=>({read:async()=>undefined}), decode=()=>{}'
   })

@@ -25,19 +25,20 @@ function compare(es,en) {
   for(const [i,line] of prose(en).entries()) {
     assert.equal(typeof line,'string',es.id)
     assert(line.trim() && line!==lines[i],es.id)
-    assert.doesNotMatch(line,/[¿¡áéíóúñ]|\b(casilla|rey|torre|caballo|dama|blancas|negras|jaque|peones|puede|jugada)\b/i)
+    assert.doesNotMatch(line.replace(/\b(Réti|Maróczy)\b/g,''),/[¿¡áéíóúñ]|\b(casilla|rey|torre|caballo|dama|blancas|negras|jaque|peones|puede|jugada)\b/i)
     assert.deepEqual(references(line),references(lines[i]),es.id+' '+line)
   }
 }
-test('Both catalogues refer to the same squares and numbers and share all 91 accepted moves',()=>{
-  assert.equal(lessons.length,47)
+test('Both catalogues refer to the same squares and numbers and share all accepted moves',()=>{
+  assert.equal(lessons.length,300)
   assert.deepEqual(lessons.map(l=>l.id),spanishLessons.map(l=>l.id))
-  assert.equal(lessons.flatMap(l=>l.steps.flatMap(s=>[s.answer,...s.alternatives??[]])).length,91)
-  assert.deepEqual([...new Set(lessons.map(l=>l.section))],
-    ['Start here','Before you practice','First steps','Openings','Tactics','Endgames'])
-  assert.deepEqual([...new Set(lessons.map(l=>l.level))].sort(),['Basic','Beginner','Intermediate'])
-  assert.equal(lessons.filter(l=>l.section==='Openings').length,6)
-  assert.equal(lessons.filter(l=>l.section==='Endgames').length,9)
+  assert.equal(lessons.flatMap(l=>l.steps.flatMap(s=>[s.answer,...s.alternatives??[]])).length,761)
+  assert.deepEqual(new Set(lessons.map(l=>l.section)),new Set(
+    ['Start here','Before you practice','First steps','Openings','Tactics','Endgames','Strategy','Mating patterns','Calculation','Defence']))
+  assert.deepEqual(new Set(lessons.map(l=>l.level)),new Set(['Basic','Beginner','Intermediate','Starting out','First games','Tactics and endgames','Planning and defence','Calculation and strategy','Tournament play']))
+  const original=lessons.filter(l=>!/^(case|plan)-/.test(l.id))
+  assert.equal(original.filter(l=>l.section==='Openings').length,6)
+  assert.equal(original.filter(l=>l.section==='Endgames').length,9)
   for(const [i,en] of lessons.entries()) {
     const es=spanishLessons[i]
     compare(es,en)

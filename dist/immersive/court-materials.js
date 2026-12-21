@@ -30,7 +30,13 @@ function texture(data,size,color=true) {
   return map
 }
 
+// Keep only the CPU pixels, in two fixed resolutions. Every court still
+// owns fresh texture wrappers and can release all of its GPU allocations.
+const stonePixels=new Map()
+const shadowPixels=new Map()
 function minerals(size) {
+  const cached=stonePixels.get(size)
+  if(cached)return cached
   const noise=grain()
   const light=new Uint8ClampedArray(size*size*4),dark=light.slice(),metal=light.slice()
   for(let i=0,k=0;i<size*size;i++,k+=4) {
@@ -49,19 +55,24 @@ function minerals(size) {
     metal[k]=shine; metal[k+1]=shine+mid*6; metal[k+2]=shine+mid*10
     light[k+3]=dark[k+3]=metal[k+3]=255
   }
-  return {ivory:texture(light,size),onyx:texture(dark,size),patina:texture(metal,size)}
+  const pixels={light,dark,metal}
+  stonePixels.set(size,pixels)
+  return pixels
 }
 
 // The flat, baked occlusion at the foot remains visible if shadow maps are
 // disabled. It is local to each piece, never part of its picking surface.
 function occlusion(base) {
-  const size=base?256:96,data=new Uint8ClampedArray(size*size*4)
+  const size=base?256:96
+  if(shadowPixels.has(size))return texture(shadowPixels.get(size),size,false)
+  const data=new Uint8ClampedArray(size*size*4)
   for(let i=0;i<size*size;i++) {
     const x=Math.abs((i%size+.5)/size-.5),z=Math.abs((Math.floor(i/size)+.5)/size-.5)
     const d=base?Math.hypot(Math.max(0,x-.444),Math.max(0,z-.444))/.056
       :Math.max(0,(Math.hypot(x,z)-.209)/.291)
     data[i*4+3]=255*Math.exp(-6*d)
   }
+  shadowPixels.set(size,data)
   return texture(data,size,false)
 }
 
@@ -72,8 +83,9 @@ export function courtMaterials(scene,low,own) {
     scene.environment=env
     scene.environmentIntensity=.43
   }
-  const {ivory,onyx,patina}=minerals(low?256:512)
-  own(ivory); own(onyx); own(patina)
+  const size=low?256:512
+  const {light,dark,metal}=minerals(size)
+  const ivory=own(texture(light,size)),onyx=own(texture(dark,size)),patina=own(texture(metal,size))
   function finish(color,map,roughness,metalness,extra) {
     return own(new T.MeshStandardMaterial({color,map,roughness,metalness,...extra}))
   }

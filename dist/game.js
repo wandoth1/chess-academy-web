@@ -35,17 +35,19 @@ export function automaticEnd(b,keys=[]) {
   return null
 }
 // FEN alone cannot say how often the current position has already occurred.
-export function traceLine({fen,historyKeys,over},moves) {
+export function traceLine({fen,historyKeys,over},moves,visit) {
   const b=new Chess(fen)
   const keys=historyKeys?.slice()??[key(b)]
   const san=[]
   let end=automaticEnd(b,keys)
+  if(visit && !end) visit(b,keys)
   for(const uci of moves) {
     const m=!over && !end && lookup(b,uci)
     if(!m) throw Error(tr('Jugada ilegal en el paso ','Illegal move at step ')+(san.length+1)+'.')
     san.push(b.move(m).san)
     keys.push(key(b))
     end=automaticEnd(b,keys)
+    if(visit && !end) visit(b,keys)
   }
   return {b,san,end,keys}
 }

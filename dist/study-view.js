@@ -123,35 +123,6 @@ export function lessonPractice(l,{icon,esc}) {
     ${l.practiceLabel?'<small>'+esc(l.practiceLabel)+'</small>':''}</span></button>`
 }
 
-export function lessonIndex(l,{esc,icon,uiButton,select}) {
-  // Keep the original lesson indexes for saved progress and controller actions.
-  const sections=new Map()
-  l.items.forEach((item,index)=>{
-    if(!sections.has(item.section)) sections.set(item.section,[])
-    sections.get(item.section).push({item,index})
-  })
-  const jump=tr('Ir a una sección','Jump to section')
-  const options=['<option value="">'+jump+'</option>']
-  const entries=[...sections].map(([title,items],i)=>{
-    const done=items.filter(({item})=>item.done).length
-    const progress=done+tr(' de ',' of ')+items.length
-    options.push(`<option value="${i}">${esc(title)} · ${progress}</option>`)
-    return `<section aria-labelledby="unit-${i}">
-      <h3 id="unit-${i}" tabindex="-1">${esc(title)}<small>${progress}${tr(' completadas',' complete')}</small></h3>
-      <div class="lessons">${items.map(({item,index})=>`
-        <button data-index="${index}" ${index===l.index?'aria-current="true"':''}>
-          <span class="index">${item.done?icon('check')+'<span class="sr">'+tr('Completada','Completed')+'</span>':index+1}</span>
-          <span>${esc(item.title)}<small>${esc(item.level)}</small></span>
-        </button>`).join('')}</div>
-    </section>`
-  })
-  return `<div class="course-options">
-    ${select('unit',jump,options.join(''))}
-    ${uiButton('workshop',workshopTitle,'target','plain')}
-  </div>
-  <div class="course-index">${entries.join('')}</div>`
-}
-
 export function themeProgress(themes,{esc,num}) {
   return `<h2 id="theme-progress">${tr('Ejercicios por tema','Puzzles by theme')}</h2>
     <p>${tr('Un ejercicio cuenta como dominado si lo acertaste sin ayuda en su último repaso registrado.',

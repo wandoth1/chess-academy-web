@@ -1,0 +1,172 @@
+/* Keep the transport outside the board's picking area. */
+.music-open {
+  position:relative;
+  width:2.75rem;
+  height:2.75rem;
+  flex:none;
+  border-radius:50%;
+  color:var(--forest);
+  border:1px solid var(--line);
+}
+.music-open:hover,.music-active {background:var(--mint);border-color:var(--grass)}
+.music-active::after {
+  content:"";
+  position:absolute;
+  right:.16rem;
+  top:.06rem;
+  width:.5rem;
+  height:.5rem;
+  border-radius:50%;
+  background:var(--grass);
+  box-shadow:0 0 0 2px var(--mint);
+}
+.music-preference {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
+.music-preference .preference {gap:.55rem;flex-wrap:nowrap}
+.music-settings {width:auto;height:auto;min-height:2.5rem;padding:.45rem .8rem;border-radius:.65rem;gap:.45rem;font-size:.925rem}
+.music-screen {display:none}
+:is(.expanded,.board-full,.castle-full) .music-screen {
+  display:inline-flex;
+  position:absolute;
+  z-index:14;
+  width:2.6rem;
+  height:2.6rem;
+  background:var(--paper);
+  bottom:max(.45rem,env(safe-area-inset-bottom));
+  right:max(.55rem,env(safe-area-inset-right));
+}
+.gallery-mode .music-screen {background:#173437;color:#cbf5ea}
+.music-screen:hover {border-color:currentColor}
+.expanded:not(.castle-full,.board-full) #arena-brief {padding-right:3.55rem;min-height:2.95rem}
+.board-full .music-screen {
+  top:max(.42rem,env(safe-area-inset-top));
+  bottom:auto;
+}
+@media (max-width:38rem) {
+  .board-full #arena-brief {padding-right:3.7rem}
+}
+.castle-full .music-screen {
+  position:fixed;
+  top:max(.6rem,env(safe-area-inset-top));
+  left:calc(max(.6rem,env(safe-area-inset-left)) + 5.85rem);
+  bottom:auto;
+  right:auto;
+  height:2.5rem;
+  width:2.5rem;
+  background:#11131bdd;
+  color:#ffe1a9;
+  border-color:#f4d6a957;
+  border-radius:.55rem;
+}
+.castle-full .music-active::after {background:#ffe1a9;box-shadow:0 0 0 2px #11131b}
+@media (max-width:20.5rem) {
+  .castle-full .castle-recover button,.castle-full .castle-panel .castle-leave {padding-inline:.4rem}
+  .castle-full .music-screen {left:calc(max(.6rem,env(safe-area-inset-left)) + 5rem)}
+}
+/* Keep the existing labels readable when the wordmark or tour would wrap. */
+@media (max-width:76rem) {
+  .mast .mast-tour span:not(.short-label) {display:none}
+  .mast .mast-tour .short-label {display:inline}
+}
+@media (max-width:29.5rem), (min-width:40rem) and (max-width:48rem) {
+  .mast .mast-tour .short-label {display:none}
+  .mast .mast-tour .icon {display:block}
+  .mast .mast-tour {padding:0;min-width:2.5rem;min-height:2.5rem}
+  .mast .music-mast,.mast #language {width:2.5rem;min-width:2.5rem;height:2.5rem;min-height:2.5rem}
+  .mast .mast-actions {gap:.25rem}
+  .mast .coach {padding-inline:.5rem}
+}
+@media (min-width:19.51rem) and (max-width:26rem) {
+  .mast .wordmark img {display:none}
+}
+@media (min-width:40rem) and (max-width:48rem) {
+  .mast .coach .icon {display:none}
+  .mast nav {gap:.65rem}
+}
+@media (max-width:20.5rem) {
+  .mast .mast-actions {gap:.14rem}
+  .mast .wordmark {font-size:1rem}
+  .mast .coach {padding-inline:.4rem}
+}
+
+/* Four miniature landscapes. Colour is reinforced by a check and native
+   radio semantics, and remains distinguishable with forced colours. */
+dialog[data-dialog=music] {
+  width:min(30rem,100vw - 1.5rem);
+  max-height:calc(100dvh - 1.5rem);
+  padding:clamp(1rem,3.8vw,1.5rem);
+}
+[data-dialog=music] .dialog-head {margin-bottom:1rem}
+[data-dialog=music] h2 {font-size:clamp(1.38rem,5.6vw,1.72rem)}
+.music-controls {display:grid;gap:1rem}
+.music-options {display:grid;gap:.35rem;margin:0}
+.music-options label {display:block;position:relative;cursor:pointer}
+.music-options input {position:absolute;top:50%;left:.5rem;width:1px;height:1px;margin:0;opacity:0}
+.music-choice {
+  display:grid;
+  grid-template-columns:3rem 1fr 1.3rem;
+  align-items:center;
+  gap:.95rem;
+  padding:.55rem .8rem .55rem .6rem;
+  border-radius:.84rem;
+  background:#f7f8f5;
+  border:1px solid transparent;
+  line-height:1.26;
+}
+.music-choice b {color:#223930;font-size:1rem;font-weight:690}
+.music-choice small {display:block;margin-top:.18rem;line-height:1.3;color:#4b625b}
+.music-mark {
+  display:grid;
+  place-content:center;
+  border:1px solid #718a81;
+  border-radius:50%;
+  aspect-ratio:1;
+  color:white;
+}
+.music-mark .icon {visibility:hidden;width:1rem;height:1rem;stroke-width:3}
+.music-options label:hover .music-choice {border-color:#aabfb4}
+.music-options input:checked+.music-choice {background:#e7f2eb;border-color:#20644e}
+.music-options input:checked+.music-choice .music-mark {border-color:var(--forest);background:var(--forest)}
+.music-options input:checked+.music-choice .music-mark .icon {visibility:visible}
+.music-options input:focus-visible+.music-choice,
+.music-gain input:focus-visible {outline:3px solid #337cbb;outline-offset:2px}
+.music-art {
+  border-radius:.64rem;
+  aspect-ratio:1;
+  display:grid;
+  place-content:center;
+  color:#fff6dd;
+  box-shadow:inset 0 0 0 1px #19292420;
+}
+.music-art .icon {width:1.7rem;height:1.7rem;stroke-width:1.45}
+.music-castle {background:linear-gradient(145deg,#827286,#483453 56%,#2d293b)}
+.music-monastery {background:linear-gradient(145deg,#ae8957,#765339 58%,#563327)}
+.music-focus {background:linear-gradient(145deg,#51938f,#215e5d 58%,#18393d)}
+.music-king {background:linear-gradient(145deg,#be6941,#89362a 58%,#572321)}
+.music-gain {display:grid;grid-template-columns:1fr auto;align-items:center}
+.music-gain label {margin:0}
+.music-gain output {color:var(--grass);font-weight:680;font-variant-numeric:tabular-nums}
+.music-gain input {grid-column:1/-1;width:100%;margin:0;height:2.5rem;accent-color:var(--forest)}
+.music-transport {display:grid;grid-template-columns:1.6fr 1fr;gap:.7rem}
+.music-transport button {min-width:0;padding-inline:.65rem}
+.music-transport .icon {fill:currentColor;stroke-width:1.25}
+.music-alert {color:var(--muted);font-size:.92rem}
+@media (max-width:25rem),(max-height:40rem) {
+  [data-dialog=music] .dialog-head {margin-bottom:.55rem}
+  .music-choice {grid-template-columns:2.3rem 1fr 1.12rem;gap:.6rem;padding:.55rem}
+  .music-art .icon {width:1.4rem;height:1.4rem}
+  .music-controls {gap:.7rem}
+  .music-transport button {font-size:.95rem;padding-inline:.4rem}
+}
+@media (min-width:40rem) and (max-height:32rem) {
+  dialog[data-dialog=music] {width:min(42rem,100vw - 1.5rem);padding:.75rem 1.1rem 1rem}
+  .music-controls {grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);grid-template-rows:1fr auto auto;gap:.75rem 1.2rem}
+  .music-options {grid-area:1/1/4/2;gap:.24rem}
+  .music-choice {padding-block:.32rem}
+  .music-gain {align-self:end}
+  .music-alert {align-self:start}
+}
+@media (forced-colors:active) {
+  .music-options input:checked+.music-choice {outline:2px solid Highlight;outline-offset:-3px}
+  .music-mark .icon {color:Highlight}
+  .music-active::after {background:Highlight;forced-color-adjust:none}
+}

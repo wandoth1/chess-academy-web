@@ -3,10 +3,13 @@ import {pieceArt} from './piece-art.js'
 import {rivals,rivalOrder} from './sessions.js'
 import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
-import {dragPieces} from './drag.js'
+import {dialogPointerGuard,dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel} from './trainer-panel.js'
-import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonIndex,lessonPractice,
+import {roomButton,roomPanel,roomBrief,roomControls} from './rooms-view.js'
+import {mountReview} from './review-view.js'
+import {courseView} from './course-view.js'
+import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonPractice,
   nextPuzzleText,playerLosses,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
   trackControl,trainingToday,workshopTitle} from './study-view.js'
 import {tr,themeLabel,language} from './language.js'
@@ -19,10 +22,14 @@ const modes = {play:tr('Jugar','Play'), learn:tr('Aprender','Learn'), puzzles:tr
 const names = {P:tr('Peón','Pawn'), R:tr('Torre','Rook'), N:tr('Caballo','Knight'), B:tr('Alfil','Bishop'), Q:tr('Dama','Queen'), K:tr('Rey','King')}
 let state, send, cursor='e2', lastMode, cancelDrag
 const icons = {
+  music:'M9 17.5V6l12-3v12M9 9l12-3M9 17.5a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0ZM21 15a3.5 2.8 0 1 1-7 0 3.5 2.8 0 1 1 7 0Z',
   settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   flat:'M4 4h16v16H4zM4 12h16M12 4v16',
   cube:'M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10',
   castle:'M3 21h18M4 21V10L2 8V3h3v3h3V3h3v5l-2 2v3h6v-3l-2-2V3h3v3h3V3h3v5l-2 2v11M10 21v-3a2 2 0 0 1 4 0v3',
+  friends:'M2 20v-1a6 6 0 0 1 12 0v1M12 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-3a3.5 3.5 0 1 1 0 7m1 3a5 5 0 0 1 5 5v1',
+  copy:'M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM3 15V5a2 2 0 0 1 2-2h10',
+  flag:'M5 22V4c5-5 9 4 15-1v10c-6 5-10-4-15 1',
   camera:'M8 5l1-2h6l1 2h3q2 0 2 2v10q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
   fullscreen:'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M3 3l6 6m6 0 6-6M3 21l6-6m6 0 6 6',
   expand:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5M7 10.5h7m-3.5-3.5v7',
@@ -68,6 +75,8 @@ const uiButton = (ui,text,glyph,cls='secondary') =>
 const tool = (action,glyph,text,disabled=false) =>
   `<button class="tool" data-action="${action}" aria-label="${text}" title="${text}" ${disabled?'disabled':''}>${icon(glyph)}</button>`
 const liveNotice = n => n?.text ? `<p class="notice ${n.type}${n.attempt?' lesson-feedback':''}">${icon(n.type==='success'?'check':'info')}<span>${esc(n.text)}</span></p>` : ''
+const roomUI=roomControls({modal,showDialog,read:()=>state,send:(...args)=>send(...args),esc,icon})
+let studyView
 const select = (name,label,options) => `<label class="select"><span class="sr">${label}</span><select name="${name}" aria-label="${label}">${options}</select>${icon('chevron')}</label>`
 function update(id,html) {
   const box=byId(id)
@@ -385,6 +394,8 @@ function hintButton(t,note) {
 function renderLesson(s) {
   const l=s.lesson, item=l.items[l.index]
   const last=l.index===l.items.length-1
+  const stage=l.stage??item.stage
+  const category=(stage?tr('Nivel ','Level ')+stage+' · ':'')+item.section
   update('meta',section('learn',tr('Lección ','Lesson ')+(l.index+1)+tr(' de ',' of ')+l.items.length)+uiButton('library',tr('Temario','Lessons'),'list','plain'))
   if(s.trainer.open) return
   const heading=l.complete?tr('Lección completada','Lesson complete'):tr('Tu objetivo','Your goal')+
@@ -393,7 +404,7 @@ function renderLesson(s) {
   const actions=l.complete?next+linkButton('retry',tr('Repetir','Repeat'),'reset'):
     hintButton(l)+(last?uiButton('library',tr('Temario','Lessons'),'list'):linkButton('nextLesson',tr('Saltar','Skip'),'skip'))
   update('panel',`${image}<div class="content">
-    <div class="category">${esc(item.section)}${uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','plan-link')}</div>
+    <div class="category"><span>${esc(category)}</span>${uiButton('plan',tr('Sesión de hoy','Today’s session'),'clock','plan-link')}</div>
     <h1>${esc(item.title)}</h1>
     ${s.notice?.attempt?liveNotice(s.notice):''}
     ${!l.complete?`<p class="description">${esc(item.description)}</p>`:''}
@@ -481,16 +492,28 @@ function positionAnalysis(s) {
   return s.analysis?'<p class="analysis">'+esc(s.analysis)+'</p>'+advancedAnalysis(s,{esc,icon}):''
 }
 function renderGame(s) {
-  const p=s.play
-  update('meta',section('play',tr('Partida','Game'))+uiButton('game',tr('Nueva partida','New game'),'new','plain'))
-  if(s.trainer.open) return
+  const p=s.play, human=s.rooms?.current
+  const first=s.rooms?roomButton(s.rooms,icon):section('play',tr('Partida','Game'))
+  const second=human?linkButton('roomsLeave',tr('Contra la máquina','Play computer'),'play','plain',s.rooms.busy):
+    uiButton('game',tr('Nueva partida','New game'),'new','plain')
+  update('meta',first+second)
+  if(s.trainer.open&&!human) return
   const rows=[]
   const jump=(n,label,disabled=false)=>`<button data-ply="${n}" ${n===p.ply?'aria-current="step"':''}
-    ${disabled||p.thinking||p.reviewing||p.analyzing?'disabled':''}>${esc(label)}</button>`
+    ${disabled||p.thinking||p.reviewing||p.analyzing||human&&s.rooms.busy?'disabled':''}>${esc(label)}</button>`
   for(let i=0;i<p.history.length;i+=2) {
     rows.push(`<div><span>${i/2+1}.</span>${jump(i+1,p.history[i])}${p.history[i+1]?jump(i+2,p.history[i+1]):''}</div>`)
   }
   const list=rows.length?rows.join(''):'<p class="empty">'+tr('Las jugadas aparecerán aquí.','Moves will appear here.')+'</p>'
+  const score=`${p.history.length?materialRow(p.material):''}
+    <div class="score">
+      <div class="legend"><span>#</span><span>${tr('Blancas','White')}</span><span>${tr('Negras','Black')}</span></div>
+      <div class="moves" tabindex="0" role="region" aria-label="${tr('Jugadas en notación española','Moves in algebraic notation')}">${list}</div>
+    </div>
+    ${p.history.length?`<div class="timeline" role="group" aria-label="${tr('Recorrer la partida','Browse game moves')}">
+      ${jump(0,tr('Inicio','Start'),!p.ply)}${jump(p.ply-1,tr('Anterior','Previous'),!p.ply)}${jump(p.ply+1,tr('Siguiente','Next'),!p.browsing)}
+      ${jump(p.history.length,tr('Final','End'),!p.browsing)}</div>`:''}`
+  if(human) return update('panel',roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice}))
   const busy=p.analyzing||p.reviewing
   const review=reviewOutcome(s,{esc,icon})
   const priority=review?.practice?'secondary':'primary'
@@ -504,14 +527,7 @@ function renderGame(s) {
     <h1>${p.browsing?tr('Historial','History'):p.over?tr('Fin de la partida','Game over'):level<=3?tr('Contra ','Against ')+rival:rival}</h1>
     <p class="description">${p.thinking||busy?'<i class="spinner"></i>':''}${esc(p.reviewing?tr('Revisando tu partida','Reviewing your game')+done:p.analyzing?tr('Analizando…','Analysing…'):p.status)}</p>
     ${review?.html||''}
-    ${p.history.length?materialRow(p.material):''}
-    <div class="score">
-      <div class="legend"><span>#</span><span>${tr('Blancas','White')}</span><span>${tr('Negras','Black')}</span></div>
-      <div class="moves" tabindex="0" role="region" aria-label="${tr('Jugadas en notación española','Moves in algebraic notation')}">${list}</div>
-    </div>
-    ${p.history.length?`<div class="timeline" role="group" aria-label="${tr('Recorrer la partida','Browse game moves')}">
-      ${jump(0,tr('Inicio','Start'),!p.ply)}${jump(p.ply-1,tr('Anterior','Previous'),!p.ply)}${jump(p.ply+1,tr('Siguiente','Next'),!p.browsing)}
-      ${jump(p.history.length,tr('Final','End'),!p.browsing)}</div>`:''}
+    ${score}
     ${positionAnalysis(s)}
     ${review&&s.notice?.kind==='review'?'':liveNotice(s.notice)}
     ${p.claimable&&!p.browsing?linkButton('claim',tr('Reclamar tablas','Claim draw'),'check','inline'):''}
@@ -575,15 +591,19 @@ function renderStats(s) {
     </div>`)
   offlineButton(false)
 }
-function showDialog(kind,title,html) {
+let resetDialogPress
+function showDialog(kind,title,html,tools='') {
+  resetDialogPress?.()
   modal.dataset.dialog=kind
-  modal.innerHTML=`<div class="dialog-head"><h2 id="modal-heading">${esc(title)}</h2><button class="tool" aria-label="${tr('Cerrar','Close')}" data-ui="close">${icon('close')}</button></div>${html}`
+  modal.innerHTML=`<div class="dialog-head"><h2 id="modal-heading">${esc(title)}</h2>${tools}<button class="tool" aria-label="${tr('Cerrar','Close')}" data-ui="close">${icon('close')}</button></div>${html}`
   if(!modal.open) modal.showModal()
   modal.scrollTop=0
 }
 function library() {
-  showDialog('library',tr('Temario','Lessons'),lessonIndex(state.lesson,{esc,icon,uiButton,select}))
-  modal.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})
+  const menu=courseView(state.lesson,{esc,icon,select})
+  const tools=`<small>${menu.progress}</small>${uiButton('workshop',workshopTitle,'target','plain')}`
+  showDialog('library',tr('Temario','Lessons'),menu.html,tools)
+  menu.mount(modal.querySelector('.course-browser'))
 }
 async function workshop() {
   showDialog('workshop',workshopTitle,`<div id="workshop"><p role="status">${tr('Preparando el taller…','Preparing the workshop…')}</p></div>`)
@@ -603,11 +623,12 @@ async function workshop() {
   }
 }
 function game() {
+  if(state.rooms?.current) return
   const p=state.play
   const choices=['w','b'].map(c=>`<label class="choice"><input type="radio" name="color" value="${c}" ${p.color===c?'checked':''}>
     <span><i class="disk ${c}"></i>${c==='w'?tr('Blancas','White'):tr('Negras','Black')}</span></label>`)
   const options=rivalOrder.map((id,i)=>`<option value="${id}" ${id===p.level?'selected':''}>${i+1} · ${esc(rivals[id-1])}</option>`)
-  showDialog('game',tr('Nueva partida','New game'),`<form id="new-game">
+  showDialog('game',tr('Nueva partida','New game'),`${state.rooms?roomButton(state.rooms,icon):''}<form id="new-game">
     <fieldset><legend>${tr('Juega con','Play as')}</legend><div class="colors">${choices.join('')}</div></fieldset>
     <label for="level">${tr('Elige rival','Choose an opponent')}</label>
     ${select('level',tr('Dificultad','Difficulty'),options.join('')).replace('<select ','<select id="level" ')}
@@ -621,6 +642,27 @@ function promote() {
   const choices=['Q','R','B','N'].map(p=>`<button data-promote="${p.toLowerCase()}"><img src="${pieceArt[state.board.turn+p]}" alt="">${names[p]}</button>`)
   showDialog('promote',tr('Elige la promoción','Choose a promotion'),`<div class="promotions">${choices.join('')}</div>`)
 }
+const musicTitle=tr('Música y ambiente','Music and ambience')
+const musicButton=where=>`<button type="button" class="music-open music-${where}" data-ui="music" aria-haspopup="dialog"
+  title="${musicTitle}" aria-label="${musicTitle}">${icon('music')}${where==='settings'?tr('Música','Music'):''}</button>`
+let musicPlayer
+async function music() {
+  if(!musicPlayer) {
+    showDialog('music',musicTitle,`<p role="status">${tr('Preparando los ambientes…','Preparing soundscapes…')}</p>`)
+    try {
+      const {musicController}=await import('./music.js')
+      if(!modal.open||modal.dataset.dialog!=='music') return
+      musicPlayer??=musicController({modal,showDialog,effects:()=>audioOn})
+    } catch {
+      if(modal.open&&modal.dataset.dialog==='music')
+        showDialog('music',musicTitle,`<p role="alert">${tr('No se pudo cargar la música. Vuelve a intentarlo más tarde.',
+          'Music could not load. Please try again later.')}</p>`)
+      return
+    }
+  }
+  musicPlayer.open()
+  modal.querySelector('[data-ui="close"]')?.focus({preventScroll:true})
+}
 function settings() {
   const materials=Object.entries(finishes).map(([v,label])=>
     `<button class="finish" data-finish="${v}" aria-pressed="${v===finish}"><i></i>${label}</button>`).join('')
@@ -631,7 +673,7 @@ function settings() {
       `<div class="finishes" role="group" aria-label="${tr('Acabado del tablero','Board finish')}">${materials}</div>`}
     <div class="preference"><b>${tr('Calidad 3D','3D quality')}</b>${select('quality',tr('Calidad 3D','3D quality'),levels)}</div>
     <small>${tr('El modo Ahorro reduce el detalle gráfico para equipos modestos.','Economy mode reduces graphical detail on less powerful devices.')}</small>
-    <label class="preference"><b>${tr('Sonido de las jugadas','Move sounds')}</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>
+    <div class="music-preference"><label class="preference"><b>${tr('Sonido de las jugadas','Move sounds')}</b><input type="checkbox" name="sound" ${audioOn?'checked':''}></label>${musicButton('settings')}</div>
     <p>${view==='immersive'?tr('En Libre, camina con WASD, sube con E y baja con Q. Arrastra el fondo para mirar y la pieza para moverla. La rueda gira una pieza en la mano. Pulsa R para ver todo y H para ocultar o recuperar los controles.',
       'In Free, walk with WASD, rise with E and descend with Q. Drag the background to look around or a piece to move it. Scroll to turn a held piece. Press R for an overview and H to toggle the controls.'):
       tr('Arrastra una pieza o pulsa primero la pieza y luego su destino. En 3D, mientras la sujetas, gírala con la rueda del ratón o deslizando otro dedo. Arrastra desde una casilla vacía para girar el tablero. Si una pieza tapa una casilla, sube la inclinación.',
@@ -684,12 +726,15 @@ export function applyPreferences(values) {
   chooseView(values.view)
 }
 function coach() {
+  if(state.mode==='play'&&state.rooms?.current) return
   if(state.mode==='progress') return plan()
   send(state.trainer.open?'trainerClose':'trainerOpen')
 }
 function trainerFocus(s,previous,inside) {
   const panel=byId('panel'), control=document.querySelector('.coach')
-  const progress=s.mode==='progress', open=s.trainer.open
+  const human=s.mode==='play'&&!!s.rooms?.current
+  const progress=s.mode==='progress', open=!human&&s.trainer.open
+  control.disabled=human
   control.setAttribute('aria-controls',progress?'modal':'panel')
   if(progress) {
     control.removeAttribute('aria-expanded')
@@ -698,7 +743,8 @@ function trainerFocus(s,previous,inside) {
   } else {
     control.setAttribute('aria-expanded',String(open))
     control.removeAttribute('aria-haspopup')
-    control.removeAttribute('title')
+    if(human) control.title=tr('El entrenador no está disponible en las partidas con amigos.','The coach is unavailable when playing a friend.')
+    else control.removeAttribute('title')
   }
   panel.setAttribute('aria-label',open?tr('Entrenador','Coach'):tr('Actividad','Activity'))
   const close=panel.querySelector('[data-action="trainerClose"]')
@@ -714,8 +760,10 @@ function trainerFocus(s,previous,inside) {
 }
 function closeDialog() {
   const promotion=modal.dataset.dialog==='promote'
+  const rooms=modal.dataset.dialog==='rooms'
   modal.close()
   if(promotion) send('promote',null)
+  if(rooms) send('roomsClose')
 }
 function revealActivity() {
   window.scrollTo({top:0,behavior:'instant'})
@@ -723,12 +771,22 @@ function revealActivity() {
   byId('main').focus({preventScroll:true})
   if(matchMedia('(max-width:880px)').matches) {
     // On stacked layouts the action row can start below the board and viewport.
-    byId('panel').querySelector('.actions')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
+    const panel=byId('panel')
+    const reveal={block:'nearest',inline:'nearest',behavior:'instant'}
+    panel.querySelector('.actions')?.scrollIntoView(reveal)
+    if(state.mode==='learn') {
+      // Prioritise the whole position on short phones and the start of the
+      // instructions when a landscape layout scrolls in the side panel.
+      panel.scrollTop=0
+      byId('stage').scrollIntoView(reveal)
+    }
   }
 }
 function initialize() {
   byId('nav').innerHTML=Object.entries(modes).map(([key,title])=>`<button data-mode="${key}">${icon(key)}${title}</button>`).join('')
   document.querySelector('.coach').insertAdjacentHTML('afterbegin',icon('star'))
+  document.querySelector('.mast-actions')?.insertAdjacentHTML('afterbegin',musicButton('mast'))
+  byId('work').insertAdjacentHTML('beforeend',musicButton('screen'))
   const tourButton=document.querySelector('.mast-tour')
   const tourMessage=document.querySelector('.mast-actions [data-tour-message]')
   // An older cached page may still have the header from before the shortcut.
@@ -747,6 +805,7 @@ function initialize() {
   document.addEventListener('fullscreenchange',screenChanged)
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return
+    if(state.study) return send('study',{action:'exit'})
     if(document.body.classList.contains('board-full'))fullBoard(false)
     else if(document.body.classList.contains('expanded')) expand(false)
     else if(state.trainer.open) send('trainerClose')
@@ -755,18 +814,16 @@ function initialize() {
   board.addEventListener('focusout',()=>scene?.focus(null))
   try {if(localStorage.getItem(pref)==='3d') queueMicrotask(()=>chooseView('3d'))} catch {}
   modal.addEventListener('cancel',e=>{ e.preventDefault(); closeDialog() })
-  modal.addEventListener('click',e=>{
-    if(e.target!==modal) return
-    const box=modal.getBoundingClientRect()
-    if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom) closeDialog()
-  })
+  resetDialogPress=dialogPointerGuard(modal,closeDialog)
   document.addEventListener('click',e=>{
+    if(state.study && byId('game-study').contains(e.target)) return
     if(tourMessage) tourMessage.hidden=true
     if(byId('tour')?.contains(e.target)||byId('tour')?.open) return
     const button=e.target.closest('button')
     if(!button || button.disabled) return
     const data=button.dataset
     if(modal.open&&modal.dataset.dialog==='workshop'&&!['close','workshop'].includes(data.ui)) return
+    if(data.action?.startsWith('rooms')||data.ui?.startsWith('room')) return roomUI.click(button)
     if(data.finish) {
       finish=data.finish
       modal.querySelectorAll('[data-finish]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.finish===finish)))
@@ -796,12 +853,17 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,workshop,coach,game,settings,lab,replay,plan,challenges,offline:()=>offlineButton(true),
+      ({library,workshop,coach,game,settings,music,lab,replay,plan,challenges,offline:()=>offlineButton(true),
         expand:()=>expand(!document.body.classList.contains('expanded')),
         fullscreen:()=>fullBoard(!document.body.classList.contains('board-full')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {
       modal.close()
-      send('lesson',Number(data.index))
+      const index=Number(data.index)
+      // Reopening the lesson in progress must preserve the exact board and hints.
+      if(index===state.lesson.index&&!state.lesson.complete) {
+        if(state.mode!=='learn'||state.trainer.open) send('mode','learn')
+      } else send('lesson',index)
+      revealActivity()
     } else if(data.promote) {
       modal.close()
       send('promote',data.promote)
@@ -816,13 +878,6 @@ function initialize() {
   document.addEventListener('change',e=>{
     if(byId('tour')?.contains(e.target)||byId('tour')?.open) return
     if(modal.open&&modal.dataset.dialog==='workshop') return
-    if(e.target.name==='unit'&&modal.open&&modal.dataset.dialog==='library') {
-      const heading=byId('unit-'+e.target.value)
-      e.target.value=''
-      heading?.focus({preventScroll:true})
-      heading?.scrollIntoView({block:'start'})
-      return
-    }
     if(e.target.name==='quality'){quality=e.target.value;applySettings()}
     if(e.target.name==='sound'){
       audioOn=e.target.checked
@@ -839,6 +894,7 @@ function initialize() {
   })
   modal.addEventListener('submit',e=>{
     e.preventDefault()
+    if(modal.dataset.dialog==='rooms') return roomUI.submit(e.target)
     if(e.target.id!=='new-game') return
     const form=new FormData(e.target)
     modal.close()
@@ -861,6 +917,40 @@ export function render(s,dispatch) {
     s.stats.original?tr('Perfil recuperado. Conservas una copia anterior en Progreso.','Profile recovered. An earlier copy is available in Progress.'):''
   if(s.stats.original&&s.stats.saved&&s.mode!=='progress') alert.hidden=true
   if(!squares.length) initialize()
+  const studyRoot=byId('game-study')
+  if(!!s.study!==!!previous?.study) {
+    studyRoot.hidden=!s.study
+    document.querySelector('.coach').hidden=!!s.study
+    document.querySelector('.mast-tour').hidden=!!s.study
+    document.body.classList.toggle('studying',!!s.study)
+    if(s.study) {
+      if(modal.open) modal.close()
+      if(document.body.classList.contains('board-full')) fullBoard(false)
+      if(document.body.classList.contains('expanded')) expand(false)
+      cancelDrag?.()
+      requestId++
+      if(scene) releaseScene()
+      document.body.classList.remove('gallery-mode','immersive-mode')
+      byId('work').hidden=true
+      studyView=mountReview(studyRoot,{send:(action,value)=>send('study',{action,value}),icon,esc})
+    } else {
+      studyView?.destroy()
+      studyView=null
+      lastMode=null
+      if(use3d && s.mode!=='progress') chooseView(view)
+    }
+  }
+  if(s.study) {
+    studyView.render(s.study)
+    if(!previous?.study) {
+      studyRoot.focus({preventScroll:true})
+      window.scrollTo(0,0)
+      if(matchMedia('(orientation:landscape) and (max-height:34rem)').matches)
+        studyRoot.scrollIntoView({block:'start'})
+    }
+    return
+  }
+  if(previous?.mode==='progress' && s.mode!=='progress' && use3d && !scene) chooseView(view)
   if(lastMode!==s.mode) {
     if(modal.open) modal.close()
     for(const button of byId('nav').children) {
@@ -875,13 +965,15 @@ export function render(s,dispatch) {
   if(s.mode==='progress') renderStats(s)
   else {
     const play=s.mode==='play'
+    const human=play&&s.rooms?.current
     const over=play?s.play.over:s.mode==='learn'?s.lesson.complete:s.puzzle.complete
-    const status=s.play.browsing?section('clock',tr('Historial','History')):over?section('check',play?tr('Partida terminada','Game over'):tr('Completado','Completed')):turn(s.board.turn)
-    const control=play?tool('undo','undo',tr('Deshacer jugada','Undo move'),s.play.browsing||over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset',tr('Reiniciar posición','Reset position'))
+    const status=human?.state==='waiting'?section('clock',tr('En espera','Waiting')):s.play.browsing?section('clock',tr('Historial','History')):over?section('check',play?tr('Partida terminada','Game over'):tr('Completado','Completed')):turn(s.board.turn)
+    const control=human?'':play?tool('undo','undo',tr('Deshacer jugada','Undo move'),s.play.browsing||over||s.play.history.length<=(s.play.color==='b'?1:0)):tool('retry','reset',tr('Reiniciar posición','Reset position'))
     renderToolbar(control,status)
     renderBoard(s.board)
     ;({learn:renderLesson,puzzles:renderPuzzle,play:renderGame})[s.mode](s)
-    if(s.trainer.open) update('panel',trainerPanel(s,{icon,esc,uiButton,linkButton}))
+    if(s.mode==='learn'&&s.lesson.index!==previous?.lesson?.index) byId('panel').scrollTop=0
+    if(s.trainer.open&&!human) update('panel',trainerPanel(s,{icon,esc,uiButton,linkButton}))
     const activity=play?s.play.status:s.mode==='learn'
       ?(over?s.lesson.summary:s.lesson.hint||s.lesson.prompt)
       :over?s.puzzle.explanation:s.puzzle.hint||puzzleTask(s.puzzle).title
@@ -889,13 +981,28 @@ export function render(s,dispatch) {
       s.analyzing||s.comparing?tr('Calculando con Stockfish…','Calculating with Stockfish…'):''
     const brief=byId('arena-brief')
     brief.className=s.notice?.attempt?'lesson-feedback '+s.notice.type:''
-    brief.textContent=s.notice?.reminder?s.notice.text+' '+s.notice.reminder:
+    brief.textContent=human?roomBrief(s):s.notice?.reminder?s.notice.text+' '+s.notice.reminder:
       s.notice?.text || working || s.trainer.report?.text || s.analysis || activity
     if(s.board.promotion&&(!modal.open||modal.dataset.dialog!=='promote')) promote()
     else if(!s.board.promotion&&modal.open&&modal.dataset.dialog==='promote') modal.close()
   }
+  if(s.rooms||previous?.rooms) roomUI.render()
   setLayout()
   trainerFocus(s,previous,inside)
+  if(previous?.study && s.mode==='play') document.querySelector('[data-action="roomsStudy"]')?.focus()
+  // The dialog opener can be replaced when a room is entered or the active
+  // count changes. Never steal focus during a background refresh.
+  if(previous?.rooms?.open&&!s.rooms?.open&&s.mode==='play'&&!modal.open) {
+    const entered=s.rooms?.current&&previous.rooms.current?.code!==s.rooms.current.code
+    const waiting=entered&&s.rooms.current.state==='waiting'
+    if(waiting) {
+      byId('panel').querySelector('[data-ui="roomCopy"]')?.focus({preventScroll:true})
+      byId('panel').querySelector('.room-guest,.room-wait')?.scrollIntoView({block:'nearest',behavior:'instant'})
+    } else if(entered||document.activeElement===document.body) {
+      const target=entered?byId('main'):byId('meta').querySelector('[data-action="roomsOpen"]')
+      target?.focus({preventScroll:true})
+    }
+  }
   if(previous?.play.reviewing&&s.mode==='play'&&s.notice?.kind==='review'&&!modal.open&&
      (inside||document.activeElement===document.body)) {
     byId('panel').querySelector('.review-result')?.scrollIntoView({block:'nearest',inline:'nearest'})

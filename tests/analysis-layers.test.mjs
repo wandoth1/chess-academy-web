@@ -36,7 +36,7 @@ test('Tras 1.e4 el motivo coincide con la sugerencia real y deja las respuestas 
   assert.doesNotMatch(black.simple,/Cf3|Cc6|ataca.*e4/)
   assert.match(black.detail,/\+0,29 para las blancas.*e5 Cf3 Cc6/)
   assert.match(layers(e4,'c7c5').simple,/c5.*peón de c7.*centro.*d4/)
-  assert.match(layers(e4,'g8f6').simple,/Cf6.*caballo de g8.*peón de e4/)
+  assert.match(layers(e4,'g8f6').simple,/Cf6.*caballo de f6 ataca al peón de e4/)
   assert.match(layers(e4,'d7d5').simple,/d5.*centro.*e4/)
   for(const m of new Chess(e4).moves({verbose:true})) layers(e4,m.lan)
 })

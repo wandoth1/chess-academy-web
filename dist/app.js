@@ -1,6 +1,6 @@
 import {render,preferences,applyPreferences} from './view.js'
 import {lessons} from './lessons.js'
-import {academy} from './academy.js'
+import {academy,watchVisibility} from './academy.js'
 import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
@@ -127,6 +127,15 @@ async function start() {
     store=null
     initialNotice={type:'error',text:tr('No se pudo abrir el progreso local. Puedes practicar y guardar una copia en Progreso.','Could not open local progress. You can practise and export a copy in Progress.')}
   }
+  // Static/offline editions work without any room server or player identity.
+  let createRooms,invite
+  if(['local','edge','sites'].includes(document.querySelector('meta[name="chess-rooms"]')?.content)) {
+    const {browserSession}=await import('./rooms.js')
+    // A link only pre-fills the form. Never claim a seat from a navigation.
+    invite=location.hash.match(/^#join=([A-HJ-NP-Z2-9]{6})$/i)?.[1]?.toUpperCase()
+    if(invite) history.replaceState(null,'',location.pathname+location.search)
+    createRooms=changed=>browserSession(changed,{invite,download:io.download,beforeReload:()=>app.flush()})
+  }
   const engine=new Engine()
   let reviewTimer,current
   function display(state,dispatch) {
@@ -146,7 +155,7 @@ async function start() {
   const welcome=location.hash==='#welcome'
   if(resume || welcome) history.replaceState(null,'',location.pathname+location.search)
   const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked,
-    initialMode:resume??'play'})
+    initialMode:resume??'play',createRooms})
   const idle=new AbortController()
   const toggle=document.querySelector('#language')
   if(toggle && document.documentElement) {
@@ -163,18 +172,20 @@ async function start() {
       } finally {toggle.disabled=false}
     }
     prepareTour({
-      existing,blocked:blocked||recovery!==undefined||!!resume,welcome,lessons,puzzles,
+      existing,blocked:blocked||recovery!==undefined||!!resume||!!invite,welcome,lessons,puzzles,
       read:()=>current,deciding:()=>deciding||toggle.disabled,
       switchLanguage:()=>changeLanguage(tr('en','es'),'welcome'),
       startLesson:index=>app.dispatch('lesson',index)
     },idle)
   }
   registerTutor(app.bridge,()=>idle.abort())
-  document.addEventListener('visibilitychange',()=>{
-    if (!document.hidden) app.show()
-  })
+  watchVisibility(app,document)
   setInterval(()=>{ if(!document.hidden) app.updateTime() },30000)
-  window.addEventListener('pagehide',e=>{ if (!e.persisted) engine.dispose() })
+  window.addEventListener('online',()=>{if(!document.hidden) app.reconnect()})
+  window.addEventListener('focus',()=>{if(!document.hidden) app.reconnect('focus')})
+  window.addEventListener('offline',()=>app.suspend(true))
+  window.addEventListener('pagehide',e=>{if(e.persisted) app.suspend();else {app.dispose();engine.dispose()}})
+  window.addEventListener('pageshow',e=>{if(e.persisted && !document.hidden) app.reconnect()})
 }
 start().catch(e=>{
   console.error(e)

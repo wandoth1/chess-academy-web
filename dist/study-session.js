@@ -32,7 +32,8 @@ export function rememberStudy(profile,mode,state,settings) {
 }
 
 export function nextLesson(profile,lessons) {
-  return lessons.findIndex(l=>!profile.lessons.includes(l.id))
+  const completed=new Set(profile.lessons)
+  return lessons.findIndex(l=>!completed.has(l.id))
 }
 
 function suggest(profile,lessons,puzzles,mark) {

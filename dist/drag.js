@@ -1,3 +1,35 @@
+// A touch completed on the board can dispatch a compatibility click into
+// a dialog which was just opened by pointerup. Require a fresh press there.
+export function dialogPointerGuard(modal,close) {
+  let press
+  const reset=()=>{press=null}
+  function backdrop(event) {
+    if(event.target!==modal) return false
+    const box=modal.getBoundingClientRect()
+    return event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom
+  }
+  modal.addEventListener('pointerdown',event=>{
+    if(event.isPrimary && event.button===0)
+      press={id:event.pointerId,outside:backdrop(event)}
+  },true)
+  modal.addEventListener('pointercancel',reset)
+  modal.addEventListener('click',event=>{
+    const started=press
+    reset()
+    // Keyboard and assistive activation have no preceding pointer events.
+    if(!event.detail && !event.pointerType) return
+    if(!started || (event.pointerId>0 && event.pointerId!==started.id)) {
+      if(modal.dataset.dialog==='promote') {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      return
+    }
+    if(started.outside && backdrop(event)) close()
+  },true)
+  return reset
+}
+
 // Touches outside the student's pieces keep the page's normal scrolling.
 export function dragPieces(board,{read,send}) {
   let drag,ignore

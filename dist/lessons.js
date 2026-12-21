@@ -1,10 +1,12 @@
 import { language } from './language.js'
 import { inEnglish } from './lessons-en.js'
+import { courseStep, stageName } from './course-levels.js'
+import { courseRows } from './course-data.js'
 
 // Las posiciones de apertura se reconstruyen en test-content.mjs.
 // Cada paso describe la jugada del alumno y, si figura "reply", una respuesta de ejemplo.
 // Las alternativas solo se aceptan al final de una lección, sin forzar otra continuación.
-export const spanishLessons = [
+export const originalLessons = [
   {
     id: 'primera-jugada', title: 'Tu primera jugada', section: 'Desde cero', level: 'Inicial',
     description: 'Las blancas empiezan. Cada casilla tiene un nombre formado por la letra de su columna y el número de su fila.',
@@ -761,4 +763,9 @@ export const spanishLessons = [
   }
 ];
 
+const added=courseRows.map(({id,stage,section,fen,title,description,summary,steps})=>({
+  id,stage,section,fen,level:stageName(stage,'es'),title:title[0],description:description[0],summary:summary[0],
+  steps:steps.map(({prompt,hint,explanation,...moves})=>({...moves,prompt:prompt[0],hint:hint[0],explanation:explanation[0]}))
+}))
+export const spanishLessons=[...originalLessons.map(l=>({...l,stage:courseStep(l.id)})),...added].sort((a,b)=>a.stage-b.stage)
 export const lessons = language==='en' ? spanishLessons.map(inEnglish) : spanishLessons;

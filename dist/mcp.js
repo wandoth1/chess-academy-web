@@ -31,12 +31,13 @@ function assertInput(input, properties) {
 }
 
 function canAnalyze(state) {
+  if (state.mode === 'review') return state.complete;
   return !state.browsing && ((state.mode === 'play' && (state.canMove || state.over)) ||
     (['learn','puzzles'].includes(state.mode) && state.complete === true));
 }
 
 function canStudy(state) {
-  return state.mode === 'play' ||
+  return state.mode === 'play' || (state.mode === 'review' && state.complete) ||
     (['learn','puzzles'].includes(state.mode) && state.complete === true);
 }
 
@@ -114,16 +115,44 @@ function tourGuard(signal) {
 
 function tutorTools(bridge, signal, onActivity) {
   const checkTour = tourGuard(signal);
-  function current(version) {
+  // A finished room or an archived copy is still private. The user must
+  // enter its separate study board before any of these six tools can run.
+  const reviewTools = new Set(['chess_get_position','chess_try_line','chess_study_move',
+    'chess_mark_squares','chess_analyze_position','chess_evaluate_line']);
+  function disabled() {
+    throw new Error(tr('La ayuda está desactivada entre jugadores.', 'Assistance is disabled in games with friends.'));
+  }
+  function access(name) {
+    const human = bridge.inRoom?.();
+    const review = bridge.inReview?.() === true;
+    if (!human && !review) return false;
+    if (!human || !review || !reviewTools.has(name)) disabled();
+    return true;
+  }
+  function verify(started) {
+    checkTour(started.tour);
+    if (started.review !== access(started.name)) disabled();
+  }
+  function current(version, started) {
+    verify(started);
     const state = bridge.read();
-    if (version !== state.version) throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
-    if (!state.fen || state.mode === 'progress') throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
-    return state;
+    if (started.review !== (state.mode === 'review')) disabled();
+    if (started.review && (!state.fen || state.complete !== true || state.canMove !== false)) disabled();
+    if (started.name !== 'chess_get_position') {
+      if (version !== state.version) throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
+      if (!state.fen || state.mode === 'progress') throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
+    }
+    if (!started.review) return state;
+    // Resignation or an agreement ended the game, not necessarily this
+    // diagram. Only return chess information, never room or sharing details.
+    const {fen, mode, color, history, historyKeys, marks} = state;
+    const goal = tr('Estudio de una partida terminada', 'Study of a completed game');
+    return {fen, mode, color, history, historyKeys, marks, version: state.version, goal, status:goal,
+      hint:null, complete:true, canMove:false, over:!!automaticEnd(new Chess(fen),historyKeys)};
   }
   async function updated(action, started) {
     const result = await action;
-    checkTour(started);
-    return position(current(result.version));
+    return position(current(result.version, started));
   }
   async function analyze({version, moves = []}, state, started) {
     if (state.browsing) throw new Error(tr('Vuelve a la posición actual para usar el motor.', 'Return to the current position to use the engine.'));
@@ -132,8 +161,7 @@ function tutorTools(bridge, signal, onActivity) {
     const {fen, mode} = state;
     const line = variation(state, moves);
     const result = await bridge.analyze(version, moves.slice());
-    checkTour(started);
-    const latest = current(result.version);
+    const latest = current(result.version, started);
     if (latest.fen !== fen || latest.mode !== mode || !canAnalyze(latest)) {
       throw new Error(tr('La posición ha cambiado. Repite el análisis.', 'The position has changed. Run the analysis again.'));
     }
@@ -150,22 +178,27 @@ function tutorTools(bridge, signal, onActivity) {
       inputSchema: {type: 'object', properties, required: Object.keys(properties), additionalProperties: false},
       annotations: {readOnlyHint, untrustedContentHint: true},
       async execute(input) {
-        const started = checkTour();
+        const started = {name, tour:checkTour(), review:access(name)};
         assertInput(input, properties);
         onActivity?.();
         try {
-          return await run(input, properties.version ? current(input.version) : null, started);
+          const state = name === 'chess_get_progress' ? null : current(input.version, started);
+          const result = await run(input, state, started);
+          verify(started);
+          if (started.review && bridge.read().version !== result.version)
+            throw new Error(tr('La posición ha cambiado. Vuelve a leer el estudio.', 'The position changed. Read the study again.'));
+          return result;
         } finally {
-          checkTour(started);
+          checkTour(started.tour);
         }
       }
     };
   }
   return [
     tool('chess_get_position',
-      tr('Lee las piezas, color del estudiante (color), turno (turn), objetivo, historial SAN internacional, marcas, jugadas legales UCI y versión. w son blancas y b negras.',
-        'Read pieces, learner colour (color), side to move (turn), goal, history in international SAN, highlights, legal UCI moves and version. w means White and b means Black.'),
-      {}, true, () => position(bridge.read())),
+      tr('Lee las piezas, color del estudiante (color), turno (turn), objetivo, historial SAN internacional, marcas, jugadas legales UCI y versión. w son blancas y b negras. Entre jugadores solo funciona en el estudio de una partida terminada.',
+        'Read pieces, learner colour (color), side to move (turn), goal, history in international SAN, highlights, legal UCI moves and version. w means White and b means Black. For games between people, available only in the study of a completed game.'),
+      {}, true, (_, state) => position(state)),
     tool('chess_get_progress',
       tr('Lee solo estadísticas de aprendizaje y repasos pendientes de este navegador.', 'Read only learning statistics and reviews due in this browser.'),
       {}, true, () => progress(bridge.progress())),
@@ -185,7 +218,8 @@ function tutorTools(bridge, signal, onActivity) {
         return {version:state.version, hypothetical:true, move, san:line.san[0], question, explanation, note};
       }),
     tool('chess_mark_squares',
-      tr('Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas.', 'Highlight up to eight squares to explain an idea. An empty list clears the highlights.'),
+      tr('Resalta hasta ocho casillas del tablero para explicar una idea. Una lista vacía quita las marcas. En un estudio compartido estas marcas son locales.',
+        'Highlight up to eight squares to explain an idea. An empty list clears the highlights. In a shared study these highlights stay local.'),
       {version, squares}, false, ({version, squares}, state, started) => updated(bridge.mark(squares.slice(), version), started)),
     tool('chess_request_hint',
       tr('Pide confirmación al alumno antes de mostrar la siguiente pista de una lección o ejercicio. Puede afectar al resultado o revelar la jugada. Úsala solo si pide una pista.',

@@ -332,6 +332,8 @@ function quiet(x,show) {
   const {before,b,m,us,them,replies,trail}=x
   const king=kingOf(b,us)
   const subject=at(before,m.from)
+  // Only movement describes the origin. New blocks, attacks and defences describe the destination.
+  const placed=at(b,m.to)
   const pieces=b.board().flat().filter(p=>p && p.square!==m.to)
   const friends=pieces.filter(p=>p.color===us && p.type!=='k')
   const controls=sq=>b.attackers(sq,us).includes(m.to) && !before.attackers(sq,us).includes(m.from)
@@ -356,8 +358,8 @@ function quiet(x,show) {
     const from=before.attackers(p.square,them).find(s=>!b.attackers(p.square,them).includes(s))
     if (from) {
       const attacker=at(b,from)
-      return lesson(tr(subject+' corta el ataque '+('de '+attacker).replace(/^de el /,'del ')+' sobre '+p.square+'.',
-        subject+' blocks the attack from '+attacker+' on '+p.square+'.'),
+      return lesson(tr(placed+' corta el ataque '+('de '+attacker).replace(/^de el /,'del ')+' sobre '+p.square+'.',
+        placed+' blocks the attack from '+attacker+' on '+p.square+'.'),
         tr('¿Cómo podrías interrumpir la línea de ataque '+('de '+attacker).replace(/^de el /,'del ')+'?',
           'How could you block the attack from '+attacker+'?'),from,p.square)
     }
@@ -366,8 +368,8 @@ function quiet(x,show) {
   if (!pinned && target && target.type!=='p') {
     const other=at(b,target.square)
     const advance=m.piece==='p'
-    return lesson(tr(subject+(advance?' avanza y ataca ':' ataca ')+('a '+other).replace(/^a el /,'al ')+'.',
-      subject+(advance?' advances and attacks ':' attacks ')+other+'.'),
+    return lesson(tr((advance?subject:placed)+(advance?' avanza y ataca ':' ataca ')+('a '+other).replace(/^a el /,'al ')+'.',
+      (advance?subject:placed)+(advance?' advances and attacks ':' attacks ')+other+'.'),
       tr('¿Cómo podrías atacar '+('a '+other).replace(/^a el /,'al ')+'?', 'How could you attack '+other+'?'),target.square)
   }
 
@@ -390,15 +392,15 @@ function quiet(x,show) {
   if (!pinned) {
     const supported=friends.find(p=>controls(p.square) && b.isAttacked(p.square,them))
     if (supported) {
-      return lesson(tr(subject+' protege '+at(b,supported.square)+', que está bajo ataque.',
-        subject+' defends '+at(b,supported.square)+', which is under attack.'),
+      return lesson(tr(placed+' protege '+at(b,supported.square)+', que está bajo ataque.',
+        placed+' defends '+at(b,supported.square)+', which is under attack.'),
         tr('¿Qué pieza bajo ataque necesita apoyo?', 'Which piece under attack could use some support?'),supported.square)
     }
   }
 
   if (!pinned && target && !(opening && m.piece==='p' && center)) {
     const other=at(b,target.square)
-    return lesson(tr(subject+' ataca '+('a '+other).replace(/^a el /,'al ')+'.',subject+' attacks '+other+'.'),
+    return lesson(tr(placed+' ataca '+('a '+other).replace(/^a el /,'al ')+'.',placed+' attacks '+other+'.'),
       tr('¿Cómo podrías atacar '+('a '+other).replace(/^a el /,'al ')+'?', 'How could you attack '+other+'?'),target.square)
   }
   if (retreat) {
@@ -408,13 +410,13 @@ function quiet(x,show) {
   if (!opening) return
   const question=tr('¿Qué pieza puedes usar para controlar el centro?', 'Which piece could help you control the center?')
   if (center) {
-    const effect=tr(subject+(m.piece==='p'?' disputa el centro y controla ':' controla ')+center+'.',
-      subject+(m.piece==='p'?' challenges for the center by controlling ':' controls ')+center+'.')
+    const effect=tr(subject+' va a '+m.to+(m.piece==='p'?', disputa el centro y controla ':' y controla ')+center+'.',
+      subject+' moves to '+m.to+(m.piece==='p'?' and challenges for the center by controlling ':' and controls ')+center+'.')
     const note=central.includes(m.to)?tr('Ocupa '+m.to+', una de las cuatro casillas centrales.',
       'It occupies '+m.to+', one of the four central squares.'):upper(effect)
     return {...show(note,question),effect}
   }
-  if (central.includes(m.to)) return lesson(tr(subject+' ocupa el centro.',subject+' takes a central square.'),question)
+  if (central.includes(m.to)) return lesson(tr(placed+' ocupa el centro.',placed+' takes a central square.'),question)
 }
 
 function explain(x) {

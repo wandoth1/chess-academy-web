@@ -5,7 +5,28 @@ import { Chess } from './dist/vendor/chess.js';
 import { spanishLessons as lessons } from './dist/lessons.js';
 import { inEnglish } from './dist/lessons-en.js';
 import { wasmEngine } from './tests/wasm-worker.mjs';
+import { availableParallelism } from 'node:os';
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 
+if (isMainThread) {
+  // Independent engines run only in the verification script, never on a student's device.
+  const count = Math.min(6, Math.max(1, availableParallelism() - 1));
+  const totals = await Promise.all(Array.from({length:count}, (_, index) =>
+    new Promise((resolve,reject) => {
+      const worker = new Worker(new URL(import.meta.url), {workerData:{index,count}});
+      let result;
+      worker.once('message', data => { result = data; });
+      worker.once('error', reject);
+      worker.once('exit', code => code || !result ? reject(Error('Stockfish worker '+index+' stopped')) : resolve(result));
+    })
+  ));
+  const sum = name => totals.reduce((n,r) => n + r[name], 0);
+  assert.equal(sum('turns'), lessons.reduce((n,l) => n+l.steps.length,0));
+  assert.equal(sum('answers'), lessons.flatMap(l=>l.steps.flatMap(s=>[s.answer,...s.alternatives??[]])).length);
+  console.log(lessons.length, 'lecciones,',sum('turns'),'turnos y',sum('answers'),'respuestas de ambos idiomas contrastadas con Stockfish.');
+} else await checkGroup();
+
+async function checkGroup() {
 let cleanup;
 const { engine } = wasmEngine({ after(fn) { cleanup = fn; } });
 let searches = 0, turns = 0, answers = 0;
@@ -25,6 +46,8 @@ async function evaluate(fen, searchmove) {
 }
 
 function check(id, best, guided) {
+  if (['case-0xxmT','case-1VSCb'].includes(id)) return Math.abs(best)<=75 && Math.abs(guided)<=75;
+  if (id.startsWith('case-')) return guided>=-30 && (guided>=250 || best-guided<75);
   // Una lección puede pedir una jugada temática entre varias buenas.
   // Exige igualdad en el intercambio que antes dejaba un peón pasado.
   if (id === 'intercambios') return Math.abs(best) <= 25 && Math.abs(guided) <= 25;
@@ -39,7 +62,8 @@ function check(id, best, guided) {
 try {
   // Las dos versiones comparten una búsqueda por posición y jugada.
   // Una discrepancia en cualquier dato de juego invalida esa comparación.
-  for (const lesson of lessons) {
+  for (const [i,lesson] of lessons.entries()) {
+    if (i%workerData.count !== workerData.index) continue;
     const { id, fen, steps } = lesson;
     const en = inEnglish(lesson);
     const moves = l => l.steps.map(({ answer, reply, alternatives }) => ({ answer, reply, alternatives }));
@@ -62,7 +86,8 @@ try {
     }
   }
   assert.deepEqual(problems, [], 'Revisar con el motor:\n' + problems.join('\n'));
-  console.log(lessons.length, 'lecciones,', turns, 'turnos y', answers, 'respuestas de ambos idiomas contrastadas con Stockfish.');
+  parentPort.postMessage({turns,answers});
 } finally {
   cleanup();
+}
 }

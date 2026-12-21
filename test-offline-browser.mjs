@@ -76,7 +76,17 @@ async function load(path,tour=false) {
         doc.querySelector('#nav [data-mode="progress"]').click()
         doc.querySelector('#progress [data-tour-replay]').click()
         click('skip')
-        return !dialog.open && !doc.getElementById('progress').hidden
+        if(dialog.open || doc.getElementById('progress').hidden) return false
+        check(!doc.querySelector('[data-action="roomsOpen"]'),'Edición estática sin salas · '+lang)
+        // Exercise the real dynamic import with the server unavailable.
+        doc.querySelector('.mast [data-ui="music"]').click()
+        for(let attempt=0;attempt<50&&!doc.querySelector('[data-music-toggle]');attempt++)
+          await new Promise(r=>setTimeout(r,80))
+        const toggle=doc.querySelector('[data-music-toggle]')
+        check(toggle?.textContent.trim()===(lang==='en'?'Play':'Reproducir') &&
+          doc.querySelectorAll('input[name="music-track"]').length===4,
+          'Cuatro ambientes en pausa sin red · '+lang)
+        return true
       }
       await new Promise(r=>setTimeout(r,80))
     }

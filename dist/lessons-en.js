@@ -1,5 +1,8 @@
+import {courseRows} from './course-data.js'
+import {stageName} from './course-levels.js'
 // Only prose lives here. Positions, moves, alternatives and order come from lessons.js.
 const sections = {
+  Estrategia:'Strategy', 'Cálculo':'Calculation', 'Defensa':'Defence', 'Patrones de mate':'Mating patterns',
   'Desde cero': 'Start here', 'Antes de practicar': 'Before you practice',
   'Primeros pasos': 'First steps', Aperturas: 'Openings', 'Táctica': 'Tactics', Finales: 'Endgames'
 }
@@ -630,10 +633,14 @@ export const englishText = {
   }
 }
 
+for(const {id,title,description,summary,steps} of courseRows) englishText[id]={
+  title:title[1],description:description[1],summary:summary[1],
+  steps:steps.map(({prompt,hint,explanation})=>({prompt:prompt[1],hint:hint[1],explanation:explanation[1]}))
+}
 export function inEnglish(lesson) {
   const { title, description, steps, summary } = englishText[lesson.id]
   return {
-    ...lesson, title, section:sections[lesson.section], level:levels[lesson.level], description,
+    ...lesson, title, section:sections[lesson.section], level:levels[lesson.level]??stageName(lesson.stage,'en'), description,
     steps:lesson.steps.map((move, i) => {
       const { prompt, hint, explanation } = steps[i]
       return { ...move, prompt, hint, explanation }

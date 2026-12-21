@@ -1,9 +1,24 @@
 // Short synthesized wooden taps. No network, autoplay or system-volume changes.
 let audio
+// Effects and music share one clock, with separate gain paths. Only user
+// actions request a context. Importing the page never starts an audio device.
+export function audioContext() {
+  if(!audio||audio.state==='closed') audio=new AudioContext()
+  return audio
+}
+export function suspendAudio() {
+  if(!audio||audio.state==='closed')return null
+  const running=audio.state==='running'
+  audio.suspend().catch(()=>{})
+  // Return only an already unlocked device. Restoring move sounds on
+  // visibility must never create a context or enable previously silent audio.
+  return running?audio:null
+}
 export function enableAudio() {
+  if(globalThis.document?.hidden)return
   try {
-    audio??=new AudioContext()
-    if(audio.state==='suspended') audio.resume().catch(()=>{})
+    const ctx=audioContext()
+    if(ctx.state!=='running') ctx.resume().catch(()=>{})
   } catch {}
 }
 export function moveSound(capture,check) {

@@ -1,0 +1,182 @@
+PuzzleId,Stage,Topic,FEN,Moves,Rating,GameUrl
+0Jx1O,1,backRankMate,r1b3kr/ppp1Bppp/5n2/4R3/2q2P2/2P5/P5PP/RN1Q3K b - - 2 16,f6g4 d1d8,656,https://lichess.org/game/p15dSolC/black#32
+06TaJ,1,backRankMate,1R6/R6p/8/2pB4/3b4/2k5/Pr1r2PP/7K w - - 3 34,b8b2 d2d1,674,https://lichess.org/game/PSVZlt8s#67
+0AlPt,1,mateIn1,8/5ppk/3n3p/4p3/4P3/2N2B1P/3K1PP1/5b2 w - - 7 40,d2e3 d6c4,663,https://lichess.org/game/4ldbuMZQ#79
+0Chud,1,mateIn1,rn2kbn1/ppB1p1p1/2p1Pp1r/3p1B1Q/3P3P/8/q1P2PP1/1N2K1NR b Kq - 0 11,h6h5 f5g6,664,https://lichess.org/game/hxFAktd3/black#22
+1KvP5,1,mateIn1,3r1r1k/p3R1p1/1p3p1p/8/6QP/6P1/PP1qR2K/8 b - - 7 36,d2d5 g4g7,660,https://lichess.org/game/IYcJM5YP/black#72
+1Pjbe,1,mateIn1,5Rk1/p1rP1ppp/b7/8/7P/2P2B2/PP3KP1/8 b - - 0 31,g8f8 d7d8q,641,https://lichess.org/game/c0HZK55G/black#62
+0Woqt,1,hangingPiece,2n5/2P5/p7/8/1P3Bkp/8/7K/8 w - - 5 61,f4d6 c8d6 c7c8q d6c8,674,https://lichess.org/game/gOgWB8Oa#121
+0935i,1,hangingPiece,r4rk1/pb3p1p/5p2/3qp3/8/3B4/PP1Q1PPP/2R2RK1 w - - 0 17,d3h7 g8h7 d2d5 b7d5,694,https://lichess.org/game/DgsYQZgr#33
+1QGxx,1,hangingPiece,8/1p6/2p5/P1P3b1/1Pk4p/4p2P/4K3/4B3 w - - 1 53,e1h4 g5h4 a5a6 b7a6,697,https://lichess.org/game/odOJ6wFP#105
+0dnzs,1,fork,2k5/8/p6p/PpPr1N2/5KP1/2R5/2P5/2r5 b - - 3 46,c1h1 f5e7 c8d7 e7d5,665,https://lichess.org/game/4i2cOjTv/black#92
+111ib,1,fork,8/5b1k/5P2/ppp1n3/8/P2P2R1/1P6/6K1 w - - 1 41,g3g5 e5f3 g1g2 f3g5,659,https://lichess.org/game/zKwLHVc1#81
+0kf9t,1,endgame,8/4q2p/6pk/3Q4/1p4P1/4p2P/1P3P2/6K1 w - - 0 40,g4g5 e7g5 d5g5 h6g5,662,https://lichess.org/game/I2vPhYAp#79
+0JlxL,1,advancedPawn,8/p4p1p/2P2r2/3K2k1/5R2/2P5/7P/8 b - - 0 47,g5f4 c6c7 f6g6 c7c8q,666,https://lichess.org/game/UHXcB5mv/black#94
+11IPQ,1,advancedPawn,8/2b5/2P4p/7P/P4p2/5Bpk/8/5K2 w - - 3 53,f1e2 g3g2 f3g2 h3g2,672,https://lichess.org/game/uQYrJ6vv#105
+0KFo9,1,pawnEndgame,8/8/8/5K1p/7P/5k2/8/8 b - - 0 53,f3g3 f5g5 g3f3 g5h5,657,https://lichess.org/game/IBsYrJ77/black#106
+1XWTe,1,pawnEndgame,8/8/6p1/p1pk1p2/P4P1P/1P1K4/8/8 w - - 0 47,d3e3 c5c4 b3c4 d5c4,676,https://lichess.org/game/PtNv1HiK#93
+1M1PP,1,promotion,8/8/8/4Bp2/P5r1/6P1/R2p3P/2k2K2 w - - 0 39,e5f4 g4f4 g3f4 d2d1q,659,https://lichess.org/game/Jq1zAviS#77
+0EMRk,2,attackingF2F7,rnb1kbnr/5pp1/2pp3p/pp2P1Bq/2B1P2N/3P4/PPPQ2PP/RN3RK1 b kq - 0 10,h6g5 c4f7 h5f7 f1f7,866,https://lichess.org/game/M5NSpMQR/black#20
+0Rv7W,2,backRankMate,1k4r1/pp3p2/2p3r1/4Q2p/1Pq5/7P/P4PP1/3RR2K b - - 0 28,b8a8 e5e8 g8e8 e1e8,855,https://lichess.org/game/2zHEz1Zd/black#56
+0HeCr,2,backRankMate,3r1r1k/1p4pp/p2pNq2/1P6/PBn5/7Q/6PP/4R2K w - - 2 26,e6d8 f6f1 e1f1 f8f1,859,https://lichess.org/game/BBBqtKzt#51
+16NOm,2,doubleCheck,r1bk3r/ppp2ppp/2pb4/2N2P2/2B5/8/PPPB2P1/3RK3 b - - 5 19,d6c5 d2g5 d8e8 d1d8,899,https://lichess.org/game/tMX9cShY/black#38
+00GBX,2,discoveredCheck,r6k/pp2n1pp/2nN4/4p1Br/1PB5/2P4b/P3Nb1P/R2R3K b - - 1 22,h5g5 d6f7 h8g8 f7g5,862,https://lichess.org/game/1YLxwOt0/black#44
+1CbDK,2,pin,8/5p2/3Kb2k/4R3/3B1qp1/2P5/8/8 b - - 1 65,g4g3 d4e3 g3g2 e3f4,854,https://lichess.org/game/BMWSIq0U/black#130
+0a8Nc,2,pin,2r4k/p5p1/1p4n1/7p/3B4/2P2rPK/P4P1P/R3R3 w - - 0 23,e1e6 g6f4 h3h4 f4e6,851,https://lichess.org/game/p3b8P0vm#45
+174wa,2,skewer,8/8/4p1p1/2k4p/2P2P1P/b1K3P1/6N1/8 w - - 3 42,g2e1 a3b4 c3d3 b4e1,857,https://lichess.org/game/5UFrK5xJ#83
+0mBui,2,skewer,3R4/8/8/2k5/8/4K3/8/7r w - - 19 75,d8e8 h1e1 e3f4 e1e8,855,https://lichess.org/game/H4niWzK5#149
+1CLbT,2,fork,r5k1/pp1n1ppp/8/6B1/2B5/1Pn2PNP/P4K2/1R6 w - - 2 24,b1b2 c3d1 f2f1 d1b2,855,https://lichess.org/game/yJBPmSrP#47
+0hnQ4,2,fork,1R6/5p2/4pPkp/3p2p1/3P2P1/5K2/1Br3P1/8 w - - 1 44,b2a3 c2c3 f3e2 c3a3,854,https://lichess.org/game/TVPnRiFP#87
+1MDO1,2,discoveredAttack,r1b2rk1/1pb2ppp/p2qpn2/4n3/1PP5/P1N1PN2/3BBPPP/R2Q1RK1 w - - 2 13,c4c5 e5f3 g2f3 d6h2,852,https://lichess.org/game/57E4J4f0#25
+1QA6g,2,trappedPiece,rnb3k1/p1p2p2/1p1p1p1p/3Pr2N/4p3/2P1P3/P1P2PPP/2KR1B1R w - - 2 14,h5f6 g8g7 f6e4 e5e4,873,https://lichess.org/game/vmBlutgW#27
+1VKXL,2,capturingDefender,r2qr1k1/1p3ppp/p7/b1pPn3/P3P1b1/2N2N2/1PQ1B1PP/R4RK1 b - - 4 18,d8f6 f3e5 f6e5 e2g4,843,https://lichess.org/game/VHTp4G1Q/black#36
+04fG0,2,deflection,2k4r/pp1r1p1p/2pb1p2/8/7N/2p3P1/PPP1P2P/2KR1B1R w - - 0 17,b2c3 d6a3 c1b1 d7d1,848,https://lichess.org/game/XgsMpBMv#33
+19gaw,2,defensiveMove,2r5/R1P5/8/7k/P5pp/8/6K1/8 b - - 1 39,h4h3 g2g3 h3h2 g3h2,870,https://lichess.org/game/gKWG0mkG/black#78
+1aFPr,2,defensiveMove,8/8/8/8/6p1/8/5KPk/8 b - - 0 59,g4g3 f2f3 h2h1 f3g3,884,https://lichess.org/game/FRYB8SbA/black#118
+0Vr35,2,mateIn2,6k1/R7/6Kp/8/4p3/p7/1rP2PPP/8 b - - 3 37,b2c2 a7a8 c2c8 a8c8,857,https://lichess.org/game/M970Zj5Q/black#74
+1Hs8W,2,mateIn2,2r2rk1/1b3p2/pp3R1Q/2p1q3/P1B5/N1PP3P/2P3PK/8 w - - 3 27,g2g3 e5e2 f6f2 e2f2,855,https://lichess.org/game/dDISPZ7C#53
+15r64,2,sacrifice,2k4r/1b1n4/p1qPQ3/2p4p/3p1r2/5N2/PPP2PPP/R3R1K1 b - - 1 20,f4f3 e6e8 h8e8 e1e8,860,https://lichess.org/game/3FbqmjFA/black#40
+0qHbA,2,advancedPawn,8/2b5/p1p1P3/Pp4B1/1P1P2pK/5k2/8/8 b - - 0 54,c7d6 e6e7 d6e7 g5e7,864,https://lichess.org/game/2SXsGnje/black#108
+06QjG,2,promotion,3k4/3np3/3P1pP1/3qpQ2/8/2p4P/5P1K/8 b - - 2 45,d5d6 g6g7 d8c7 g7g8q,875,https://lichess.org/game/WPD5ejzL/black#90
+1bDUw,2,pawnEndgame,8/1p6/pPpK4/8/P7/7k/7P/8 b - - 5 63,h3h2 d6c7 c6c5 c7b7,854,https://lichess.org/game/A5NmslqA/black#126
+07d67,2,pawnEndgame,8/8/p7/1p1k3p/1P3KpP/P5P1/8/8 b - - 2 53,d5c4 f4g5 c4b3 g5h5,871,https://lichess.org/game/odGPTli0/black#106
+0Jrpo,2,pawnEndgame,8/8/p7/1p4K1/1P2k1p1/1P4P1/8/8 b - - 5 60,e4f3 g5h4 f3e4 h4g4,844,https://lichess.org/game/cokK7Qv1/black#120
+1b20j,2,rookEndgame,1R6/8/8/2K5/8/2r5/k7/8 w - - 42 73,c5b4 c3b3 b4c5 b3b8,855,https://lichess.org/game/xdhFfaqc#145
+06NTJ,2,rookEndgame,8/8/r1p5/2K3pR/6P1/6kP/8/8 w - - 9 56,h5g5 a6a5 c5c6 a5g5,851,https://lichess.org/game/jPv2or7R#111
+0EV0E,2,bishopEndgame,8/2b2pp1/4p2p/p2pP3/1k6/1P2P2P/2K2PPB/8 b - - 4 32,f7f6 e5f6 g7f6 h2c7,864,https://lichess.org/game/Luts88pB/black#64
+00HIV,2,knightEndgame,8/8/1p1k1n1p/4p3/1PP2pp1/3K4/3N1PPP/8 b - - 3 37,h6h5 d2e4 f6e4 d3e4,847,https://lichess.org/game/1mef1VFJ/black#74
+1ZSrG,2,queenEndgame,8/Q7/3p2pk/8/8/2P3q1/P3K3/8 b - - 0 37,g3c3 a7e3 c3e3 e2e3,848,https://lichess.org/game/6r76AYAc/black#74
+0o9cu,2,enPassant,2r5/3kpp2/p2p2p1/3P2P1/1PR4P/3K4/P7/8 b - - 0 34,c8c4 d3c4 e7e5 d5e6,1341,https://lichess.org/game/XNskST6w/black#68
+0lKrE,3,kingsideAttack,rn3rk1/ppp1pp1p/3p1npb/8/3PP2q/2NBBQ2/PPP2P1N/R4RK1 w - - 4 12,f3g3 h4g3 f2g3 h6e3,1031,https://lichess.org/game/jhyHVU0i#23
+0k1Ji,3,queensideAttack,r1r5/pp1k1Nbp/1q4p1/3pPn2/5BB1/2P5/nP1Q1PPP/2KR3R w - - 0 18,c1b1 a2c3 d2c3 c8c3,1032,https://lichess.org/game/04pDG0SI#35
+1CjML,3,exposedKing,r4rk1/pp3pb1/3p1np1/2p1p3/P1B1P2q/3PB1N1/1PP3Q1/R4RK1 w - - 4 20,g2h2 h4h2 g1h2 f6g4 h2h3 g4e3,1029,https://lichess.org/game/40pzBpoR#39
+1GP9x,3,smotheredMate,r3k2r/1bp2pb1/pn2p1p1/4P1Bp/qn2NP1P/3B4/1PPQN1P1/2KR3R w kq - 2 18,e2c3 a4a1 c3b1 b4a2,1038,https://lichess.org/game/qNDOJaYg#35
+0Jyd0,3,arabianMate,5bk1/2R4p/3p1p2/2pNpPp1/6r1/5K2/r4B2/8 b - - 1 37,g4a4 d5f6 g8h8 c7h7,1056,https://lichess.org/game/q9xiggSo/black#74
+0exDs,3,hookMate,rr4k1/3q1p1p/b3p1p1/2B1P1P1/3PNP2/2P5/P1n2KP1/7R b - - 2 25,d7b5 e4f6 g8g7 h1h7,1009,https://lichess.org/game/j60GorIQ/black#50
+0rRZ2,3,interference,2k5/4R3/pp2P2p/6pP/q2Pp3/4P3/2rB3Q/6K1 w - - 3 36,e7h7 a4a1 g1g2 c2d2,1023,https://lichess.org/game/A7jJYjfs#71
+1SHjH,3,intermezzo,1Rr5/2r2ppk/2p4p/Q1Pp1q2/3P4/7P/5PP1/1R4K1 w - - 6 46,b8c8 f5b1 g1h2 c7c8,1032,https://lichess.org/game/kAans3Iz#91
+1RkHG,3,intermezzo,5rk1/pp3pp1/2p5/q2rR2p/P6P/1P3QP1/2P2P2/4R1K1 w - - 2 29,e5d5 a5e1 g1g2 c6d5,1032,https://lichess.org/game/a6dUFlXk#57
+1YPgx,3,attraction,2Q2bk1/5p1p/4p1p1/3pP3/3P4/4BP1P/1q4PK/8 b - - 5 38,g8g7 e3h6 g7h6 c8f8,1036,https://lichess.org/game/BcbTCyLj/black#76
+0bO5V,3,attraction,8/pQ2kr2/1p1qp3/r7/6P1/8/P1P3K1/5R2 b - - 1 33,d6d7 f1f7 e7f7 b7d7,1010,https://lichess.org/game/fGQOKNaY/black#66
+0Iu3j,3,deflection,2r1r3/5pk1/4p1p1/1p1p3p/p1nP3q/P1P2Q1P/1P3PP1/1RB1R1K1 b - - 6 36,h4f6 c1h6 g7h6 f3f6,1030,https://lichess.org/game/j9nwXEzo/black#72
+0QIEQ,3,deflection,3r1q1k/pp3p1p/5p2/2b5/5Pn1/2Q1PP2/PP5P/R4R1K b - - 2 21,g4e3 c3f6 f8g7 f6d8,1032,https://lichess.org/game/HFIXtVwg/black#42
+1eu62,3,clearance,5k2/1p4pp/p7/2b1r2n/8/2N5/PPP3PP/R1B4K w - - 0 20,c1d2 h5g3 h2g3 e5h5,1024,https://lichess.org/game/dBvRx07z#39
+0XzVS,3,xRayAttack,1RQr2k1/p1r2ppp/4p3/8/P1p5/2K5/5PPP/3R4 b - - 0 27,d8c8 d1d8 c8d8 b8d8,1012,https://lichess.org/game/AICBQsfH/black#54
+0KtCO,3,sacrifice,2q5/7p/5Qpk/7r/4N3/5P1P/6P1/6RK w - - 17 50,f6f7 h5h3 g2h3 c8h3,1030,https://lichess.org/game/Jqn8lrsE#99
+0Vhy9,3,sacrifice,8/1Q6/2p1pkp1/3p1n2/8/2P2P2/PP1q2PP/4R2K w - - 1 33,e1g1 f5g3 h2g3 d2h6,1030,https://lichess.org/game/B6vrDCw7#65
+08Ag8,3,defensiveMove,r4rk1/4npp1/p2p4/2p1p1R1/4P3/1BPPQNPq/P3K2N/8 w - - 5 28,g5g7 g8g7 e3g5 e7g6,1026,https://lichess.org/game/CYR8EW66#55
+1dB9Q,3,defensiveMove,8/7k/6pp/2p2p2/2P1p3/4Q1P1/5PKP/3q4 b - - 1 43,d1d4 e3d4 c5d4 c4c5,1035,https://lichess.org/game/jPpMmrvG/black#86
+10aB1,3,quietMove,8/5p2/8/7p/5PP1/5K2/8/5k2 b - - 0 62,h5h4 g4g5 h4h3 f3g3,1032,https://lichess.org/game/3h5rKRzt/black#124
+19iGC,3,quietMove,8/8/p7/2p2p2/7P/2k3P1/P7/7K b - - 0 56,c3b2 h4h5 b2b1 h5h6,1059,https://lichess.org/game/mYnFF4Eg/black#112
+0fWeo,3,advancedPawn,8/8/1pk4p/p4R2/7P/1P2p1b1/2P5/2K5 w - - 0 43,f5f3 e3e2 c1d2 e2e1q,1036,https://lichess.org/game/oV2tc62c#85
+02prs,3,pawnEndgame,8/6k1/4P3/3K4/6P1/p7/8/8 w - - 0 75,e6e7 g7f7 e7e8q f7e8,1023,https://lichess.org/game/3WLLJ9ib#149
+09Bft,3,pawnEndgame,8/7p/8/8/5p1k/5P2/6PK/8 w - - 3 51,h2h1 h4g3 h1g1 h7h5,1034,https://lichess.org/game/h5gumOzu#101
+0BSP6,3,rookEndgame,8/6p1/2R5/1P2k3/8/2K5/8/1r6 w - - 2 54,b5b6 b1c1 c3b4 c1c6,1033,https://lichess.org/game/mGALLMEQ#107
+1TlL2,3,rookEndgame,2r5/R1Pk1pp1/4p3/1pR5/1P6/6P1/6PK/3r4 w - - 4 48,c5b5 c8h8 b5h5 h8h5,1027,https://lichess.org/game/lyZM1Eml#95
+14ZpC,3,bishopEndgame,8/8/1p2bk2/8/1P3P2/5BKp/8/8 b - - 19 60,f6f5 f3g4 f5e4 g4e6,1026,https://lichess.org/game/ubfhNFzD/black#120
+0OkiS,3,knightEndgame,8/8/3k1K2/1p1Np2n/2p1P3/P1P5/8/8 w - - 14 58,f6f5 h5g3 f5g4 g3e4,1026,https://lichess.org/game/dsB9LyMv#115
+1Svga,3,promotion,5k2/1p3Pp1/p3P3/8/3P1N2/8/PK1n4/4r3 b - - 6 39,g7g5 f4g6 f8g7 f7f8q,1040,https://lichess.org/game/CRe9YluK/black#78
+1PrL0,3,zugzwang,8/8/3k2p1/p1p1p1P1/P1P2K2/1P6/8/8 w - - 0 68,f4e4 d6e6 e4e3 e6f5,987,https://lichess.org/game/nfSCP7dd#135
+07n6T,3,castling,r3k2r/1b1p1pp1/p3p2p/2qnP3/2B3Q1/P1P5/3B1PPP/R4RK1 w kq - 0 17,g4g7 e8c8 c4a6 b7a6,1377,https://lichess.org/game/sVMFbtQ9#33
+0yDv9,4,backRankMate,6k1/ppp3pp/2n1p3/2prp3/7N/2Pq2P1/PP3QPP/5RK1 b - - 3 21,d5d8 f2f7 g8h8 f7f8 d8f8 f1f8,1250,https://lichess.org/game/qB9TyXQy/black#42
+1Ut6m,4,discoveredCheck,5r2/p1pR1P1p/1p1b1kp1/8/1PP4P/PB6/6P1/7K b - - 0 34,f8f7 d7f7 f6f7 c4c5 f7e7 c5d6,1261,https://lichess.org/game/jNEJLVGj/black#68
+0DogY,4,doubleCheck,5Bk1/q4ppp/4p3/3p4/N7/P2n1P2/6PP/2Q4K w - - 0 30,c1c8 d3f2 h1g1 f2h3 g1f1 a7f2,1275,https://lichess.org/game/MxzanJM1#59
+0UC4S,4,cornerMate,2rq1r1k/pb4pp/1p3p2/3n1R2/3P4/1B1N3Q/PP3KPP/5R2 b - - 3 22,d5e7 h3h7 h8h7 f5h5 h7g6 d3f4,1271,https://lichess.org/game/lgoKZPPr/black#44
+0XF2X,4,anastasiaMate,r1b4r/p3Nppk/nb2p2p/1p6/1Pp1Nn1P/P7/1K2P1P1/3R1B1R b - - 0 22,c8b7 e4g5 h6g5 h4g5 f4h3 h1h3,1310,https://lichess.org/game/E5lLzhdJ/black#44
+0P5MT,4,operaMate,r4r1k/1b3pp1/1p2pN1p/p3P2Q/1q1p1PP1/3Bn2R/PP5P/R5K1 b - - 5 23,b4b2 h5h6 g7h6 h3h6 h8g7 h6h7,1250,https://lichess.org/game/gl7VcFbI/black#46
+0aRkO,4,mateIn3,8/pp2rkpp/7q/2p1bQ2/4N3/P1PP4/1Pn5/3R1K2 b - - 3 31,e5f6 e4d6 f7g8 f5c8 e7e8 c8e8,1251,https://lichess.org/game/0WVtHPPs/black#62
+0U8f9,4,mateIn3,r4rk1/ppp2ppp/3b4/3pn3/6n1/1PP1PN1q/PB1NBP2/R2QR1K1 w - - 2 14,e2f1 e5f3 d2f3 d6h2 f3h2 h3h2,1252,https://lichess.org/game/fUcqdJHe#27
+0CmCn,4,attackingF2F7,r4rk1/ppp2ppp/2np1q2/2b1p3/2B1P1b1/2NP2Q1/PPP2PPP/R3K1NR w KQ - 0 9,g3g4 f6f2 e1d1 f2f1 d1d2 f1a1,1236,https://lichess.org/game/M7WHZEMG#17
+0glEF,4,kingsideAttack,5rk1/pp3q1p/2p3p1/2np3n/1P1N2Q1/4P2P/P1P5/R1B2BK1 w - - 1 24,c1b2 f7f2 g1h1 h5g3 g4g3 f2g3,1249,https://lichess.org/game/9v4us9fq#47
+0yPKd,4,sacrifice,r2r1bk1/p1R2ppp/4p3/3pP3/5P2/P7/1P3BPP/5RK1 w - - 2 20,f2a7 a8a7 c7a7 f8c5 g1h1 c5a7,1249,https://lichess.org/game/hyjtbdrH#39
+0RPc4,4,sacrifice,8/p1q1rp1k/1p3Qp1/3Bn1Pp/1PP4P/P7/8/5RK1 b - - 6 37,e5g4 f6f7 e7f7 f1f7 c7f7 d5f7,1247,https://lichess.org/game/9gEV183Q/black#74
+0JKgO,4,intermezzo,3r4/pp6/2p5/2k1n2p/4B1p1/2P1R2P/P1P2PP1/6K1 w - - 0 25,h3g4 d8d1 g1h2 e5g4 h2g3 g4e3,1263,https://lichess.org/game/9NxrjqOM#49
+1CYJH,4,deflection,2k5/5b2/1KP5/1B2p1pr/8/8/8/8 b - - 1 48,h5h1 b5a6 c8d8 c6c7 d8e7 c7c8q,1250,https://lichess.org/game/ccDXjboi/black#96
+0A92D,4,trappedPiece,r3k1nr/1p1b1ppp/p2qp3/3pN3/2pP4/2N1P3/PPP2PPP/R2Q1RK1 b kq - 1 10,f7f6 d1h5 g7g6 e5g6 h7g6 h5h8,1261,https://lichess.org/game/x2gqy0XV/black#20
+17f9X,4,capturingDefender,1n1r2k1/1b4pp/1p1Rpb2/4Np2/1PP1p3/4P1P1/5PBP/B5K1 w - - 1 25,d6b6 d8d1 g2f1 d1a1 b6b7 f6e5,1250,https://lichess.org/game/WvDILKsy#49
+0PYff,4,interference,2r1r1k1/p2q1p2/1p4pp/3pPb2/3Qn3/P1B3P1/1P4PP/RB3RK1 b - - 3 23,c8c4 e5e6 c4d4 e6d7 f5d7 c3d4,1256,https://lichess.org/game/dR7LYBe4/black#46
+0Wr6T,4,defensiveMove,8/8/1K6/2pk4/3n2P1/1P6/P7/8 b - - 0 40,d4e6 a2a4 c5c4 b3c4 d5c4 a4a5,1242,https://lichess.org/game/nKjrYbjw/black#80
+17nLp,4,defensiveMove,6k1/1p3ppp/pq2bQ2/8/3RPK2/2r5/7P/6R1 b - - 4 30,b6c7 e4e5 c3f3 f4f3 c7c3 f3e4,1258,https://lichess.org/game/C8e9nSiI/black#60
+1LCER,4,defensiveMove,8/8/4k1p1/p2pb3/P1p2NPP/2P1K3/8/8 b - - 1 43,e5f4 e3f4 d5d4 c3d4 c4c3 f4e3,1237,https://lichess.org/game/UN8HsK7J/black#86
+0LrOo,4,equality,3r2k1/6pp/pp6/2p5/5rP1/P2pRP1P/1P1N2K1/2R5 w - - 1 27,c1c4 f4c4 d2c4 d3d2 c4d2 d8d2,1242,https://lichess.org/game/cZHnkaln#53
+0jjCi,4,quietMove,8/6Kp/8/8/8/5k2/5P1P/8 b - - 0 38,f3f2 h2h4 f2g3 h4h5 g3g4 h5h6,1245,https://lichess.org/game/qIO8RYrT/black#76
+1E2GA,4,quietMove,8/6p1/8/p4p1p/1kPp1P2/1P1K2PP/8/8 b - - 6 44,b4b3 c4c5 a5a4 c5c6 a4a3 c6c7,1249,https://lichess.org/game/Qp4KQ2yC/black#88
+0Gqdb,4,pawnEndgame,8/8/8/p5k1/2P5/3K4/8/8 b - - 1 53,a5a4 d3c3 a4a3 c3b3 a3a2 b3a2,1245,https://lichess.org/game/5JKgCjst/black#106
+1VY42,4,pawnEndgame,8/6p1/8/p1p2p2/2P4P/1Pk3P1/P4PK1/8 w - - 1 34,g3g4 f5g4 g2g3 c3b2 a2a4 b2b3,1245,https://lichess.org/game/J8G8kccH#67
+0PzZ6,4,rookEndgame,7R/8/8/4Pk2/7p/4r3/6PK/8 b - - 2 61,e3e5 h8h5 f5f6 h5e5 f6e5 h2h3,1253,https://lichess.org/game/xKjVEpZa/black#122
+1SoFu,4,rookEndgame,8/8/1p2K3/2kP3R/p6P/8/4r3/8 w - - 2 36,h5e5 e2e5 e6e5 a4a3 d5d6 a3a2,1246,https://lichess.org/game/v0GHEH9c#71
+1046O,4,rookEndgame,2k5/1p3p2/pP5p/P2p1p2/2rPp2P/4P1P1/3K1P2/1R6 w - - 1 35,b1c1 c4c1 d2c1 c8d7 c1d2 d7c6,1259,https://lichess.org/game/a8wm2BpL#69
+10HNJ,4,knightEndgame,8/8/7N/8/1p6/1k5P/3K2P1/8 w - - 3 57,d2c1 b3a2 c1d2 b4b3 h6f5 b3b2,1244,https://lichess.org/game/LnX580U4#113
+0MEh2,4,bishopEndgame,8/K7/P5p1/6k1/8/5pp1/2B3P1/8 w - - 0 63,a7b8 f3g2 a6a7 g2g1q a7a8q g1b6,1255,https://lichess.org/game/zUFYJtB3#125
+1fXxb,4,queenEndgame,k7/8/1Q3p2/pK3P2/1p2P3/3P4/2q5/8 w - - 1 43,b6c6 c2c6 b5c6 b4b3 e4e5 b3b2,1244,https://lichess.org/game/JOhtXLPz#85
+0u8qV,4,promotion,5r1k/5Pp1/p4q1p/1p1B3Q/P7/4P3/1Pr2PR1/n2K4 b - - 1 26,f6b2 h5h6 g7h6 g2g8 f8g8 f7g8q,1259,https://lichess.org/game/fkEhOvrc/black#52
+08cVo,4,advancedPawn,3r4/1p3p1k/p4Ppp/4p2P/8/5Q2/Pq4P1/5R1K b - - 0 35,d8d4 h5g6 f7g6 f6f7 d4h4 h1g1,1241,https://lichess.org/game/vISQmfv6/black#70
+1TPud,4,zugzwang,8/8/8/1k3p1p/2p2P1P/2P5/3K4/8 w - - 4 44,d2e3 b5a4 e3d4 a4b3 d4e5 b3c3,1269,https://lichess.org/game/CtSGSGdL#87
+0hHrZ,5,kingsideAttack,3r1rk1/5ppp/p7/1pppR1Q1/8/1P1P2P1/1qP2P1P/4R1K1 b - - 3 22,c5c4 g5d8 b2e5 d8f8 g8f8 e1e5,1507,https://lichess.org/game/kEnnaFxq/black#44
+0ExoP,5,queensideAttack,4rrk1/pp3ppp/2p5/q7/5BNP/5Q2/1PP2PP1/1K5R w - - 1 25,f4d6 e8e1 h1e1 a5e1 b1a2 e1e6,1498,https://lichess.org/game/vz0C0Nju#49
+1HIKL,5,exposedKing,2r1k3/1Qp2q1p/2p1b3/2P2p2/4p2B/8/PPP3rP/2KR3R b - - 1 22,f7h5 b7c6 e8f7 d1d7 e6d7 c6d7,1510,https://lichess.org/game/JQG2lYWS/black#44
+1eWEZ,5,smotheredMate,r3r1k1/pbppqppp/1p6/4R1N1/2B2Q2/2P5/P1P2PPP/2K4R b - - 0 14,e7e5 f4f7 g8h8 f7g8 e8g8 g5f7,1478,https://lichess.org/game/iRJlfUzy/black#28
+0RKIF,5,doubleBishopMate,r3kb1r/ppqn1ppp/1np1p3/6B1/3PN3/1Q3B1P/PP3PP1/2R2RK1 b kq - 3 16,h7h6 b3e6 f7e6 f3h5 g7g6 h5g6,1582,https://lichess.org/game/Ieg1PVd0/black#32
+0PU2S,5,dovetailMate,r4bk1/2pb1p2/p2p2pp/1p1P2q1/P3P3/1P5r/1BB2P1N/R2QR2K w - - 0 23,e1g1 h3h2 h1h2 g5h4 h2g2 h4h3,1396,https://lichess.org/game/e5rOCVXW#45
+0HeDL,5,mateIn3,5rk1/5p1p/4pQpP/4P3/3p1P2/pbq5/P5P1/3RK2R w - - 2 31,e1f2 c3e3 f2f1 b3c4 d1d3 c4d3,1510,https://lichess.org/game/moRSKgUN#61
+0CG8J,5,mateIn4,4r2r/2R1pk2/b2p1p2/3P1P2/3PQ1P1/7B/3q2K1/4R3 w - - 11 35,g2g3 h8h3 g3h3 e8h8 h3g3 d2h2 g3f3 h8h3,1506,https://lichess.org/game/yXHYkX5v#69
+0yd8H,5,mateIn4,3r1rk1/ppp2qpp/8/8/4R3/2b5/PPP1QPPP/R1B3K1 w - - 0 18,b2c3 d8d1 e2d1 f7f2 g1h1 f2f1 d1f1 f8f1,1514,https://lichess.org/game/5LPxkJEd#35
+0ovL9,5,attraction,rr4R1/4kppQ/3p4/4q1P1/4p3/1p6/1P3PP1/1KR5 w - - 1 34,g8b8 a8a1 b1a1 e5a5 a1b1 a5a2,1512,https://lichess.org/game/7Ydpk3nm#67
+0K5pu,5,attraction,r7/1p2q1pk/p5p1/2n5/P1Q4P/4PN2/6P1/5RK1 b - - 0 30,c5e4 c4e4 e7e4 f3g5 h7h6 g5e4,1509,https://lichess.org/game/kSVVCC0l/black#60
+111GV,5,xRayAttack,4r3/1bpn3k/r5pp/P2p4/2p3QN/4q3/6PP/R4R1K b - - 1 28,e3g5 g4d7 e8e7 f1f7 e7f7 d7f7,1505,https://lichess.org/game/Mr6Ssyan/black#56
+0TuhN,5,clearance,2k4r/4ppb1/p1p3p1/1p4Br/2PPq2P/N1P3Q1/P4PK1/R4R2 w - - 3 22,g3f3 h5g5 h4g5 h8h2 g2h2 e4f3,1508,https://lichess.org/game/UKJrmEwv#43
+11Nu1,5,clearance,r4bk1/1R3p1p/1p2p1p1/2p5/p1n1P3/2PNBP2/PP2K1PP/8 w - - 2 24,b2b3 a4b3 a2b3 a8a2 e2e1 c4e3,1510,https://lichess.org/game/J2DDu9Ki#47
+0msIQ,5,deflection,8/8/5kPP/5B2/1B3PK1/P7/1b6/3r4 w - - 1 52,h6h7 d1g1 g4f3 f6f5 h7h8q b2h8,1509,https://lichess.org/game/7UgelVhf#103
+0pN9l,5,interference,r4b1r/3kp1p1/p4PQp/3pB3/7q/5P2/PPPKN3/R7 b - - 0 23,e7f6 g6f7 f8e7 f7d5 d7e8 d5a8,1509,https://lichess.org/game/WITHFMGA/black#46
+06AIL,5,intermezzo,4r1k1/1p3pp1/2p4p/1q1p4/p2Pp3/P1P5/BP1Q1RPP/6K1 w - - 2 25,d2e2 e4e3 e2b5 e3f2 g1f2 c6b5,1502,https://lichess.org/game/HJek2JPu#49
+0YJbY,5,intermezzo,3r2k1/4qpp1/2Q1p2p/2p5/1n6/7P/P4PP1/1RR3K1 w - - 1 29,c6c5 d8d1 g1h2 e7c5 c1c5 d1b1,1512,https://lichess.org/game/OrwD00ea#57
+0hLgP,5,defensiveMove,2r1q1k1/pb4n1/1pn1p2Q/2ppP1P1/7P/2P3P1/PP5K/R1B2B2 b - - 2 24,e8f7 g5g6 f7f2 f1g2 f2g3 h2g3,1513,https://lichess.org/game/WUlRA8IS/black#48
+1I5xF,5,defensiveMove,8/8/7K/2k3p1/8/7P/8/8 b - - 0 54,c5d5 h6g5 d5e6 g5g6 e6e7 g6g7,1507,https://lichess.org/game/HcCsiOt2/black#108
+03cWT,5,defensiveMove,8/8/p7/8/4K3/1P6/k7/8 w - - 0 47,e4d4 a2b3 d4d3 a6a5 d3d2 b3b2,1498,https://lichess.org/game/pGtJGs50#93
+10HIL,5,equality,2r2rk1/ppqbb1pp/5p2/2PPpPP1/4N2P/2nPB2B/P7/R2Q1RK1 w - - 0 23,e4c3 e7c5 d1f3 c5e3 f3e3 c7c3,1503,https://lichess.org/game/wuctMdci#45
+1ZsMN,5,quietMove,8/8/7P/1p6/r5P1/PK6/5P2/2k5 b - - 0 59,c1d2 h6h7 a4a8 g4g5 a8h8 g5g6,1513,https://lichess.org/game/DbZdHD9J/black#118
+1XJic,5,quietMove,5n1R/5k1p/3K3P/5pp1/6P1/8/8/8 w - - 0 51,g4f5 g5g4 f5f6 g4g3 h8g8 f7g8,1506,https://lichess.org/game/R9M9p6CK#101
+1QKsE,5,pawnEndgame,8/2p5/7p/p7/4k1PP/2P2p2/P4K2/8 w - - 0 40,a2a4 e4f4 g4g5 h6g5 h4g5 f4g5,1506,https://lichess.org/game/nJCpP1tX#79
+04yy4,5,pawnEndgame,8/p7/1pp5/8/PPP5/4Kp2/5Pk1/8 w - - 0 41,c4c5 b6c5 b4c5 a7a5 e3e4 g2f2,1511,https://lichess.org/game/HDEl5hIf#81
+1Uroi,5,rookEndgame,8/4k3/1P4R1/4P3/7p/8/5Kpr/8 b - - 0 52,h4h3 b6b7 h2h1 b7b8q g2g1q g6g1,1517,https://lichess.org/game/SYerdc1Y/black#104
+0lpCI,5,rookEndgame,2r5/6p1/4k3/3pP2p/3KpP1P/4P1P1/8/r1R5 w - - 0 30,c1c8 a1d1 d4c3 d1c1 c3d2 c1c8,1509,https://lichess.org/game/YrrxfQsk#59
+08Lcw,5,bishopEndgame,4b3/1pb3p1/p1p1p2p/2PpP1k1/PP1Pp3/4P3/4B1PP/4B1K1 b - - 5 25,e8h5 h2h4 g5g6 g2g4 h5g4 e2g4,1510,https://lichess.org/game/bMzPykVd/black#50
+0V5FZ,5,knightEndgame,8/8/5K1k/6P1/8/8/2n5/8 b - - 0 69,h6h7 f6f7 c2e3 g5g6 h7h6 g6g7,1500,https://lichess.org/game/7gG0HvMD/black#138
+0jAjh,5,queenRookEndgame,6K1/6P1/5k2/7q/8/8/R7/8 b - - 4 56,f6g6 a2a6 g6g5 a6a5 g5g4 a5h5,1485,https://lichess.org/game/TtKB5aPp/black#112
+10dLc,5,promotion,8/8/P1B5/1K2k3/8/6n1/7p/8 b - - 0 74,g3e4 c6e4 e5e4 a6a7 e4f4 a7a8q,1506,https://lichess.org/game/QzQAqAvU/black#148
+0iUQl,5,underPromotion,4r3/2p3kp/1pP1Pqp1/p2QRp2/P4P2/6P1/5K1P/8 b - - 1 36,e8d8 e6e7 d8d5 e7e8n g7f7 e8f6,1671,https://lichess.org/game/MTnmVikw/black#72
+1eRYQ,5,zugzwang,8/1p6/4k2p/P3P1p1/4K2P/8/8/8 w - - 0 48,h4g5 h6g5 e4d4 g5g4 d4e4 g4g3,1497,https://lichess.org/game/nlsErzep#95
+0ZHHt,6,sacrifice,5r1k/p4pp1/bpq1p2p/4P3/3rNQ2/7R/PP4PP/4R1K1 b - - 1 26,a6b7 h3h6 h8g8 e4f6 g7f6 f4g3 d4g4 g3g4,1784,https://lichess.org/game/md41gmWK/black#52
+1Pvqj,6,sacrifice,Q7/6pk/1p2p1p1/2q1n3/4N3/6PP/5P1K/8 b - - 3 35,c5d5 e4g5 h7h6 a8h8 h6g5 h8h4 g5f5 h4f4,1781,https://lichess.org/game/I0n03PwJ/black#70
+0yGU6,6,sacrifice,1k1r3r/ppp2Rp1/3b4/1N6/4PpQ1/3P4/PPP2qPP/R6K w - - 0 18,b5d6 h8h2 h1h2 d8h8 g4h3 h8h3 h2h3 f2g3,1783,https://lichess.org/game/Zoh74GNQ#35
+0kqX7,6,kingsideAttack,2r3kr/3b1p1p/p3pQpR/2qp2P1/1p3P2/1PN5/PP6/1K5R b - - 1 31,b4c3 f6h8 g8h8 h6h7 h8g8 h7h8 g8g7 h1h7,1785,https://lichess.org/game/5EMCI4R8/black#62
+1ZL1J,6,exposedKing,6k1/8/6P1/p4P2/1ppB4/8/n6P/7K b - - 2 43,c4c3 f5f6 c3c2 f6f7 g8f8 d4c5 f8g7 f7f8q,1788,https://lichess.org/game/WDXftYOC/black#86
+1DIJ5,6,mateIn3,3r4/5pk1/p4Pp1/1p6/2p4P/2P1Q1P1/1P1r1PKN/1q3B2 b - - 0 31,g7f6 h2g4 f6g7 e3h6 g7g8 g4f6,1779,https://lichess.org/game/ghgYzlEk/black#62
+0Wk7h,6,mateIn4,5bk1/p4p2/2qr1Pp1/4p1P1/3pP3/3P2KR/4R3/8 b - - 3 44,f8e7 e2h2 e7f6 g5f6 d6f6 h3h8 g8g7 h2h7,1787,https://lichess.org/game/nFtt5eXA/black#88
+0flnN,6,mateIn4,2b4r/3r2k1/5p1q/p3p1p1/1np1P3/1P3Q1P/P5RK/1BB3R1 w - - 0 36,c1g5 h6h3 f3h3 h8h3 h2h3 d7d3 h3h2 d3h3,1787,https://lichess.org/game/zW3MwYbt#71
+1Sb5n,6,mateIn5,rn4rk/p2qRQbp/1pp3p1/3p4/1B6/8/PPP2PPP/3R2K1 b - - 11 24,d7f5 f7g7 g8g7 e7e8 g7g8 b4c3 d5d4 c3d4 f5f6 d4f6,1788,https://lichess.org/game/0GSZ00F3/black#48
+0Abz9,6,mateIn5,r2q1k1r/p4Pp1/b1p5/2b1N3/2p5/3P2p1/PPP1Q1P1/R1B1R1K1 w - - 2 18,c1e3 h8h1 g1h1 d8h4 h1g1 h4h2 g1f1 h2h1 e3g1 h1g1,1766,https://lichess.org/game/7JLlQi2F#35
+0RxIQ,6,trappedPiece,4kbK1/5p2/6P1/p2p1P2/Pp1P4/1P2P3/8/8 b - - 0 45,f7g6 f5g6 e8e7 g6g7 f8g7 g8g7 e7e6 g7g6,1776,https://lichess.org/game/ebCGdwj8/black#90
+15t9S,6,xRayAttack,1k6/1p1r4/6r1/Q2R4/6P1/1NP4q/PP3P2/5RK1 w - - 0 37,d5g5 h3g4 g5g4 g6g4 g1h1 d7h7 a5h5 h7h5,1774,https://lichess.org/game/2it6Udrz#73
+09eZH,6,clearance,8/b7/P7/1BP3pp/2K1k3/8/8/8 b - - 0 59,g5g4 c5c6 g4g3 c6c7 g3g2 b5c6 e4f4 c6g2,1769,https://lichess.org/game/aHRn3Z4L/black#118
+1ILGi,6,interference,2r4r/pp1k2pp/4p3/3RP3/5B2/q7/P1B2PPP/2R3K1 b - - 0 19,e6d5 c2f5 d7e7 f4g5 e7f7 e5e6 f7g8 c1c8,1769,https://lichess.org/game/rVSPIhyh/black#38
+1Y5t8,6,intermezzo,5rk1/pp3p1p/6p1/8/3b4/P3qR1P/1PQ3PB/R3n2K w - - 2 30,c2g6 f7g6 f3e3 f8f1 h2g1 d4e3 a1e1 f1e1,1764,https://lichess.org/game/XlMnLxKv#59
+0w9OV,6,capturingDefender,3r1bk1/5pp1/pq5p/2N1P3/2RP4/5Q1P/PP4P1/6K1 w - - 3 31,b2b3 d8d4 c4d4 f8c5 f3a8 g8h7 g1h2 c5d4,1769,https://lichess.org/game/GwBeRnOD#61
+0I6B7,6,defensiveMove,5k1r/3q2p1/2p3Q1/2Pp1pNr/1P3P1P/P5P1/5P2/R5K1 w - - 1 29,a1e1 h8h6 g5e6 f8g8 g6g7 d7g7 e6g7 g8g7,1779,https://lichess.org/game/7pHWGOF9#57
+0HS8g,6,defensiveMove,8/8/1PR2pk1/8/p7/P3r3/2K5/8 b - - 2 46,e3a3 c6c3 a3a2 c2b1 a2e2 b6b7 e2e8 c3c8,1774,https://lichess.org/game/6wNDxOvh/black#92
+1VHs2,6,defensiveMove,8/5pk1/1P2p1pp/R1K5/7r/8/8/8 b - - 0 44,h4h1 b6b7 h1c1 c5b6 c1b1 a5b5 b1b5 b6b5,1760,https://lichess.org/game/12PgAJCG/black#88
+0xxmT,6,equality,8/8/1r6/8/8/2K5/1P3kp1/1R6 b - - 5 57,g2g1q b1g1 f2g1 b2b4 g1f2 c3c4,1686,https://lichess.org/game/dwtddJYW/black#114
+1VSCb,6,equality,8/2RQ1pk1/5qp1/3P4/6pP/4P3/5PK1/8 w - - 0 47,g2g3 f6f3 g3h2 f3f2,1756,https://lichess.org/game/ocyBdOag#93
+0VgE4,6,quietMove,3r4/8/1Pp1k1pp/5p2/3B1P2/4PKP1/7P/8 b - - 1 38,e6d5 d4e5 d8d7 e5c7 c6c5 b6b7 d7c7 b7b8q,1771,https://lichess.org/game/o9kzxS41/black#76
+1TdTa,6,quietMove,8/k1b5/p3N3/1pr4p/3pB2P/5QPK/Pq6/8 b - - 1 46,c5c1 e4a8 a7b6 f3b7 b6a5 e6c7 c1c7 b7c7,1782,https://lichess.org/game/aeDLzxzZ/black#92
+0fFb1,6,pawnEndgame,8/8/8/8/p1P3pk/8/1P3K2/8 b - - 0 51,h4h3 f2g1 g4g3 c4c5 h3g4 c5c6 g4f5 c6c7,1769,https://lichess.org/game/dswfslBC/black#102
+1CVQM,6,pawnEndgame,8/8/7K/3kppp1/8/5P1P/6P1/8 w - - 0 66,h6g5 e5e4 g5f4 d5d4 f3e4 f5e4 h3h4 e4e3,1771,https://lichess.org/game/bYhsRaNi#131
+1Zoei,6,rookEndgame,8/P2R3p/6pk/3p4/1Kp5/6P1/8/r7 b - - 0 41,h6h5 d7d5 h5g4 d5a5 a1a5 b4a5 c4c3 a7a8q,1777,https://lichess.org/game/ZFcqYT7R/black#82
+122Op,6,rookEndgame,8/8/4p1p1/p3P1k1/P1pP2P1/2r2RK1/8/8 b - - 1 42,c3d3 f3d3 c4d3 g3f3 d3d2 f3e2 d2d1q e2d1,1776,https://lichess.org/game/lxG3ZJm4/black#84
+0QaD3,6,rookEndgame,8/p7/2p1r1k1/8/PP2P3/2p1pP1P/6PK/3R4 w - - 0 37,d1c1 e3e2 h2g3 e6d6 g3f2 d6d1 f2e2 d1c1,1773,https://lichess.org/game/mTGCBms6#73
+0SESt,6,bishopEndgame,8/8/5B2/1p4P1/p3k3/P1b5/4K3/8 b - - 1 45,b5b4 f6c3 b4c3 g5g6 c3c2 e2d2 c2c1r d2c1,1787,https://lichess.org/game/NwxSO5VZ/black#90
+1FamG,6,knightEndgame,8/8/4p3/4p1p1/2k1P1Pp/p4P1P/3KN3/8 w - - 2 51,d2c2 a3a2 c2b2 c4d3 e2c1 d3e3 b2a2 e3f3,1773,https://lichess.org/game/JqGGpkrS#101
+1crNx,6,queenEndgame,8/8/1K2k3/1PQ5/5p2/4qP2/8/8 b - - 0 55,e3f3 c5c6 f3c6 b5c6 f4f3 c6c7 e6d5 c7c8q,1796,https://lichess.org/game/9oM9Uf41/black#110
+143cr,6,queenRookEndgame,8/p1RR4/6pk/3K4/1q6/8/8/8 b - - 7 46,g6g5 c7c6 h6h5 d7h7 h5g4 c6c4 b4c4 d5c4,1774,https://lichess.org/game/ppzSYGSz/black#92
+0Xyxz,6,underPromotion,6k1/p7/4pr2/2P3r1/4Bp1q/1Q3PpP/P4bP1/3R1R1K w - - 1 33,d1d7 h4h3 g2h3 g3g2 h1h2 g2f1n h2h1 g5g1,1588,https://lichess.org/game/XHcLIOoz#65
+0FElV,6,zugzwang,8/8/8/3pkp2/8/p3K2P/P5P1/8 b - - 1 75,f5f4 e3d3 d5d4 h3h4 e5d5 h4h5 d5e5 h5h6,1788,https://lichess.org/game/7HwKEePY/black#150

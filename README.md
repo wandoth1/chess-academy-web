@@ -2,9 +2,22 @@
 
 [Abrir la academia](https://chess-academy-lab.wandoth.chatgpt.site/) · [Open in English](https://chess-academy-lab.wandoth.chatgpt.site/?lang=en)
 
-Aprende ajedrez en español o inglés con **47 lecciones**, **1.140 ejercicios de Lichess** y **nueve niveles de juego**. Puedes elegir entre un tablero clásico en 2D y uno en 3D, probar variantes y practicar con posiciones de tus propias partidas.
+Aprende ajedrez en español o inglés con **300 lecciones**, **1.140 ejercicios de Lichess** y **nueve niveles de juego**. Elige el tablero clásico en 2D, el tablero 3D o el castillo 3D inmersivo. Puedes jugar con un amigo, revisar juntos una partida y practicar con posiciones de tus propias partidas.
 
-La web es independiente de [Chess Academy Rust](https://github.com/wandoth1/chess-academy-rust). Las reglas, los rivales y el análisis se ejecutan en el navegador. La academia funciona sin cuentas, sin servidor de aplicaciones y sin claves de API. Las herramientas WebMCP son opcionales.
+En **Aprender → Temario** hay seis niveles de 50 lecciones. Puedes acceder directamente a cualquiera de ellos, buscar por número, título o tema y ver qué te queda por hacer. El Elo es orientativo. Completar un nivel no otorga una puntuación oficial.
+
+| Lecciones | Elo orientativo | Nivel |
+|---|---|---|
+| 1–50 | 0–600 | Desde cero |
+| 51–100 | 600–800 | Primeras partidas |
+| 101–150 | 800–1000 | Táctica y finales |
+| 151–200 | 1000–1200 | Planes y defensa |
+| 201–250 | 1200–1500 | Cálculo y estrategia |
+| 251–300 | 1500–1800 | Juego de competición |
+
+El [origen del material y los criterios del curso](curriculum/README.md) incluyen los diagramas seleccionados y las comprobaciones necesarias para cambiar una lección.
+
+La web es independiente de [Chess Academy Rust](https://github.com/wandoth1/chess-academy-rust). Los rivales y el análisis se ejecutan en el navegador. La academia funciona sin cuentas ni claves de API. Las herramientas WebMCP son opcionales. La edición de Sites incluye partidas con amigos por código y conserva el progreso de estudio en el dispositivo.
 
 El botón **EN / ES** cambia el idioma del tablero, el temario, los ejercicios y el entrenador. La primera visita sigue el idioma del navegador si es inglés y usa español en los demás casos. La elección se guarda localmente cuando el navegador lo permite. Ambas versiones comparten el progreso.
 
@@ -20,12 +33,103 @@ npm start
 
 Abre [la vista previa local](http://127.0.0.1:4179/). Escribe `stop` y pulsa Intro en la consola para terminar. Puedes elegir otro puerto con `node preview.mjs 4191`. No hace falta instalar paquetes ni compilar.
 
+### Música y ambiente
+
+Pulsa la nota musical, elige **Castillo medieval**, **Monasterio**, **Concentración** o **Sala del rey** y pulsa **Reproducir**. Las tres partituras y el paisaje sonoro se generan en el navegador. El control de volumen es independiente del sonido de las jugadas. El navegador recuerda ambiente y volumen, inicia cada visita en silencio y suspende la música cuando la pestaña queda oculta. La música se incluye en la descarga para jugar sin conexión.
+
+### Revisión de partidas con amigos
+
+Al abrir tu propia invitación, la academia indica tu color y te permite volver a la sala para compartir el enlace. Para probar ambos lados del tablero en un ordenador, abre el enlace en otro perfil de navegador. Las pestañas del mismo perfil comparten plaza.
+
+Al terminar con un resultado, elige **Analizar mi partida** para estudiar en privado. Para ver el mismo tablero, ambos jugadores eligen **Revisar juntos** en el resultado o en la copia de su historial mientras la partida esté disponible en el servidor. El código por sí solo no concede acceso. También puedes pedir una **Revancha**.
+
+1. Selecciona una jugada para ver la posición que dejó o elige **Momentos destacados** para ver hasta tres ejemplos. Tienen prioridad los mates, las promociones, las capturas y los jaques. Esta selección puede dejar fuera errores importantes.
+2. **Análisis completo** recorre las decisiones de ambos colores en tu dispositivo. Puedes cancelarlo. Comprueba los mates en una por las reglas del tablero y pide una segunda comparación a Stockfish antes de señalar otros errores. Indica cuántas decisiones pudo valorar y muestra hasta doce ejemplos. En equipos lentos puede haber cálculos inconclusos. **Buscar retos con Stockfish** sigue disponible por separado.
+3. Prueba una variante de hasta 24 medias jugadas y pulsa **Analizar posición** para ver una sugerencia. Puedes marcar ocho casillas y dibujar ocho flechas. **Deshacer** recupera los dibujos de la posición anterior si están disponibles. **Volver a la partida** vuelve al inicio de la variante. En la revisión conjunta solo se muestran los cambios confirmados. Si coinciden dos cambios, se conserva el primero confirmado y el otro jugador recibe un aviso.
+4. La estrella guarda en el navegador hasta ocho diagramas por partida y 64 en total. Abrir un favorito en la revisión conjunta comparte ese diagrama. **Seguir a solas** desconecta el tablero y permite explorar sin enviar cambios. Al volver a unirte se carga el diagrama compartido. El resultado, el PGN y la puntuación se mantienen.
+5. Si la sesión se reinicia o caduca, revisa el aviso junto al tablero. El navegador permite recuperar diagramas compartidos confirmados de hasta 24 partidas durante siete días, si dispone de almacenamiento. **Abrir a solas** recupera la copia en privado. Solo **Compartir esta copia** sustituye el diagrama de los dos. Si se pierde la confirmación de una edición, el navegador consulta el estado y evita repetirla por su cuenta.
+
+El estudio utiliza un tablero 2D con las piezas clásicas. Al salir vuelves a la vista que tenías. Las seis herramientas WebMCP de posición, variantes, estudio, marcas y análisis se habilitan al abrir explícitamente una revisión terminada en un entorno compatible. El asistente no mueve piezas ni consulta el perfil en la revisión. Cada jugador ve sus propias recomendaciones de Stockfish y marcas del asistente. El bloqueo de las nueve herramientas se aplica al tablero abierto de una partida entre personas. Es posible estudiar otra partida terminada aunque quede una activa en el historial.
+
+**Tráfico y conservación.** El estudio individual no abre un canal. En Node y en la simulación de Durable Objects los cambios llegan por WebSocket sin sondeo de la aplicación. El servidor descarta el diagrama cuando sale la última conexión. En la simulación de Sites, D1 guarda un único diagrama por partida hasta 15 minutos desde la última edición de cualquiera de los jugadores o hasta que caduque la sala. El servidor distingue sesiones incluso si coinciden la versión y el tablero. El acceso caduca aunque queden datos pendientes de limpieza. Al iniciar un diagrama se retiran hasta 24 caducados. Eliminar una sala también elimina su diagrama.
+
+La simulación de Sites comprueba por WebSocket si el diagrama cambió, a intervalos de 3, 8 y 20 segundos. Se pausa tras tres minutos sin cambios y se desconecta al ocultar la pestaña. Las comprobaciones leen el estado sin escribir ni prolongar su vigencia. Estar sincronizado con el servidor no garantiza que el rival esté mirando el tablero. Los dos deben abrir la revisión. Los cambios pueden tardar unos segundos.
+
+### Partidas con amigos en Sites
+
+En **Jugar → Con un amigo**, crea una partida y comparte el enlace o el código de seis caracteres. El rival elige **Unirme** desde su propio navegador. Mientras se juega contra otra persona se desactivan el entrenador, Stockfish y las nueve herramientas WebMCP. Al terminar puedes elegir **Analizar mi partida** o **Revisar juntos**.
+
+Vuelve a **Mis partidas** para continuar en otro momento. Antes de borrar datos, descarga la copia privada de tu acceso. Con ella puedes recuperar las partidas vigentes en otro dispositivo usando la misma web. El archivo otorga acceso a todas tus plazas. Comparte únicamente la invitación.
+
+El servidor guarda las jugadas, el resultado, los tiempos y un identificador derivado de cada clave. No recibe tu perfil de entrenamiento ni los nombres que pongas a las partidas. Los plazos de acceso figuran en **Guardado y caducidad**. Al crear nuevas partidas, Sites retira hasta 24 filas caducadas. Una fila puede seguir almacenada hasta que haya actividad, aunque el servidor ya deniegue el acceso.
+
+El WebSocket de cada pestaña visible envía acciones con su revisión. Un cambio se confirma en D1 solo si la revisión y la partida coinciden. El rival puede estar en otro servidor. Por eso se consulta la revisión por el mismo canal, primero a los tres segundos y después con intervalos más largos. La comprobación se pausa a los cinco minutos sin cambios. Al ocultar la pestaña se cierra el canal. Si se agotan los intentos de conexión, usa **Actualizar** en modo manual. Una jugada sin confirmar exige recargar el estado antes de continuar. Si el abandono queda sin confirmar, el aviso se mantiene al actualizar. Comprueba la posición antes de volver a intentarlo.
+
+Para probar la versión compilada de Sites con D1 local, usa `npm ci --ignore-scripts` y `npm run rooms:sites -- 4476`. Abre [el servidor de prueba](http://127.0.0.1:4476/) en dos perfiles de navegador. Escribe `stop` para salir. Sus datos se guardan por puerto bajo `outputs/`. El comando `npm run build:sites` genera las carpetas independientes `client` y `server` en un directorio nuevo. El paquete necesita el enlace D1 `DB` y las migraciones de `drizzle/` en orden, de `0000_chess.sql` a `0003_review_session.sql`. En una base existente aplica solo las pendientes. El simulador lo hace al arrancar. Las dos últimas incorporan los cupos y el identificador de sesión. El ajedrez y WebMCP funcionan sin un servidor MCP externo.
+
+#### Seguimiento del uso
+
+Consulta las [estadísticas de Sites](https://learn.chatgpt.com/docs/sites/managing-a-site) para visitas y visitantes únicos. En la tabla privada `chess_daily`, cada fila UTC cuenta las invitaciones creadas (`created`), partidas que consiguieron rival (`started`) y partidas terminadas (`finished`). Un resultado de hoy puede corresponder a una invitación anterior. Dos plazas por partida no equivalen a dos visitantes únicos. La aplicación no abre un endpoint de estadísticas público.
+
+Cada día UTC se pueden crear hasta 12 invitaciones por identidad de jugador, 80 por red y 500 en total. Solo cuentan las creadas correctamente. Agotar el cupo permite seguir entrando con códigos existentes, jugando y revisando. Se mantiene la protección independiente frente a ráfagas. El servidor agrupa IPv6 por /64 y guarda identificadores diarios, sin guardar la IP en los contadores. Si falta la dirección facilitada por el alojamiento, se comparte un único cupo de red. Conviene verificar ese encabezado antes de abrir las invitaciones al público.
+
+La calculadora local `node sites-usage.mjs 30000 15000 0.1 0 0 17 3750 24000` estima el mes según el [baremo de alojamiento](https://learn.chatgpt.com/docs/sites/usage-and-cost). Los argumentos son visitas, partidas, GiB de base, peticiones extra, créditos de otros sitios, peticiones por visita fría, revisiones conjuntas y visitas con caché. Se pueden añadir reconexiones, cargas de motor, descargas sin conexión, peticiones por descarga y máximo diario de invitaciones.
+
+El ejemplo supone 24.000 visitas con una sola petición de red por visita, ocho peticiones por partida y dos aperturas por revisión. Estima 253.500 peticiones y 78,03 créditos antes de extras. La versión compilada permite reutilizar en caché los recursos cuyo nombre cambia con el contenido. Comprueba el porcentaje real de visitas con caché y añade las descargas y recargas. El indicador `review` avisa al 75 % de la bolsa estimada. El campo `webSocket` muestra por separado un supuesto extremo que cuenta cada mensaje como una petición usando tráfico de referencia de la auditoría anterior. Se desconoce la tarifa efectiva por mensaje. Los cupos limitan la creación de salas y no garantizan un tope de gasto.
+
+### Jugar con un amigo en este equipo
+
+Con Node.js 22.19 o posterior, ejecuta `npm ci --ignore-scripts` una vez y luego `npm run multiplayer -- 4460`. El servidor escucha únicamente en este ordenador. El modo con amigos no aparece en la edición estática ni requiere servicios externos.
+
+1. Abre [el primer tablero](http://127.0.0.1:4460/) y entra en **Jugar → Con un amigo**. Elige blancas, negras o azar y crea el código.
+2. Usa **Copiar enlace** o abre [el segundo tablero](http://localhost:4460/). El enlace rellena el código, pero la plaza solo se ocupa al pulsar **Unirme**. También se puede escribir el código a mano. Las dos direcciones mantienen plazas independientes incluso en el mismo navegador.
+3. Para hacer una pausa, cierra la pestaña o vuelve a **Contra la máquina**. **Abandonar** termina la partida. Si al rival solo le queda el rey, se registran tablas. Puedes dejar varias partidas abiertas y retomarlas desde **Con un amigo → Partidas activas**. Vuelve con el perfil, la dirección y el puerto que usaste al entrar.
+4. Si recargas, cambias de idioma o regresas a **Jugar** en la misma pestaña, se intenta recuperar la última partida activa. Elegir **Contra la máquina** desactiva ese retorno. Los nombres de las partidas se guardan en este navegador durante 90 días desde su edición. **Revancha** prepara otra invitación con los colores cambiados.
+5. Una vez que ambos han movido, puedes ofrecer tablas mientras esperas la respuesta del rival. Este puede aceptar, rechazar o seguir jugando. Tras siete días esperando al rival puedes cerrar la partida sin adjudicar una victoria. El indicador de presencia refleja la conexión del otro tablero, no cuánto tiempo lleva ausente el jugador.
+6. Mientras juegas contra una persona se desactivan las ayudas del entrenador, Stockfish y WebMCP. Tras un resultado confirmado puedes revisar tus decisiones con el motor local si hiciste alguna jugada.
+
+Cada jugada confirmada se guarda en `outputs/rooms/rooms.sqlite`. Puedes parar el servidor escribiendo `stop` y volver a iniciarlo. El navegador guarda por separado una clave privada para recuperar tus plazas. Si borras sus datos o cierras una sesión privada, el código de invitación por sí solo no permite ocupar tu plaza anterior. Las copias del progreso de entrenamiento no incluyen esta clave ni las partidas con amigos. Descarga el PGN desde el tablero si quieres guardar la partida aparte.
+
+En **Guardar o recuperar mi acceso** puedes descargar un archivo privado para recuperar tus plazas en el mismo servidor y puerto. **Contiene tu clave sin cifrar. Quien tenga el archivo podrá jugar en tu nombre.** No lo envíes al rival. La restauración sustituye el acceso de ese navegador y recarga la página. Guarda antes la identidad actual si quieres recuperarla. El archivo no contiene el historial ni restaura partidas borradas del servidor.
+
+#### Guardado y caducidad
+
+El servidor valida las jugadas y conserva la posición común. El navegador guarda en IndexedDB una copia por partida y plaza. Puedes revisar el historial local y descargar el PGN aunque la partida haya caducado en el servidor. Una copia local es de solo lectura. Para seguir jugando con un amigo necesitas conexión con el servidor.
+
+- Una invitación libre dura 24 horas. Las canceladas se retiran al cabo de una hora. Cada jugador puede tener hasta 20 partidas sin terminar, incluidas hasta 5 invitaciones abiertas.
+- Las partidas activas se conservan 90 días desde que se une el rival o se confirma el último movimiento. Consultar el tablero o la lista no renueva ese plazo.
+- Si el rival termina mientras estás fuera, abre **Resultados pendientes** al volver. El navegador confirma la recepción después de guardar. El servidor conserva la partida terminada hasta 90 días. Cuando ambos jugadores han confirmado, se conserva hasta que hayan pasado siete días desde el final y un día desde el segundo acuse, con el mismo límite de 90 días.
+- Los plazos se aplican al leer y escribir. El servidor de Node depura las filas caducadas en lotes de 16 al arrancar y cada día. Para pruebas separadas puedes usar otra carpeta mediante `CHESS_ROOMS_DIR`. El argumento `--service` permite que el proceso siga atendiendo al cerrarse la entrada estándar.
+- La posición y las repeticiones necesarias para resolver las tablas se guardan junto a las jugadas. Las partidas antiguas o con un resumen dañado se reconstruyen a partir del historial legal en la primera lectura. Las siguientes jugadas se validan desde el último estado confirmado.
+- Al migrar desde la primera base de datos, que no tenía caducidad, las partidas activas que ya llevaban 90 días sin jugar pasan a **Cerrada por inactividad**. Ambos jugadores pueden recuperar las jugadas desde los resultados pendientes. Se aplican los plazos de una partida terminada desde el cierre, sin inventar un resultado ni renovar el plazo al reiniciar.
+
+#### Sincronización
+
+Cada tablero visible envía y recibe las jugadas por WebSocket. El servidor valida el turno, la revisión y la legalidad antes de confirmar. Si se pierde la respuesta, el cliente comprueba el estado al reconectar y evita enviar dos veces la acción. Ocultar la pestaña o salir de la partida cierra el canal. Pulsa **Actualizar** en el listado para consultar otros tableros.
+
+En el servidor Node, los mensajes de mantenimiento no consultan SQLite. Si el canal no abre, el cliente puede usar HTTP local con consultas cada vez menos frecuentes durante un máximo de cinco minutos sin cambios. Escribe `stats` en la consola para ver los contadores de la API. La prueba `node --test tests/rooms-traffic.test.mjs` usa dos clientes y una base temporal sin tiempos de reflexión. Para 80 medias jugadas y un abandono verifica 2 GET, 4 POST (crear, unirse y dos acuses), 2 aperturas WebSocket y 81 acciones con sus confirmaciones.
+
+#### Simulación local de Workers
+
+Ejecuta `npm run rooms:edge -- 4471` y abre [el simulador](http://127.0.0.1:4471/). Escribe `stop` para salir. Miniflare guarda los datos por puerto en `outputs/edge-local-4471/`. Esta simulación usa otra base y otras plazas. Solo admite direcciones locales y no necesita cuenta de alojamiento, credenciales ni servicios remotos.
+
+Cada partida tiene su propio Durable Object con almacenamiento SQLite, conexiones que pueden hibernar y una alarma para la caducidad y los saludos pendientes. Un índice por jugador permite recuperar sus plazas y limita la consulta a 32 referencias entre partidas y resultados pendientes. Las jugadas no actualizan ese índice. Tras cortes del canal hay hasta tres reintentos espaciados antes de pausar, con un presupuesto menor si el canal nunca llega a abrirse. No hay consultas periódicas de respaldo en este simulador.
+
+- `npm run test:edge` comprueba la conexión, las dos plazas, las tablas, el mate del pastor, la hibernación forzada y la recuperación tras reiniciar.
+- `node test-rooms-load.mjs 200` simula 200 partidas y 400 conexiones directamente contra los objetos de partida. Verifica 26 segundos de reposo y cuatro medias jugadas por sala en tandas de seis. Excluye la admisión HTTP, los índices por jugador y los archivos estáticos.
+
+Estas pruebas miden tráfico local de la variante Durable Objects. Para la variante D1 de Sites, `npm run test:sites` prueba el paquete compilado y `node test-sites-load.mjs 50` simula 50 partidas concurrentes con 200 medias jugadas. Termina diez de ellas y comprueba 300 ediciones en revisión conjunta. El conjunto abre 120 conexiones. La prueba de `tests/sites-usage.test.mjs` usa un reloj simulado para contar las comprobaciones durante 20 minutos con 80 medias jugadas. Ninguna de estas pruebas se conecta al alojamiento.
+
+### Pruebas
+
+Para las pruebas del servidor instala primero las dependencias con `npm ci --ignore-scripts`.
+
 - `npm test` comprueba las reglas, el contenido, el control de la partida, el guardado, el entrenamiento, los tableros, Stockfish WASM y la interfaz WebMCP con un navegador simulado. Incluye la verificación de lecciones con Stockfish y la coherencia de los recursos sin conexión.
-- `npm run test:perft` compara chess.js con Stockfish en diez posiciones y coteja las listas completas de movimientos legales en los 2.479 turnos del alumno.
-- `npm run test:lessons` contrasta las respuestas de las 47 lecciones con Stockfish local, incluidas las alternativas. Compara desde la perspectiva del alumno. Avisa si una respuesta convierte una posición equilibrada en una inferior o si la valoración cae mucho en una posición disputada. En «Cuenta el intercambio» exige que ambos pasos se mantengan cerca de la igualdad.
+- `npm run test:perft` compara chess.js con Stockfish en diez posiciones y coteja las listas completas de movimientos legales en los 3.149 turnos del alumno.
+- `npm run test:lessons` contrasta las 761 respuestas de las 300 lecciones con Stockfish local, incluidas las alternativas. Compara desde la perspectiva del alumno. Avisa si una respuesta convierte una posición equilibrada en una inferior o si la valoración cae mucho en una posición disputada. En «Cuenta el intercambio» exige que ambos pasos se mantengan cerca de la igualdad.
 - `npm run test:deep` busca mates forzados en dos contra todas las defensas, comprueba los mates alternativos e incluye las dos comparaciones anteriores.
 
-Al modificar una lección, reproduce cada paso en el tablero y comprueba también las defensas, las pistas y la conclusión. Añade una prueba de la afirmación que cambió y ejecuta `npm run test:lessons`. Tras revisar la lección, actualiza la entrada correspondiente en `lessonRevisions` y `englishRevisions` de `test-content.mjs` con el SHA-256 de `JSON.stringify(lesson)` en UTF-8. La huella señala cambios pendientes de revisión. La veracidad del texto sigue requiriendo criterio ajedrecístico y las evaluaciones del motor son aproximadas.
+Al modificar una lección, reproduce cada paso en el tablero y comprueba también las defensas, las pistas y la conclusión. Añade una prueba de la afirmación que cambió y ejecuta `npm run test:lessons`. Tras revisar el contenido, actualiza la huella del nivel en `courseRevisions` de `test-content.mjs`. Las 47 lecciones originales también tienen huellas individuales en `lessonRevisions` y `englishRevisions`. La huella señala cambios pendientes de revisión. La veracidad del texto sigue requiriendo criterio ajedrecístico y las evaluaciones del motor son aproximadas.
 - `npm run prepare:offline` genera `bundle.css` y `piece-art.js` a partir de las hojas de estilo y los SVG originales, y actualiza la lista de recursos y la versión de la caché. Ejecuta `npm run check:offline` antes de distribuir el sitio.
 - `node test-offline-browser.mjs` sirve una prueba en un origen local de uso exclusivo. Abre la dirección indicada y comprueba que termine con «PRUEBA COMPLETA». Simula las redirecciones de Sites y deja de servir el contenido mientras el navegador reabre nueve rutas con opciones de idioma. Escribe `stop` para terminar. Después de publicar, comprueba los recursos públicos y repite la instalación y la reapertura en un perfil de prueba.
 - `node prepare-puzzles.mjs RUTA_AL_ARCHIVO` importa un fichero de ejercicios Lichess CC0 en el formato original de Chess Academy. El sitio incluye los datos ya convertidos.
@@ -43,7 +147,7 @@ El navegador guarda por separado si ya viste la bienvenida y el nivel que elegis
 ## Aprender y practicar
 
 1. **Jugar** es la pantalla de inicio. Permite elegir color, deshacer jugadas y descargar el PGN. El historial permite ver posiciones anteriores y las capturas de cada bando sin modificar la partida. El balance se calcula según el material actual, incluidas las promociones. Aprendiz y Aficionado son rivales locales que cometen errores de forma deliberada. El tercero alterna entre un Aficionado más atento y Stockfish. Los seis niveles siguientes utilizan Stockfish 18 Lite en un Worker. Son niveles de práctica sin equivalencia certificada con el Elo humano.
-2. **Aprender** empieza con diez lecciones desde cero. El temario por secciones incluye 85 turnos guiados. Antes de practicar se explican la promoción y las tablas. Hay seis nuevas aperturas y seis nuevos finales. Cada lección terminada enlaza tres ejercicios para aplicar una habilidad relacionada. Puedes pulsar origen y destino, arrastrar piezas en 2D y 3D o recorrer el tablero con las flechas y pulsar Intro o espacio. Si el intento no se acepta, se señala la casilla y se explica si el movimiento incumple una regla o si es legal pero la lección pide otra jugada. Puedes repetir el paso sin gastar pistas. Si una jugada equivocada permite mate inmediato, la lección muestra una respuesta que lo demuestra.
+2. **Aprender** empieza con diez lecciones desde cero. El temario completo incluye 755 turnos guiados. Antes de practicar se explican la promoción y las tablas. Cada lección terminada enlaza tres ejercicios para aplicar una habilidad relacionada. Puedes pulsar origen y destino, arrastrar piezas en 2D y 3D o recorrer el tablero con las flechas y pulsar Intro o espacio. Si el intento no se acepta, se señala la casilla y se explica si el movimiento incumple una regla o si es legal pero la lección pide otra jugada. Puedes repetir el paso sin gastar pistas. Si una jugada equivocada permite mate inmediato, la lección muestra una respuesta que lo demuestra.
 3. **Ejercicios** permite elegir tema y dificultad. En **Aprender**, con la selección automática, los cuatro primeros ejercicios se centran en mate en una y los cuatro siguientes en piezas sin defensa. Hay tres pistas progresivas. Se aceptan todos los mates inmediatos. En los demás temas se sigue una variante de referencia de Lichess. Si el motor confirma una alternativa equivalente, se acepta y se termina el ejercicio en ese punto. El rival no repite una respuesta prevista para una jugada distinta. Las etiquetas temáticas proceden de la selección original.
 4. **Progreso** abre **Tu entrenamiento de hoy**. Si tienes ejercicios o retos personales pendientes, **Repasar ahora** abre el más atrasado. La fecha del próximo repaso se muestra en tu hora local. También puedes continuar tu actividad o empezar la primera lección que te falte.
 

@@ -1,4 +1,5 @@
 import {tr} from './language.js'
+import {courseRows} from './course-data.js'
 
 // A short set trains one shared skill. "Mates on f7 or f2" does not imply
 // that the game followed the same opening, or even used the same pieces.
@@ -36,6 +37,7 @@ for(const [lessons,puzzles,es,en] of sets) {
   const skill={ids:puzzles.split(' '),label:tr(es,en)}
   for(const id of lessons.split(' ')) series.set(id,skill)
 }
+for(const {id,practice,practiceIds} of courseRows) series.set(id,{ids:practiceIds,label:series.get(practice).label})
 export function practiceFor(id,items) {
   const group=series.get(id)
   if(!group) return null

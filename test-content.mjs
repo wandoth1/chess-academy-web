@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Chess } from './dist/vendor/chess.js';
-import { spanishLessons as lessons } from './dist/lessons.js';
+import { spanishLessons as lessons,originalLessons } from './dist/lessons.js';
 import { englishText, inEnglish } from './dist/lessons-en.js';
 
 function legalMove(g, uci) {
@@ -48,13 +48,18 @@ const openings = {
   'doble-jaque': 'e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Qd3 e5 dxe5 Qa5+ Bd2 Qxe5 O-O-O Nxe4'
 };
 const matingLessons = new Set(['primer-mate', 'pastor', 'pasillo', 'mate-coz', 'doble-jaque', 'mate-dama', 'mate-torre', 'escalera']);
+for (const key of [
+  '0Jx1O 06TaJ 0AlPt 0Chud 1KvP5 1Pjbe 0Rv7W 0HeCr 16NOm 1MDO1 04fG0 0Vr35 1Hs8W 15r64',
+  '1GP9x 0Jyd0 0exDs 1eu62 0XzVS 0KtCO 0Vhy9 1TlL2 0yDv9 0DogY 0UC4S 0XF2X 0P5MT 0aRkO 0U8f9 0u8qV',
+  '1eWEZ 0RKIF 0PU2S 0HeDL 0CG8J 0yd8H 0ovL9 0ZHHt 1Pvqj 0yGU6 0kqX7 1DIJ5 0Wk7h 0flnN 1Sb5n 0Abz9 15t9S 0Xyxz'
+].join(' ').split(' ')) matingLessons.add('case-'+key);
 const beginners = ['primera-jugada', 'primera-captura', 'torre', 'alfil', 'dama', 'caballo',
   'rey', 'primer-jaque', 'evitar-jaque', 'primer-mate'];
 const preparation = ['valor-piezas', 'sin-defensa', 'intercambios', 'prevenir-mate', 'promocion', 'subpromocion', 'tablas'];
 assert.deepEqual(lessons.filter(l => l.section === 'Desde cero').map(l => l.id), beginners);
 assert.deepEqual(lessons.filter(l => l.section === 'Antes de practicar').map(l => l.id), preparation);
 assert.deepEqual(lessons.slice(0, beginners.length).map(l => l.id), beginners);
-assert.deepEqual(lessons.slice(beginners.length).map(l => l.id), [
+assert.deepEqual(originalLessons.slice(beginners.length).map(l => l.id), [
   ...preparation,
   'pastor', 'defensa-pastor', 'italiana', 'enroque-corto', 'enroque-largo', 'captura-peon',
   'al-paso', 'bloqueo', 'apertura-espanola', 'apertura-escocesa', 'defensa-francesa',
@@ -64,6 +69,24 @@ assert.deepEqual(lessons.slice(beginners.length).map(l => l.id), [
   'recurso-ahogado', 'corte-torre'
 ]);
 assert.equal(new Set(lessons.map(l => l.id)).size, lessons.length);
+assert.equal(lessons.length,300);
+assert.deepEqual(lessons.map(l=>l.stage),Array.from({length:300},(_,i)=>1+Math.floor(i/50)));
+assert.equal(new Set(lessons.map(l=>l.title)).size,300);
+assert.equal(new Set(lessons.map(l=>inEnglish(l).title)).size,300);
+// Review text, moves, stage membership and English translations together.
+// The generator cannot update these independent review checkpoints.
+const courseRevisions=[
+  '44acc5747ef76f20ba41925382369564dba97f2c5dc3c24f387afbb51873684d',
+  '7f16eb5f933e30f7be6115f15283571e15af0aba01eca7ec305c613df7818735',
+  '93cd161a13059d2adc046513d9ffe1f74aa0fe9cdc7af7790c28992b613c7a12',
+  'c61b63be238c9f828d1243bed89cbb4fbaed509e5835592730db086a55c75099',
+  'f7d1c56de2654761db75233de02dfc09d7e29f4886514b12bf723b86650b73d4',
+  'b8633002979ef6c4dbca0bca846da13e991ca8a9e777767a4ee588f1801939b1'
+];
+for(const [i,expected] of courseRevisions.entries()) {
+  const rows=lessons.filter(l=>l.stage===i+1).map(l=>[l,inEnglish(l)]);
+  assert.equal(createHash('sha256').update(JSON.stringify(rows)).digest('hex'),expected,'Revisar el nivel '+(i+1));
+}
 
 // Registro editorial. Incluye la posición, cada respuesta, las pistas y los textos.
 // Un cambio exige volver a contrastar esa lección y renovar solo su huella.
@@ -172,7 +195,7 @@ function checkRevision(lesson, revisions) {
   assert.equal(hash, revisions[lesson.id], 'Revisión pendiente de la lección ' + lesson.id);
 }
 assert.deepEqual(Object.keys(englishText).sort(), lessons.map(l=>l.id).sort());
-for (const lesson of lessons) {
+for (const lesson of originalLessons) {
   for (const [item,revisions] of [[lesson,lessonRevisions],[inEnglish(lesson),englishRevisions]]) {
     checkRevision(item,revisions);
     const changed = structuredClone(item);
@@ -460,7 +483,7 @@ for (const lesson of lessons) {
   }
   assert.equal(g.isCheckmate(), matingLessons.has(id), id);
 }
-assert.equal(count, 85);
+assert.equal(count, 755);
 console.log(lessons.length, 'lecciones y', count, 'turnos de alumno validados en español e inglés.');
 
 const exercises = JSON.parse(await readFile(new URL('./dist/puzzles.json', import.meta.url), 'utf8'));

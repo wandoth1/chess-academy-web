@@ -12,7 +12,7 @@ test('La primera vista carga una única hoja con la cascada original',()=>{
   assert.equal(styles.length,1)
   assert.match(styles[0][0],/href="\.\/bundle\.css"/)
   const css=read('bundle.css')
-  const sheets=['style.css','gallery.css','study.css','trainer.css','tour.css','tour-chess.css','tour-shell.css']
+  const sheets=['style.css','gallery.css','study.css','trainer.css','tour.css','tour-chess.css','tour-shell.css','rooms.css','music.css']
   assert.equal(css.slice(css.indexOf('\n')+1),sheets.map(read).join('\n'))
   assert.doesNotMatch(css,/@import\b/i)
 })

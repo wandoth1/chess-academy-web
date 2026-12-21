@@ -10,11 +10,19 @@ import {today,dailyPlan,startingPool,previousPosition,material,evaluation,transf
 import {Chess} from './vendor/chess.js'
 import {lastMoveReview,attackedPieces} from './move-review.js'
 import {finishReview} from './finish-review.js'
+import {studySession} from './review-session.js'
 import {analysisLayers} from './analysis-layers.js'
 import {rememberStudy,nextLesson,todayTraining,firstReview,continuation,isReview,bookmarks} from './study-session.js'
 
+export function watchVisibility(app,page) {
+  page.addEventListener('visibilitychange',()=>{
+    if(page.hidden) app.suspend()
+    else {app.reconnect();app.show()}
+  })
+}
+
 export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,initialNotice=null,
-  recovery,blocked=false,initialMode}) {
+  recovery,blocked=false,initialMode,createRooms}) {
   const themes = ['Todos',...new Set(puzzles.map(p=>p.theme))]
   const challengeNotes=new WeakMap()
   const unconfirmed=new WeakSet()
@@ -29,14 +37,52 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   let saved=!!store&&!blocked,conflict=false,restoring=false,queue=Promise.resolve()
   let filter='Todos',band='auto',count=0,lesson,puzzle,recent=[]
   let play=newMatch(profile.match??{color:'w',level:1}),preview=null
-  let doingPlan=false
+  let doingPlan=false,machine=null,study=null
+  const rooms=createRooms?.(roomChanged)
+  const inRoom=()=>!!machine || !!rooms?.state.open
+  const roomTurn=()=>!machine || (rooms.state.current?.state==='active' && !rooms.state.busy &&
+    !rooms.state.offline && !rooms.state.archived && !rooms.state.paused)
+  function closeStudy() {
+    if(!study) return
+    study.dispose()
+    study=null
+    revision++
+  }
+  function leaveRoom() {
+    closeStudy()
+    rooms?.detach()
+    if(machine) leaveBoard()
+  }
+  function roomChanged(countOnly) {
+    if(study && (rooms.board!==play || rooms.state.open || rooms.state.current!==play.room)) closeStudy()
+    if(countOnly) return show()
+    const next=rooms.board
+    if(next && next!==play) {
+      if(!machine || next.positionId!==play.positionId) {
+        enter('play')
+        machine??=play
+        doingPlan=false
+      }
+      play=next
+      notice=null
+    } else if(!next && machine) leaveBoard()
+    revision++
+    resumeActivity()
+  }
+  function leaveBoard() {
+    if(job?.kind==='review') stop()
+    notice=null
+    preview=null
+    play=machine
+    machine=null
+  }
   const version=()=>id+'-'+revision
   const active=()=>mode==='puzzles'?puzzle:mode==='play'?(preview??play):lesson
   const needsCheck=()=>mode==='puzzles' && puzzle.card && !challengeNotes.has(puzzle.card)
   const scored=()=>!!puzzle.assessment && !puzzle.assisted && !puzzle.free && !puzzle.complete &&
     !profile.exploring.includes(puzzle.item.id) && !profile.records[puzzle.item.id]
   const canMove=()=>!restoring && !preview && job?.kind!=='assess' && !needsCheck() && mode!=='progress' && !active().promotion && (mode==='play'
-    ? !play.over && play.b.turn()===play.color : !active().complete)
+    ? !rooms?.state.open && roomTurn() && !play.over && play.b.turn()===play.color : !active().complete)
   const info=(text,type='info')=>notice={text,type}
   function data(now=Date.now()) {
     const stats=summary(profile,puzzles,now)
@@ -58,7 +104,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function trainerState(terminal) {
     const s=active(),match=mode==='play'
-    const ready=!job && !restoring && !s.promotion && !needsCheck()
+    const ready=!inRoom() && !job && !restoring && !s.promotion && !needsCheck()
     const turn=match && !preview && !play.failed && !play.over && play.b.turn()===play.color
     const inspect=match && ready && (!!preview || turn)
     return {
@@ -70,7 +116,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
   }
   function toggleTrainer(open) {
-    if(mode==='progress'||active().promotion) return
+    if(inRoom()||mode==='progress'||active().promotion) return
     if(!open && job?.kind==='explain') stop()
     trainerOpen=open
     report=undefined
@@ -99,6 +145,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     const terminal=active().over || !!(active().complete && automaticEnd(active().b,active().keys))
     const trainer=trainerState(terminal)
     const board=boardView(active(),!canMove())
+    const completed=new Set(profile.lessons)
     if(mode==='learn') {
       board.learning=true
       board.attempt=notice?.attempt
@@ -106,7 +153,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
     if(trainer.report) board.marks=trainer.report.squares
     render({
-      mode,notice,trainer,mcp:available,version:version(),fen:active().b.fen(),
+      mode,notice,trainer,mcp:available&&!inRoom(),version:version(),fen:active().b.fen(),
+      study:study?.state(available)??null,
+      rooms:rooms?{...rooms.state}:null,
       plan:plan(),doingPlan,training:mode==='progress'?todayTraining(profile,stats,lessons,puzzles,now,unconfirmed):null,
       stats:{...stats,saved,conflict,restoring,blocked,
         original:recovery!==undefined || store?.recovery!==undefined},
@@ -116,9 +165,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       analysis:trainer.report?null:active().analysis, analyzing:job?.kind==='analysis',comparing:job?.kind==='compare',
       analysisDetail:!trainer.report&&active().analysis?active().analysisDetail:null,
       board,
-      lesson:{index:lesson.index,practiceCount:lesson.practice?.items.length??0,practiceLabel:lesson.practice?.label,
-        items:lessons.map(({id,title,section,level,description})=>
-        ({id,title,section,level,description,done:profile.lessons.includes(id)})),
+      lesson:{index:lesson.index,stage:lesson.item.stage,practiceCount:lesson.practice?.items.length??0,practiceLabel:lesson.practice?.label,
+        items:lessons.map(({id,title,section,level,description,stage})=>
+        ({id,title,section,level,description,stage,done:completed.has(id)})),
         step:lesson.step,total:lesson.item.steps.length,prompt:lesson.item.steps[lesson.step].prompt,
         hint:lesson.hint,hints:lesson.hints,complete:lesson.complete,summary:lesson.item.summary},
       puzzle:{id:puzzle.item.id,theme:puzzle.item.theme,rating:puzzle.item.rating,themes,filter,band,step:puzzle.step,
@@ -138,7 +187,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         coverage:preview?null:play.coverage??null,
         recentChallenge:!preview&&play.recentCard&&!play.recentCard.solved&&profile.challenges.includes(play.recentCard)
           ?profile.challenges.indexOf(play.recentCard):null,
-        claimable:play.claimable,failed:play.failed}
+        claimable:play.claimable,failed:play.failed,resignResult:play.resignResult}
     },dispatch)
   }
 
@@ -180,6 +229,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(rememberStudy(profile,mode,active(),{filter,band,count}) || changed) save()
   }
   function saveMatch() {
+    if(machine) return
     profile.match=snapshot(play)
     save()
   }
@@ -427,7 +477,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   function resumeActivity() {
     if(needsCheck() && !job && !puzzle.failed) {
       return verifyCard().catch(()=>{})
-    } else if(mode==='play'&&!preview&&!job&&!play.over&&!play.failed&&play.color!==play.b.turn()) {
+    } else if(mode==='play'&&!inRoom()&&!preview&&!job&&!play.over&&!play.failed&&play.color!==play.b.turn()) {
       reply().catch(()=>{})
     } else show()
   }
@@ -439,6 +489,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     active().promotion=active().selected=null
     if(preview) play.flipped=preview.flipped
     preview=null
+    if(next!=='play' && inRoom()) leaveRoom()
     mode=next
   }
   function feedback(state,uci,fallback,type='error') {
@@ -585,6 +636,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     state.marks=[]
     if(mode==='learn') solveLesson(uci,m)
     else if(mode==='puzzles') solvePuzzle(uci,m)
+    else if(machine) void rooms.action('move',uci)
     else {
       stop()
       move(play,uci)
@@ -793,12 +845,62 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function dispatch(action,value) {
     if(restoring) return
+    if(study) {
+      if(action==='study') return study.dispatch(value.action,value.value)
+      if(action!=='mode') return
+      closeStudy()
+      if(value==='play') return show()
+    } else if(action==='study') return
+    if(action.startsWith('rooms')) {
+      if(!rooms || mode!=='play' || active().promotion && action!=='roomsLeave') return
+      if(action==='roomsStudy'||action==='roomsTogether') {
+        const room=rooms.state.current
+        if(!machine || preview || job || rooms.state.open || rooms.state.busy ||
+          play!==rooms.board || !play.over || room?.state!=='finished' || room.result==='*') return
+        try {
+          notice=null
+          study=studySession({room,rooms,engine,version,changed(content){if(content) revision++;show()},
+            exit(){closeStudy();show()}})
+          revision++
+          if(action==='roomsTogether') return study.connect()
+        } catch {
+          closeStudy()
+          info(tr('No se pudo abrir la revisión.','Could not open the review.'),'error')
+        }
+        return show()
+      }
+      // Only a deliberately requested review of a completed human game.
+      // The WebMCP bridge and all live engine actions remain locked.
+      if(action==='roomsAnalyze') {
+        const r=rooms.state.current
+        if(machine && !preview && !job && !rooms.state.open && !rooms.state.busy &&
+          play===rooms.board && play.over && r?.state==='finished' && r.result!=='*' &&
+          play.moves.length>(play.color==='w'?0:1)) {
+          notice=null
+          return review()?.catch(()=>{})
+        }
+        return
+      }
+      if(action==='roomsOpen') {
+        enter('play')
+        notice=null
+      }
+      return rooms.action(action,value)
+    }
+    if(inRoom() && ['undo','resume','hint','analyze','line','compare','reviewGame','import','explainLast','showAttacks'].includes(action)) return
     if(action==='trainerOpen'||action==='trainerClose') return toggleTrainer(action==='trainerOpen')
     notice=null
     if(action==='explainLast'||action==='showAttacks') return inspectPosition(action)
     try {
       switch(action) {
-        case 'mode': doingPlan=false;enter(value);break
+        case 'mode': {
+          const returning=value==='play' && mode!=='play'
+          doingPlan=false
+          enter(value)
+          const restored=returning && rooms?.restore()
+          if(restored) return restored
+          break
+        }
         case 'continueStudy': continueStudy();break
         case 'reviewDue': reviewDue();break
         case 'daily': startTask(value);break
@@ -870,6 +972,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         }
         case 'hint': giveHint();break
         case 'newGame':
+          rooms?.forget()
+          if(inRoom()) leaveRoom()
           enter('play')
           play=newMatch({color:value.color,level:value.level})
           saveMatch()
@@ -881,7 +985,10 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           }
           break
         case 'claim':
-          if(mode==='play'&&!preview&&play.claimable) {stop();report=undefined;finishGame(true)}
+          if(mode==='play'&&!preview&&play.claimable) {
+            if(machine) return rooms.action('claim')
+            stop();report=undefined;finishGame(true)
+          }
           break
         case 'analyze': analysis().catch(()=>{});return
         case 'line':
@@ -904,6 +1011,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     return refresh()
   }
   function read() {
+    if(study) return study.read(version())
     const state=active()
     const goal=mode==='learn'?lesson.item.title+' · '+(lesson.complete?lesson.item.summary:lesson.item.steps[lesson.step].prompt):
       mode==='puzzles'&&puzzle.assessment&&!puzzle.complete?tr('Encuentra la mejor continuación.','Find the best continuation.'):
@@ -917,6 +1025,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       status:mode==='play'?state.status:state.complete?tr('Actividad completada','Activity completed'):goal}
   }
   function check(v) {
+    if(inRoom()) throw Error(tr('La ayuda está desactivada entre jugadores.','Assistance is disabled in games with friends.'))
     if(v!==version() || mode==='progress' || restoring) throw Error(tr('La posición ha cambiado.','The position has changed.'))
   }
   function consent(v,message,apply) {
@@ -929,7 +1038,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     return result?.then?result.then(finish):finish(result)
   }
   const bridge={
-    read,progress:data,
+    read,progress:data,inRoom,inReview:()=>!!study,
     status(value){available=value==='available';show()},
     hint(v){
       check(v)
@@ -953,6 +1062,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       })
     },
     mark(squares,v){
+      if(study && v===version()) {study.mark(squares);return read()}
       check(v)
       if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error(tr('Casilla inválida.','Invalid square.'))
       if(job?.kind==='explain') stop()
@@ -963,6 +1073,13 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       return read()
     },
     analyze(v,moves=[]){
+      if(study && v===version()) {
+        const session=study
+        return session.analyze(moves).then(result=>{
+          if(session!==study || result.version!==version()) throw Error(tr('La posición ha cambiado.','The position has changed.'))
+          return result
+        })
+      }
       check(v)
       if(mode!=='play' || play.over) return analysis(moves)
       if(!canMove() || job) throw Error(tr('Análisis no disponible.','Analysis unavailable.'))
@@ -976,7 +1093,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   mode=initialMode??profile.bookmark?.mode??'learn'
   resumed(bookmarks(profile).find(mark=>mark.mode===mode))
   // Opening the page must not create or replace a study bookmark.
-  resumeActivity()
+  if(mode!=='play' || !rooms?.restore()) resumeActivity()
   function updateTime() {
     syncClock(profile)
     if(!restoring && clockAdjusted(profile)) save()
@@ -990,5 +1107,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(current===queue) return saved&&!conflict&&!blocked
     }
   }
-  return {bridge,dispatch,show,updateTime,flush}
+  return {bridge,dispatch,show,updateTime,flush,
+    reconnect(reason){const r=rooms?.reconnect(mode==='play',reason);study?.resume();return r},
+    suspend:offline=>rooms?.suspend(offline),
+    dispose(){closeStudy();rooms?.dispose();stop()}}
 }
