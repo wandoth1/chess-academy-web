@@ -80,7 +80,12 @@ self.addEventListener('message',event=>{
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET') return
   const url=new URL(event.request.url)
-  if(event.request.mode==='navigate') url.search=''
+  if(event.request.mode==='navigate') {
+    // Language switches use #resume-play or #welcome. Only normalize the
+    // cache key so the page can still read its language and destination.
+    url.search=''
+    url.hash=''
+  }
   const key=aliases.get(url.href) || url.href
   if(!urls.has(key)) return
   event.respondWith((async()=>{

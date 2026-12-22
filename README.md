@@ -19,7 +19,7 @@ El [origen del material y los criterios del curso](curriculum/README.md) incluye
 
 La web es independiente de [Chess Academy Rust](https://github.com/wandoth1/chess-academy-rust). Los rivales y el análisis se ejecutan en el navegador. La academia funciona sin cuentas ni claves de API. Las herramientas WebMCP son opcionales. La edición de Sites incluye partidas con amigos por código y conserva el progreso de estudio en el dispositivo.
 
-El botón **EN / ES** cambia el idioma del tablero, el temario, los ejercicios y el entrenador. La primera visita sigue el idioma del navegador si es inglés y usa español en los demás casos. La elección se guarda localmente cuando el navegador lo permite. Ambas versiones comparten el progreso.
+La primera vez, la academia se abre en español si el idioma principal del navegador es el español, en cualquiera de sus variantes. Para los demás idiomas se abre en inglés. El botón **EN / ES** cambia el idioma del tablero, el temario, los ejercicios y el entrenador. La elección se guarda localmente cuando el navegador lo permite y tiene prioridad sobre la detección automática. Los enlaces con `?lang=es` o `?lang=en` permiten abrir un idioma concreto sin cambiar la preferencia guardada. Ambas versiones comparten el progreso.
 
 ## Ejecutar y probar
 

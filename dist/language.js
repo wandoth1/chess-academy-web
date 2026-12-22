@@ -1,7 +1,7 @@
 // Choose once at startup so the UI, engine notes and SAN share a locale.
 const storageKey='academy-language'
 export function pickLanguage(value) {
-  return value==='en'?'en':'es'
+  return /^es(?:-|$)/i.test(value)?'es':'en'
 }
 function preference() {
   try {
@@ -10,8 +10,8 @@ function preference() {
     const saved=globalThis.localStorage?.getItem(storageKey)
     if(saved==='es'||saved==='en') return saved
   } catch {}
-  if(typeof window!=='undefined' && /^en(?:-|$)/i.test(globalThis.navigator?.language||'')) return 'en'
-  return 'es'
+  // Keep the content tools independent of the language of the build machine.
+  return typeof window==='undefined'?'es':pickLanguage(globalThis.navigator?.language)
 }
 export const language=preference()
 export const tr=(es,en)=>language==='en'?en:es

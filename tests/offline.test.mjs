@@ -92,7 +92,8 @@ for(const base of ['/','/club/']) for(const redirect of [false,true]) {
     const loads=requests.length
     for(const online of [true,false]) {
       worker.online(online)
-      for(const path of ['','?inicio=1','index.html','credits','credits?licencias','credits.html']) {
+      for(const path of ['','?inicio=1','index.html','credits','credits?licencias','credits.html',
+        '#resume-play','?lang=en#resume-learn','?lang=es#welcome']) {
         const response=await get(scope+path,'navigate')
         assert.equal(response.redirected,false)
         assert.equal(response.headers.get('content-encoding'),null)
