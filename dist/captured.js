@@ -1,10 +1,10 @@
-// Start near the middle of the right-hand edge. Fill outwards so the pieces
+// Start near the middle of each edge. Fill outwards so the pieces
 // already standing beside the board stay put as the game continues.
 export const captureScale=.78
 const firstFile=4.94, spacing=.75
 export const captureDepth=spacing*4
-export function besideBoard(index,white=true) {
-  const side=white?1:-1
+export function besideBoard(index,positiveX=true) {
+  const side=positiveX?1:-1
   const outer=index>=8
   const x=firstFile+(outer?spacing:0)
   // Stagger the second column so its silhouettes show through the gaps.

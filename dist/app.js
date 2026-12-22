@@ -5,6 +5,7 @@ import {Engine} from './engine.js'
 import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
 import {language,tr,saveLanguage,translatePage} from './language.js'
+import {download} from './download.js'
 
 translatePage()
 function changeLanguage(code,mode) {
@@ -20,13 +21,7 @@ function changeLanguage(code,mode) {
 
 let deciding=false
 const io={
-  download(filename,text,type) {
-    const a=document.createElement('a')
-    a.href=URL.createObjectURL(new Blob([text],{type}))
-    a.download=filename
-    a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-  },
+  download,
   preferences:()=>({...preferences(),language}),
   applyPreferences(values) {
     applyPreferences(values)

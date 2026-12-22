@@ -133,10 +133,12 @@ export function scenePieces(scene,quality='high') {
       const [x,z]=center(sq,board.flipped)
       stand(code,sq,x,0,z,1)
     }
-    board.losses?.forEach((code,i)=>{
-      const [x,z]=besideBoard(i)
+    function retire(code,i,right) {
+      const [x,z]=besideBoard(i,right)
       stand(code,null,x,-.47,z,captureScale)
-    })
+    }
+    board.losses?.forEach((code,i)=>retire(code,i,true))
+    board.captures?.forEach((code,i)=>retire(code,i,false))
     sync()
     return position
   }
@@ -203,7 +205,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
   const options={signal:events.signal}
   const lighting=lightStage(scene)
   const pieces=scenePieces(scene)
-  let table,quality,finish,sideExtent=0
+  let table,quality,finish,rightEdge=0,leftEdge=0
   const signs=markers(scene)
   const board=preview?null:canvas.ownerDocument.getElementById('board')
   const gripHelp=drop && canvas.ownerDocument.getElementById('grip-help')
@@ -235,8 +237,8 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
   }
   function layout(b) {
     position=pieces.arrange(b)
-    const extent=outsideEdge(b.losses?.length)
-    if(extent!==sideExtent){sideExtent=extent;lens()}
+    const right=outsideEdge(b.losses?.length),left=outsideEdge(b.captures?.length)
+    if(right!==rightEdge||left!==leftEdge){rightEdge=right;leftEdge=left;lens()}
     pieces.contacts(table)
     renderer.shadowMap.needsUpdate=true
   }
@@ -321,7 +323,7 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
     lens()
   }
   function lens() {
-    positionCamera(camera,aspect,yaw,pitch,sideExtent)
+    positionCamera(camera,aspect,yaw,pitch,rightEdge,leftEdge)
     tilt.value=String(Math.round(pitch))
     tilt.setAttribute('aria-valuetext',Math.round(pitch)+tr(' grados',' degrees'))
     schedule()
@@ -624,5 +626,10 @@ export function createScene({canvas,pick,drop,failure,tilt,reset,inspect,preview
     renderer.dispose()
     if(preview||releaseContext) renderer.forceContextLoss?.()
   }
-  return {update,dispose,focus(sq) {focused=sq;paints();schedule()}}
+  return {update,dispose,focus(sq) {focused=sq;paints();schedule()},
+    render(){
+      if(!active||destroyed||context.isContextLost())return
+      renderer.render(scene,camera)
+      return canvas
+    }}
 }

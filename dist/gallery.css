@@ -266,6 +266,10 @@ body.castle-full { overflow:hidden }
 .castle-full .castle-walk button { pointer-events:auto; background:#121720d9 }
 .castle-full :is(.mast,#tools,#meta,#panel,#arena-brief,#tour-invite,#storage-alert,.skip) { visibility:hidden }
 .castle-full .castle-recover { display:flex; position:absolute; right:max(.6rem,env(safe-area-inset-right)); top:max(.6rem,env(safe-area-inset-top)); background:#11131bdd; border:1px solid #f4d6a957; border-radius:.6rem; pointer-events:auto }
+.castle-full .castle-recover [data-ui=screenshot] { color:inherit; width:2.65rem; padding:0; border-right:1px solid #f4d6a933 }
+@media (max-width:22rem) {
+  .castle-full :is(.castle-recover button,.castle-leave) { padding-inline:.44rem; font-size:.82rem }
+}
 .castle-full .castle-info:not(:empty) { display:block; position:absolute; top:max(.6rem,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); padding:.55rem .8rem; border-radius:.6rem; font-size:.9rem; width:max-content; max-width:min(36rem,100% - 25rem); color:#fff1d7; background:#11131bd9; overflow:auto; max-height:5rem; pointer-events:auto }
 @media (max-width:45rem) {
   .castle-full .castle-info:not(:empty) { top:calc(max(.6rem,env(safe-area-inset-top)) + 2.85rem); max-width:95%; padding:.3rem .6rem; max-height:3.3rem; font-size:.82rem }
@@ -326,14 +330,14 @@ body.castle-full { overflow:hidden }
 .immersive-mode .window-button:hover { background:#ffe5b8 }
 .moves button {transition:none}
 .controls .tool,.controls .switch-view button,.controls .window-button {min-width:2.5rem;min-height:2.75rem}
-@container (max-width:47rem) {
+@container (max-width:51rem) {
   .controls { gap:0 }
   .controls .switch-view .icon { display:none }
   .controls .switch-view button { padding-inline:.48rem }
   .controls .switch-view { margin-right:0 }
   .window-button { padding-inline:.55rem; font-size:.84rem }
 }
-@container (max-width:40rem) {
+@container (max-width:43rem) {
   .controls .switch-view button { padding-inline:.34rem }
   .tools .turn,.tools .section { gap:.28rem; font-size:.92rem; line-height:1.28 }
   .tools .section .icon { display:none }
@@ -341,33 +345,33 @@ body.castle-full { overflow:hidden }
   .window-button span { display:none }
   .window-button { width:2.5rem; padding:0 }
 }
-@container (max-width:32rem) {
+@container (max-width:35rem) {
   .controls .switch-view { padding:2px; gap:0 }
   .controls .switch-view button { padding-inline:0 }
   .controls .switch-view [data-view=immersive] span { display:none }
   .controls .switch-view [data-view=immersive] .icon { display:block; width:1.2rem; height:1.2rem }
   .controls .switch-view [data-view=immersive] { padding:0 }
 }
-@container (max-width:27.5rem) {
-  /* Status plus mode switch on the first row. Leaving the four or five
+@container (max-width:30.5rem) {
+  /* Status plus mode switch on the first row. Leaving the five or six
      action buttons on their own row keeps every hit area at least 40px. */
   body:not(.board-full) .tools :is(.turn,.section) {
     position:absolute; top:0; left:0; height:3.125rem; width:calc(100% - 8.3rem);
     overflow-wrap:normal; line-height:1.22; text-wrap:balance
   }
   body:not(.board-full) .tools .controls {
-    display:grid; width:100%; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.18rem;
+    display:grid; width:100%; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.18rem;
   }
-  body:not(.board-full) .tools .controls:has(> :nth-child(6)) {grid-template-columns:repeat(5,minmax(0,1fr))}
+  body:not(.board-full) .tools .controls:has(> :nth-child(7)) {grid-template-columns:repeat(6,minmax(0,1fr))}
   .controls .switch-view {grid-column:1/-1; justify-self:end}
   body:not(.board-full) .controls :is(.tool,.window-button) {width:100%}
 }
 body.board-full { overflow:hidden }
 .board-full :is(.mast,#tour-invite,#storage-alert,#meta,#panel,.skip),
-.board-full #tools > :not(.controls),.board-full #tools .controls > :not(.window-button) { display:none }
+.board-full #tools > :not(.controls),.board-full #tools .controls > :not(.window-button,[data-ui=screenshot]) { display:none }
 body.board-full #work {
   position:fixed; z-index:12; inset:0; width:100%; height:100dvh;
-  display:grid; grid-template-columns:7rem minmax(0,1fr) 7rem;
+  display:grid; grid-template-columns:9rem minmax(0,1fr) 9rem;
   grid-template-areas:"tools brief ." "board board board";
   grid-template-rows:auto minmax(0,1fr); gap:0; margin:0; padding:0;
   background:var(--paper)
@@ -378,6 +382,7 @@ body.board-full.gallery-mode #work { background:#09191e }
   padding-left:max(.42rem,env(safe-area-inset-left)); align-items:start
 }
 .board-full #tools .window-button { width:auto; padding-inline:.78rem; min-width:0 }
+.board-full #tools .controls { flex-direction:row-reverse; flex-wrap:nowrap }
 .board-full #tools .window-button span { display:inline }
 .board-full #arena-brief {
   display:block; grid-area:brief; justify-self:center; align-self:center;
@@ -394,9 +399,11 @@ body.board-full #stage { aspect-ratio:auto; align-self:stretch; min-height:0; co
 :is(.board-full,.castle-full).gallery-mode #board { height:100%; aspect-ratio:auto }
 @media (max-width:38rem) {
   body.board-full #work { grid-template-columns:6.25rem minmax(0,1fr); grid-template-areas:"tools brief" "board board" }
+  .board-full #tools .window-button { width:2.5rem; padding:0 }
+  .board-full #tools .window-button span { display:none }
   .board-full #arena-brief { font-size:.89rem; text-align:left }
 }
-@media (min-width:calc(100dvh + 16rem)) {
+@media (min-width:calc(100dvh + 18rem)) {
   body.board-full:not(.gallery-mode) #work {
     grid-template-columns:minmax(0,1fr) 100dvh minmax(0,1fr);
     grid-template-areas:"tools board ." "brief board ."

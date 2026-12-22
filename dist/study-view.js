@@ -6,6 +6,11 @@ export function playerLosses({color,material}) {
   return material.taken[color==='w'?'b':'w'].map(type=>color+type.toUpperCase())
 }
 
+export function capturedRows(play) {
+  const opponent=play.color==='w'?'b':'w'
+  return {losses:playerLosses(play),captures:playerLosses({color:opponent,material:play.material})}
+}
+
 // Selection, orientation and notices can change without changing the analysis.
 // The same FEN in a new game or a different exercise is a new presentation.
 function detailKey(s,simple,detail) {

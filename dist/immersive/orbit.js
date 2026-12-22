@@ -20,7 +20,7 @@ function distance(yaw,angle,x,z,lift){
 // Frame the marble rim and the highest crowns in screen space. The focal
 // length is derived from the unzoomed pose, so moving towards a piece never
 // auto-fits the board again.
-export function orbitPose({yaw,angle,zoom,x,z},width,height,region,edge=0){
+export function orbitPose({yaw,angle,zoom,x,z},width,height,region,right=0,left=0){
   const a=elevation(angle),s=Math.sin(a),c=Math.cos(a)
   const sin=Math.sin(yaw),cos=Math.cos(yaw)
   const base=distance(yaw,a,0,0,.32)
@@ -36,7 +36,7 @@ export function orbitPose({yaw,angle,zoom,x,z},width,height,region,edge=0){
     include(4.36*i,0,4.36*j)
     include(3.8*i,1.56,3.8*j)
   }
-  if(edge){
+  for(const edge of [right,left])if(edge){
     // When orbiting low on the occupied side, the outside row can cross
     // the eye plane. Ease out its framing before it can dominate the board.
     const top=1.56*captureScale

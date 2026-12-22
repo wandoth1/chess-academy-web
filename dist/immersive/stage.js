@@ -12,14 +12,16 @@ function hitSquare(p) {
   return x>=0&&x<8&&z>=0&&z<8?'abcdefgh'[x]+(8-z):null
 }
 // Keep the initial pawns and their destination dots in sight, even in portrait.
-export function freeStart(white,width,height,withLosses=false){
+export function freeStart(white,width,height,withCaptures=false){
   // A little extra elevation on very short canvases separates nearby
   // pawn heads from the dots by more than the tap/drag threshold.
   const side=white?1:-1
-  const y=(withLosses?5.95:4.85)+clamp((260-Math.min(width*.8,height))/80,0,1.1)
-  return {x:side*(withLosses?2.8:1.8),y,z:side*(withLosses?7.1:6.35),
-    yaw:(white?Math.PI:0)+(withLosses?.3:.35),pitch:-Math.atan2(y,withLosses?6.17:5.42),
-    fov:clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(degToRad(39))*height/width)),66,124)}
+  const y=(withCaptures?5.95:4.85)+clamp((260-Math.min(width*.8,height))/80,0,1.1)
+  // Leave room for both outside columns, even on a tall phone.
+  const halfWidth=degToRad(withCaptures?40.5:39)
+  return {x:side*(withCaptures?2.8:1.8),y,z:side*(withCaptures?7.1:6.35),
+    yaw:(white?Math.PI:0)+(withCaptures?.34:.35),pitch:-Math.atan2(y,withCaptures?6.17:5.42),
+    fov:clamp(T.MathUtils.radToDeg(2*Math.atan(Math.tan(halfWidth)*height/width)),66,withCaptures?135:124)}
 }
 
 // A small sideways wobble on a crown must not become a move to the
@@ -52,13 +54,12 @@ export function overhead(white,x=0,z=0){
   return {x,y:10.55,z:z+(white?4.95:-4.95),
     yaw:white?Math.PI:0,pitch:-Math.atan2(10.55,4.95),fov:44}
 }
-export function fitBoard(cam,width,height,region,zoom,edge=0){
-  // Use any spare lateral space first. The camera faces the player's right
-  // in screen coordinates for either orientation of the overhead view.
-  const right=Math.max(4.57,edge+.2)
-  const scale=Math.max((4.57+right)/region.w,9.14/region.h)
+export function fitBoard(cam,width,height,region,zoom,rightEdge=0,leftEdge=0){
+  // Use spare lateral space before shifting the centre of the board.
+  const right=Math.max(4.57,rightEdge+.2),left=Math.max(4.57,leftEdge+.2)
+  const scale=Math.max((left+right)/region.w,9.14/region.h)
   const unit=scale/zoom
-  const x=region.x-Math.max(0,right/scale-region.w/2)
+  const x=region.x+Math.max(0,left/scale-region.w/2)-Math.max(0,right/scale-region.w/2)
   cam.left=-x*unit
   cam.right=(width-x)*unit
   cam.top=region.y*unit
@@ -105,11 +106,11 @@ export function buildStage(canvas,options) {
   const keys=new Set()
   let view='portada',step=0,width=0,height=0,frame=0,lastTime=0,current,travel,move,fen='',hover,press
   let quality=options.quality,reduced=options.reduced,king='e8',lastHidden
-  let white=false,losses=[],zoom=1,panX=0,panZ=0,pinch
+  let white=false,losses=[],captures=[],rightEdge=0,leftEdge=0,zoom=1,panX=0,panZ=0,pinch
   let yaw=0,angle=homeAngle,landing,hoverEvent,walkCheck=false,freePose,freeMoved=false
   const onTable=()=>view==='orbita'||view==='aerea'
-  const sideExtent=()=>outsideEdge(court.sidelined.length)
-  const orbit=()=>orbitPose({yaw,angle,zoom,x:panX,z:panZ},width,height,options.boardArea(width,height),white?sideExtent():-sideExtent())
+  const orbit=()=>orbitPose({yaw,angle,zoom,x:panX,z:panZ},width,height,options.boardArea(width,height),
+    white?rightEdge:-rightEdge,white?-leftEdge:leftEdge)
   const touches=new Map()
   function renderFrame(time){
     try {draw(time)}
@@ -130,7 +131,7 @@ export function buildStage(canvas,options) {
     if(view==='orbita')return orbit()
     if(view==='libre'){
       if(!options.playing())return {x:.02,y:1.01,z:-1.87,yaw:-.1,pitch:-.015,fov:69}
-      return freeStart(white,width,height,losses.length>0)
+      return freeStart(white,width,height,!!(losses.length||captures.length))
     }
     const k=center(king)
     if(options.playing())return {x:k.x,y:1.49,z:k.z,yaw:Math.atan2(-k.x,-k.z),pitch:-.31,fov:narrow?85:76}
@@ -194,7 +195,7 @@ export function buildStage(canvas,options) {
     camera=view==='aerea'?tableCam:perspective
     camera.position.set(x,y,z)
     camera.lookAt(x+Math.sin(yaw)*Math.cos(pitch),y+Math.sin(pitch),z+Math.cos(yaw)*Math.cos(pitch))
-    if(camera===tableCam)fitBoard(camera,width,height,options.boardArea(width,height),zoom,sideExtent())
+    if(camera===tableCam)fitBoard(camera,width,height,options.boardArea(width,height),zoom,rightEdge,leftEdge)
     else if(view==='orbita')projectOrbit(camera,current,width,height)
     else{
       camera.aspect=width/height
@@ -224,8 +225,10 @@ export function buildStage(canvas,options) {
   function arrange(){
     // Only reframe a pristine free view. Walking, looking around or using
     // the wheel takes ownership of that camera until the next reset.
-    const reframe=view==='libre'&&!freeMoved&&Boolean(court.sidelined.length)!==Boolean(losses.length)
-    court.setFen(fen,losses,white)
+    const reframe=view==='libre'&&!freeMoved&&Boolean(court.sidelined.length)!==Boolean(losses.length||captures.length)
+    court.setFen(fen,losses,white,captures)
+    rightEdge=outsideEdge(losses.length)
+    leftEdge=outsideEdge(captures.length)
     if(reframe){
       if(travel)travel.to=preset()
       else current=preset()
@@ -240,7 +243,7 @@ export function buildStage(canvas,options) {
       invalidate()
     }
   }
-  function setPosition(next,index,delta,fromWhite=false,captured=[]){
+  function setPosition(next,index,delta,fromWhite=false,lost=[],taken=[]){
     settle()
     // A reply should not interrupt walking or a camera gesture. Never
     // retain a grip or an uncommitted click across a change of position.
@@ -252,7 +255,8 @@ export function buildStage(canvas,options) {
     const prev=fen,oldKing=king
     fen=next
     white=fromWhite
-    losses=captured
+    losses=lost
+    captures=taken
     court.board.userData.orient(white)
     king=white?'e1':'e8'
     const kingCode=white?'K':'k'
@@ -661,7 +665,7 @@ export function buildStage(canvas,options) {
       hall=createHall(scene,{low})
       court=createCourt(scene,{low})
       scene.environmentIntensity=.26
-      if(fen)court.setFen(fen,losses,white)
+      if(fen)court.setFen(fen,losses,white,captures)
       court.board.userData.orient(white)
       lastHidden=null
     }
@@ -697,7 +701,11 @@ export function buildStage(canvas,options) {
     guide(markers,lines){guides.update(markers,lines);redraw()},
     quality:changeQuality,
     reduce(on){reduced=on;if(on){settle();if(travel) toView(view,true)}},
-    render(){drawNow()},
+    render(){
+      if(disposed||paused||document.hidden||renderer.getContext().isContextLost())return
+      drawNow()
+      return canvas
+    },
   }
   function drawNow(){
     if(frame) cancelAnimationFrame(frame)

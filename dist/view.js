@@ -1,5 +1,6 @@
 import {animateBoard,tileAt} from './visuals.js'
 import {pieceArt} from './piece-art.js'
+import {boardPng,download} from './download.js'
 import {rivals,rivalOrder} from './sessions.js'
 import {laboratory} from './lab.js'
 import {enableAudio,moveSound} from './sound.js'
@@ -10,7 +11,7 @@ import {roomButton,roomPanel,roomBrief,roomControls} from './rooms-view.js'
 import {mountReview} from './review-view.js'
 import {courseView} from './course-view.js'
 import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonPractice,
-  nextPuzzleText,playerLosses,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
+  nextPuzzleText,capturedRows,puzzleSource,puzzleTask,puzzleNote,reviewOutcome,seriesText,themeProgress,
   trackControl,trainingToday,workshopTitle} from './study-view.js'
 import {tr,themeLabel,language} from './language.js'
 
@@ -134,6 +135,33 @@ let savedView='2d'
 let finish='classic',quality='auto',audioOn=false
 const finishes={classic:tr('Clásico','Classic'),walnut:tr('Nogal','Walnut'),alabaster:tr('Alabastro','Alabaster')}
 const qualities={auto:tr('Automática','Automatic'),low:tr('Ahorro','Economy'),high:tr('Alta','High')}
+const screenshotTitle=tr('Guardar imagen del tablero (PNG)','Save board image (PNG)')
+const screenshotButton=`<button type="button" class="tool" data-ui="screenshot" title="${screenshotTitle}" aria-label="${screenshotTitle}">${icon('camera')}</button>`
+let savingImage=false,imageTimer
+function imageAvailability(){
+  for(const button of document.querySelectorAll('[data-ui="screenshot"]')) button.disabled=use3d&&!scene
+}
+function imageFeedback(saved){
+  for(const button of document.querySelectorAll('[data-ui="screenshot"]')) button.innerHTML=icon(saved?'check':'camera')
+}
+async function screenshot(){
+  if(savingImage||(use3d&&!scene)||state.mode==='progress'||state.study) return
+  savingImage=true
+  try {
+    const filename='chess-academy-'+view+'-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.png'
+    const image=await boardPng(squares,use3d?scene:null)
+    download(filename,image)
+    byId('live').textContent=tr('Descarga de la imagen iniciada','Image download started')
+    clearTimeout(imageTimer)
+    imageFeedback(true)
+    imageTimer=setTimeout(()=>imageFeedback(false),1400)
+  } catch {
+    imageFeedback(false)
+    message(tr('No se pudo guardar la imagen. Vuelve a intentarlo.','Could not save the image. Please try again.'),4000)
+  } finally {
+    savingImage=false
+  }
+}
 try {
   const values=JSON.parse(localStorage.getItem('chess-academy-web.settings'))
   if(values){
@@ -147,7 +175,7 @@ function renderToolbar(control,status) {
   const settings=`<button class="tool" data-ui="settings" title="${label}" aria-label="${label}" aria-haspopup="dialog">${icon('settings')}</button>`
   const enlarge='<button type="button" class="tool" id="expand" data-ui="expand"></button>'
   const full='<button type="button" class="window-button" id="window-button" data-ui="fullscreen"></button>'
-  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip',tr('Girar tablero','Flip board'))+settings+enlarge+full+'</div>')
+  update('tools',status+'<div class="controls">'+viewChoice()+control+tool('flip','flip',tr('Girar tablero','Flip board'))+settings+screenshotButton+enlarge+full+'</div>')
   expand(document.body.classList.contains('expanded'))
   windowLabel()
 }
@@ -237,11 +265,12 @@ function setLayout() {
   if(document.body.classList.contains('board-full')&&(state.mode==='progress'||finished))fullBoard(false)
   const full=byId('window-button')
   if(full)full.disabled=use3d&&!scene&&!document.body.classList.contains('board-full')
+  imageAvailability()
   if(state.mode==='progress' && document.body.classList.contains('expanded')) expand(false)
   document.body.classList.toggle('gallery-mode',use3d && !!scene)
   document.body.classList.toggle('immersive-mode',visible && view==='immersive')
   byId('gallery').hidden=!visible
-  const display=visible && state.mode==='play'?{...state.board,losses:playerLosses(state.play)}:state.board
+  const display=visible && state.mode==='play'?{...state.board,...capturedRows(state.play)}:state.board
   for(const btn of document.querySelectorAll('[data-view]')) {
     btn.setAttribute('aria-pressed',String(btn.dataset.view===view))
   }
@@ -291,7 +320,7 @@ async function chooseView(next) {
     const {createScene}=await (next==='immersive'?import('./immersive.js'):import('./board3d.js'))
     if(id!==requestId) return
     scene=createScene({canvas:byId('scene'),tilt:byId('tilt'),reset:byId('reset-camera'),inspect:byId('inspect'),
-      quality,names,nativeScreen,pick:sq=>{cursor=sq;send('square',sq)},
+      quality,names,nativeScreen,screenshotButton,pick:sq=>{cursor=sq;send('square',sq)},
       drop:move=>{cursor=move.to;send('drag',move)},failure})
     setLayout()
     // A new game can start before the lazy-loaded castle is ready.
@@ -798,7 +827,7 @@ function initialize() {
   }
   buildBoard()
   cancelDrag=dragPieces(board,{read:()=>({version:state.version,board:state.board,gallery:use3d}),send:(a,v)=>send(a,v)})
-  byId('reset-camera').innerHTML=icon('camera')
+  byId('reset-camera').innerHTML=icon('reset')
   const unlock=()=>{if(audioOn&&!byId('tour')?.open) enableAudio()}
   document.addEventListener('pointerdown',unlock)
   document.addEventListener('keydown',unlock)
@@ -853,7 +882,7 @@ function initialize() {
       cursor=data.square
       send('square',cursor)
     } else if(data.ui) {
-      ({library,workshop,coach,game,settings,music,lab,replay,plan,challenges,offline:()=>offlineButton(true),
+      ({library,workshop,coach,game,settings,music,lab,replay,plan,challenges,screenshot,offline:()=>offlineButton(true),
         expand:()=>expand(!document.body.classList.contains('expanded')),
         fullscreen:()=>fullBoard(!document.body.classList.contains('board-full')),close:closeDialog})[data.ui]()
     } else if(data.index!==undefined) {

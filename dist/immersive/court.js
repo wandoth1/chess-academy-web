@@ -129,7 +129,7 @@ export function createCourt(scene,{low=false}={}) {
     return piece
   }
 
-  function setFen(fen,losses=[],white=true) {
+  function setFen(fen,losses=[],white=true,captures=[]) {
     const layout=placement(fen)
     highlight(null)
     const used=new Map()
@@ -155,9 +155,9 @@ export function createCourt(scene,{low=false}={}) {
       pieces.set(square,take(code,square))
       place(square,x,0,z)
     }
-    losses.forEach(([color,type],i)=>{
+    function retire([color,type],i,positiveX){
       const group=take(color==='w'?type:type.toLowerCase(),null)
-      const [x,z]=besideBoard(i,white)
+      const [x,z]=besideBoard(i,positiveX)
       group.position.set(x,-.125,z)
       group.scale.setScalar(captureScale)
       const shade=contact.get(group)
@@ -165,7 +165,9 @@ export function createCourt(scene,{low=false}={}) {
       shade.position.y=.002
       shade.scale.setScalar(widths[type])
       sidelined.push(group)
-    })
+    }
+    losses.forEach((code,i)=>retire(code,i,white))
+    captures.forEach((code,i)=>retire(code,i,!white))
   }
   function* models(){
     yield* pieces.values()

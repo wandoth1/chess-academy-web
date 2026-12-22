@@ -6,7 +6,7 @@ import {material} from '../dist/training.js'
 import {animationFrames,scenePieces} from '../dist/board3d.js'
 import {positionCamera,startAngle} from '../dist/camera.js'
 import {besideBoard,outsideEdge,captureScale} from '../dist/captured.js'
-import {playerLosses} from '../dist/study-view.js'
+import {capturedRows,playerLosses} from '../dist/study-view.js'
 import {createCourt} from '../dist/immersive/court.js'
 import {homeAngle,homeYaw,orbitPose,projectOrbit,walkEye} from '../dist/immersive/orbit.js'
 import {fitBoard,overhead,freeStart} from '../dist/immersive/stage.js'
@@ -50,7 +50,7 @@ test('Una captura de caballo retira el peón a la derecha y deshacer devuelve el
 
 test('Una repetición de dos medias jugadas respeta las pérdidas de cada turno',()=>{
   const game=createBoard()
-  const snapshot=color=>({...boardView(game),losses:playerLosses({color,material:material(game)})})
+  const snapshot=color=>({...boardView(game),...capturedRows({color,material:material(game)})})
   move(game,'e2e4')
   move(game,'d7d5')
   const w=snapshot('w'),b=snapshot('b')
@@ -59,31 +59,39 @@ test('Una repetición de dos medias jugadas respeta las pérdidas de cada turno'
   for(const [color,initial,expected] of [['w',w,[]],['b',b,['bP']]]){
     const [first,second]=animationFrames(initial,snapshot(color))
     assert.deepEqual(first.next.losses,expected)
+    assert.deepEqual(first.next.captures,color==='w'?['bP']:[])
     assert.deepEqual(second.next.losses,[color+'P'])
+    assert.deepEqual(second.next.captures,[color==='w'?'bP':'wP'])
   }
 })
 
-test('Las quince bajas caben en dos columnas sin solaparse, sin contar como piezas jugables',()=>{
+test('Treinta piezas retiradas caben a ambos lados, sin solaparse ni contar como piezas jugables',()=>{
   for(const low of [true,false]){
     const court=createCourt(new T.Scene(),{low})
     const scene=new T.Scene(),classic=scenePieces(scene,low?'low':'high')
     for(const white of [true,false]){
       const losses=lost(white?'w':'b')
-      court.setFen(bothKings,losses,white)
+      const captures=lost(white?'b':'w')
+      court.setFen(bothKings,losses,white,captures)
       court.root.updateMatrixWorld(true)
-      assert.equal(court.sidelined.length,15)
-      assert.equal(new Set(court.sidelined.map(p=>p.position.x)).size,2)
-      const board=classic.arrange({pieces:{e1:'wK',e8:'bK'},flipped:!white,losses})
+      assert.equal(court.sidelined.length,30)
+      assert.equal(new Set(court.sidelined.map(p=>p.position.x)).size,4)
+      const board=classic.arrange({pieces:{e1:'wK',e8:'bK'},flipped:!white,losses,captures})
       assert.equal(board.size,2)
+      let total=0
+      classic.contacts({clear(){},contact(){total++}})
+      assert.equal(total,32)
       const boxes=[]
       for(const [i,p] of court.sidelined.entries()){
-        assert.equal(p.userData.color,white?'w':'b')
+        const right=i<15
+        assert.equal(p.userData.color,white===right?'w':'b')
+        assert.equal(p.userData.square,null)
         const box=new T.Box3()
         for(const mesh of p.children.slice(0,-1))box.expandByObject(mesh,true)
-        assert.ok(white?box.min.x>4.4:box.max.x< -4.4)
+        assert.ok(white===right?box.min.x>4.4:box.max.x< -4.4)
         assert.ok(boxes.every(prev=>!box.intersectsBox(prev)))
         boxes.push(box)
-        const [x,z]=besideBoard(i)
+        const [x,z]=besideBoard(i%15,right)
         const ray=new T.Raycaster(new T.Vector3(x,3,z),down)
         assert.equal(classic.hits(ray)[0],null)
         const eye={x:p.position.x,y:.46,z:p.position.z,yaw:0}
@@ -102,7 +110,7 @@ test('Girar a ras de las piezas retiradas no hace saltar el centro del tablero',
     const edge=outsideEdge(15)*(white?1:-1)
     let last
     for(let i=0;i<=360;i++){
-      const pose=orbitPose({yaw:homeYaw(white)+i*Math.PI/180,angle:degrees*Math.PI/180,zoom:1,x:0,z:0},w,h,region,edge)
+      const pose=orbitPose({yaw:homeYaw(white)+i*Math.PI/180,angle:degrees*Math.PI/180,zoom:1,x:0,z:0},w,h,region,edge,-edge)
       const cam=look(new T.PerspectiveCamera(pose.fov,w/h,.038,65),pose)
       projectOrbit(cam,pose,w,h)
       const p=new T.Vector3().project(cam)
@@ -121,26 +129,28 @@ function look(cam,pose){
   return cam
 }
 
-test('El encuadre incluye las dos filas de capturas en ambos sentidos del tablero',()=>{
-  for(const [w,h] of [[360,350],[565,475],[1280,720],[320,520],[256,185]])for(const white of [true,false]){
+test('El encuadre incluye ambos lados incluso si solo un bando ha capturado, con y sin giro',()=>{
+  for(const [w,h] of [[360,350],[565,475],[1280,720],[320,520],[390,844],[320,875],[256,185]])for(const white of [true,false]){
     const region={x:w/2,y:h/2,w,h},side=white?1:-1
-    for(const count of [1,8,15]){
-      const edge=outsideEdge(count)
+    for(const [lostCount,takenCount] of [[1,0],[0,8],[0,15],[15,0],[8,15],[15,15]]){
+      const right=outsideEdge(lostCount),left=outsideEdge(takenCount)
       const table=look(new T.OrthographicCamera(-5,5,5,-5,3.8,50),overhead(white))
-      fitBoard(table,w,h,region,1,edge)
+      fitBoard(table,w,h,region,1,right,left)
       const classic=new T.PerspectiveCamera(26,w/h,.1,65)
-      positionCamera(classic,w/h,0,startAngle,edge)
-      const pose=orbitPose({yaw:homeYaw(white),angle:homeAngle,zoom:1,x:0,z:0},w,h,region,edge*side)
+      positionCamera(classic,w/h,0,startAngle,right,left)
+      const pose=orbitPose({yaw:homeYaw(white),angle:homeAngle,zoom:1,x:0,z:0},w,h,region,right*side,-left*side)
       const orbit=look(new T.PerspectiveCamera(pose.fov,w/h,.038,65),pose)
       projectOrbit(orbit,pose,w,h)
       const start=freeStart(white,w,h,true)
       const free=look(new T.PerspectiveCamera(start.fov,w/h,.038,65),start)
-      for(const cam of [table,classic,orbit,free])for(let i=0;i<count;i++){
-        const [x,z]=besideBoard(i,cam===classic||white)
+      for(const cam of [table,classic,orbit,free])for(let i=0;i<lostCount+takenCount;i++){
+        const own=i<lostCount
+        const [x,z]=besideBoard(own?i:i-lostCount,own===(cam===classic||white))
         const floor=cam===classic?-.47:-.125
         for(const dx of [-.3,.3])for(const dz of [-.3,.3])for(const y of [floor,floor+1.21]){
           const p=new T.Vector3(x+dx,y,z+dz).project(cam)
-          assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<1)
+          assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<1,
+            [w,h,white,lostCount,takenCount,i,[table,classic,orbit,free].indexOf(cam),p.x,p.y].join(' '))
         }
       }
     }

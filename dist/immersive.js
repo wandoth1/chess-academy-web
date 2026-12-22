@@ -26,7 +26,7 @@ export function markers(board,from,targets,focus){
   return marks
 }
 
-export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen}){
+export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen,screenshotButton=''}){
   const events=new AbortController()
   const listen=(target,type,fn,opts)=>target.addEventListener(type,fn,{...opts,signal:events.signal})
   const gallery=canvas.parentElement
@@ -45,6 +45,7 @@ export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen
     <span class="castle-label" aria-hidden="true" hidden></span>
     <div class="castle-info" aria-hidden="true"></div>
     <div class="castle-recover">
+      ${screenshotButton}
       <button type="button" data-camera="libre">${cameras.libre}</button>
       <button type="button" data-camera="aerea">${cameras.aerea}</button>
     </div>
@@ -183,7 +184,7 @@ export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen
     }
     if(moved){
       const animate=!changed&&b.ply===old.ply+1&&b.last.length===2
-      stage.setPosition(settings.fen,0,animate?b.last:null,!b.flipped,b.losses)
+      stage.setPosition(settings.fen,0,animate?b.last:null,!b.flipped,b.losses,b.captures)
     }
     if(changed)change(camera,true)
     paint()
@@ -196,6 +197,6 @@ export function createScene({canvas,pick,drop,failure,names,quality,nativeScreen
     stage.dispose()
     panel.remove()
   }
-  return {update,dispose,enterFull(){immerse(true,'#window-button')},
+  return {update,dispose,render:stage.render,enterFull(){immerse(true,'#window-button')},
     leaveFull(){if(full)immerse(false)},focus(sq){focus=sq;paint()}}
 }

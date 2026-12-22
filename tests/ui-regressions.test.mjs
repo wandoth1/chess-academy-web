@@ -120,24 +120,31 @@ for(const view of ['3d','immersive']) test(view+' · piezas retiradas al restaur
   const hooks=registerHooks({
     resolve(specifier,ctx,next) {
       if(specifier!=='./'+(view==='3d'?'board3d':'immersive')+'.js') return next(specifier,ctx)
-      return {url:'data:text/javascript,export function createScene({canvas}){return {update(b){canvas.losses=b.losses}}}',shortCircuit:true}
+      return {url:'data:text/javascript,export function createScene({canvas}){return {update(b){canvas.losses=b.losses;canvas.captures=b.captures}}}',shortCircuit:true}
     }
   })
   try {ui.click({view});await tick()} finally {hooks.deregister()}
   const canvas=ui.get('scene')
   assert.deepEqual(canvas.losses,['wP'])
+  assert.deepEqual(canvas.captures,['bP'])
   ui.click({action:'flip'})
   assert.deepEqual(canvas.losses,['wP'])
+  assert.deepEqual(canvas.captures,['bP'])
   ui.click({ply:'3'})
   assert.deepEqual(canvas.losses,[])
+  assert.deepEqual(canvas.captures,['bP'])
   ui.click({ply:'4'})
   assert.deepEqual(canvas.losses,['wP'])
+  assert.deepEqual(canvas.captures,['bP'])
   ui.click({action:'undo'})
   assert.deepEqual(canvas.losses,[])
+  assert.deepEqual(canvas.captures,[])
   ui.click({mode:'learn'})
   assert.equal(canvas.losses,undefined)
+  assert.equal(canvas.captures,undefined)
   ui.click({mode:'puzzles'})
   assert.equal(canvas.losses,undefined)
+  assert.equal(canvas.captures,undefined)
 })
 
 test('Jugar solicita pantalla completa nativa y vuelve al tablero al salir desde el navegador',async t=>{
