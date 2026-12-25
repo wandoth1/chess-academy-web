@@ -72,7 +72,11 @@ async function setup(t,{confirm=()=>true,search}={}) {
       if(!search) throw Error('Búsqueda inesperada')
       return search(fen,config)
     }},
-    io:{download:(...args)=>files.push(args),confirm(){
+    io:{download:(...args)=>files.push(args),
+    async loadExplorer(){
+      actions.push('explorer')
+      return options=>({close:options.onClose})
+    },confirm(){
       actions.push('confirm')
       return confirm()
     }},
@@ -101,7 +105,7 @@ async function setup(t,{confirm=()=>true,search}={}) {
     assert.equal(state.rooms.current.state,'active')
     return waiting.code
   }
-  return {...app,get s(){return state},tools,register,files,profile,other,activate,actions,secrets,
+  return {...app,get s(){return state},tools,register,files,profile,other,self:client(0),activate,actions,secrets,
     moved:moved.promise,acked:acked.promise}
 }
 
@@ -233,8 +237,56 @@ test('Ni un permiso anterior ni las herramientas retenidas por una sesión reemp
   for(const [name,input] of Object.entries(inputs(version)))
     await assert.rejects(old.get(name)(input),{name:'AbortError'})
   await blocked(app,version)
+  const game=app.s.rooms.current
   app.dispatch('roomsLeave')
+  await assert.rejects(app.tools.get('chess_make_move')({version,move:'g1f3'}),/partida con un amigo/)
+  assert.deepEqual(app.actions,['tool','confirm'])
+  await app.other('/'+game.code+'/resign',{revision:game.revision})
+  await app.dispatch('roomHelp')
+  app.dispatch('roomsClose')
   await assert.rejects(app.tools.get('chess_make_move')({version,move:'g1f3'}),/desactualizada/)
   assert.deepEqual(app.actions,['tool','confirm','tool'])
   assert.deepEqual(app.s.play.history,['d4','d5'])
+})
+
+test('M-2. Tras 1.e4 e5 2.Cf3 Cc6 el cambio de sección no permite consultar 3.Ab5',options,async t=>{
+  const app=await setup(t)
+  const code=await app.activate()
+  let room=app.s.rooms.current
+  for(const [client,uci] of [[app.self,'e2e4'],[app.other,'e7e5'],[app.self,'g1f3'],[app.other,'b8c6']]) {
+    room=await client('/'+code+'/move',{revision:room.revision,uci})
+  }
+  await app.reconnect()
+  assert.equal(app.s.fen,'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3')
+  const denied=/partida con un amigo en curso/
+  for(const mode of ['learn','progress','puzzles','play']) {
+    await app.dispatch('mode',mode)
+    const {version,fen}=app.s
+    assert.equal(app.s.mode,mode)
+    assert.equal(app.s.roomHelpBlocked,true)
+    assert.match(app.s.roomHelpNotice,/Mis partidas/)
+    for(const tab of ['openings','games','guess']) await app.dispatch('explore',tab)
+    for(const [name,input] of Object.entries(inputs(version))) await assert.rejects(app.tools.get(name)(input),denied)
+    for(const explore of ['position','game','library','openings']) {
+      const input={version,explore,...(explore==='game'?{query:'morphy-opera-1858'}:{})}
+      await assert.rejects(app.tools.get('chess_get_position')(input),denied)
+    }
+    assert.throws(()=>app.bridge.mark(['b5'],version),denied)
+    assert.throws(()=>app.bridge.analyze(version),denied)
+    assert.throws(()=>app.bridge.explorerData(),denied)
+    assert.equal(app.s.fen,fen)
+    assert.deepEqual(app.actions,[])
+  }
+  app.dispatch('mode','learn')
+  await app.dispatch('roomHelp')
+  assert.equal(app.s.mode,'play')
+  assert.equal(app.s.rooms.list[0].code,code)
+  await app.dispatch('roomsResume',code)
+  assert.equal(app.s.play.history.length,4)
+  await app.dispatch('roomsResign')
+  await app.acked
+  app.dispatch('roomsLeave')
+  assert.equal(app.s.roomHelpBlocked,false)
+  const restored=await app.tools.get('chess_get_position')({})
+  assert.deepEqual(restored.history,['d4','d5'])
 })

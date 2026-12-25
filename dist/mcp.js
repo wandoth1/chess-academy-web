@@ -1,6 +1,6 @@
 import { Chess } from './vendor/chess.js';
 import { themeLabel, tr } from './language.js';
-import { traceLine, automaticEnd, endings } from './game.js';
+import { traceLine, automaticEnd, endings, standard } from './game.js';
 import { structuredAnalysis, explainMove } from './coach.js';
 import { guidedQuestion, teachingNote } from './tutor.js';
 
@@ -8,6 +8,15 @@ const uci = {type: 'string', pattern: '^[a-h][1-8][a-h][1-8][qrbn]?$'};
 const version = {type: 'string', minLength: 1, description: tr('Versión exacta devuelta por chess_get_position.', 'Exact version returned by chess_get_position.')};
 const moves = {type: 'array', minItems: 1, maxItems: 12, items: uci};
 const squares = {type: 'array', maxItems: 8, uniqueItems: true, items: {type: 'string', pattern: '^[a-h][1-8]$'}};
+const explorerFields = {
+  explore: {type:'string', enum:['library','game','openings','position'],
+    description:tr('Usa con version para consultar la biblioteca, una partida, las aperturas o material de esta posición.',
+      'Use with version to look up the library, a game, openings or material for this position.')},
+  version,
+  query: {type:'string', maxLength:80, pattern:'^[^\\u0000-\\u001f\\u007f]*$',
+    description:tr('En library, jugador, año o título. En game, id exacto. En openings, nombre o ECO. Omite en position.',
+      'For library, player, year or title. For game, exact id. For openings, name or ECO. Omit for position.')}
+};
 
 // Keep validation local, even when the browser has checked the JSON Schema.
 function matches(value, spec) {
@@ -18,15 +27,26 @@ function matches(value, spec) {
       && [...value].every(item => matches(item, spec.items));
   }
   return typeof value === 'string' && value.length >= (spec.minLength || 0)
+    && (!spec.maxLength || value.length <= spec.maxLength)
+    && (!spec.enum || spec.enum.includes(value))
     && (!spec.pattern || new RegExp(spec.pattern).test(value));
 }
 
 function assertInput(input, properties) {
-  const keys = Object.keys(properties);
+  const optional = properties === explorerFields;
+  const fields = Object.keys(input ?? {});
   if (!input || typeof input !== 'object' || Array.isArray(input)
-    || Object.keys(input).length !== keys.length
-    || !keys.every(key => Object.hasOwn(input, key) && matches(input[key], properties[key]))) {
+    || (!optional && fields.length !== Object.keys(properties).length)
+    || !fields.every(key => Object.hasOwn(properties, key) && matches(input[key], properties[key]))) {
+    if (optional) throw new Error(tr('Parámetros inválidos. Revisa explore, version y query.',
+      'Invalid parameters. Check explore, version and query.'));
     throw new Error(tr('Parámetros inválidos. Revisa los campos y usa notación UCI en minúsculas.', 'Invalid parameters. Check the fields and use lowercase UCI notation.'));
+  }
+  if (optional && fields.length && (!fields.includes('version') || !fields.includes('explore') ||
+      input.explore === 'game' && (!fields.includes('query') || !input.query.trim()) ||
+      input.explore === 'position' && fields.includes('query'))) {
+    throw new Error(tr('Usa {} para leer el tablero. Las consultas requieren explore y version, y game requiere el id en query.',
+      'Use {} to read the board. Lookups require explore and version, and game requires the id in query.'));
   }
 }
 
@@ -86,14 +106,14 @@ function studyLine(state, moves) {
   return variation(state, moves);
 }
 
-// The tour can display its own diagram while the academy retains the actual
-// game. Never read or modify that game through a tool while the tour is open.
-// Also reject a pending response if a tour opened and closed during the wait.
-function tourGuard(signal) {
+// A modal board must never redirect a command intended for the game behind
+// it. An open/close cycle during an async command also invalidates the reply.
+function dialogGuard(signal) {
   const doc = globalThis.document;
-  let revision = 0, observer;
+  let tour = 0, explorer = 0, observer;
   const changed = records => {
-    if (records.some(r => r.target.id === 'tour')) revision++;
+    if (records.some(r => r.target.id === 'tour')) tour++;
+    if (records.some(r => r.target.id === 'explorer')) explorer++;
   };
   if (doc?.documentElement && typeof globalThis.MutationObserver === 'function') {
     observer = new MutationObserver(changed);
@@ -103,20 +123,51 @@ function tourGuard(signal) {
   return started => {
     signal.throwIfAborted();
     if (observer) changed(observer.takeRecords());
-    const dialog = doc?.getElementById?.('tour');
-    const open = dialog ? dialog.open : doc?.querySelector?.('dialog#tour[open]');
-    if (open || (started !== undefined && started !== revision)) {
+    const open = id => doc?.getElementById?.(id)?.open ?? !!doc?.querySelector?.('dialog#'+id+'[open]');
+    if (open('tour') || (started && started.tour !== tour)) {
       throw new Error(tr('El recorrido interrumpe la ayuda externa. Cuando termine, vuelve a leer la posición.',
         'The tour interrupts external assistance. Read the position again once the tour ends.'));
     }
-    return revision;
+    const visible = open('explorer');
+    if (started && (started.explorer !== explorer || started.visible !== visible)) stale();
+    return {tour, explorer, visible};
   };
 }
 
+function stale() {
+  throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
+}
+
+function explorerBoard(view) {
+  const {version, fen, tab, gameId, ply} = view;
+  const status = tr('Explorador de ajedrez', 'Chess explorer');
+  const result = {version, mode:'explorer', fen:fen || null, status, tab};
+  if (!fen) return result;
+  // Only replay the displayed line. Never read the rest of a master game
+  // or infer the diagram from a game hidden behind the dialog.
+  const {san,keys,b} = traceLine({fen:view.startFen || standard}, view.moves || []);
+  if (view.moves?.length && b.fen() !== new Chess(fen).fen()) stale();
+  return {...position({...result, history:san, historyKeys:keys, goal:status, marks:[], hint:null, canMove:false}),
+    tab, gameId, ply};
+}
+
+function allowLookup(state, mode, requested) {
+  if (state.version !== requested) stale();
+  const initial = state.mode === 'play' && !state.browsing && state.history?.length === 0 && state.fen === standard;
+  if (!(state.mode === 'explorer' || state.mode === 'progress' || initial ||
+       state.mode === 'play' && state.over || ['learn','puzzles'].includes(state.mode) && state.complete === true)) {
+    throw new Error(tr('Termina la actividad o abre el Explorador desde la academia para consultar el catálogo.',
+      'Finish the activity or open the explorer in the academy to consult the catalogue.'));
+  }
+  if (mode === 'position' && !state.fen)
+    throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
+}
+
 function tutorTools(bridge, signal, onActivity) {
-  const checkTour = tourGuard(signal);
-  // A finished room or an archived copy is still private. The user must
-  // enter its separate study board before any of these six tools can run.
+  const checkDialogs = dialogGuard(signal);
+  const explorer = typeof bridge.explorerData === 'function' && typeof bridge.explorerState === 'function';
+  // Even a finished study can reconstruct an unrelated live game. Its six
+  // tools become available only when all human games have ended.
   const reviewTools = new Set(['chess_get_position','chess_try_line','chess_study_move',
     'chess_mark_squares','chess_analyze_position','chess_evaluate_line']);
   function disabled() {
@@ -125,21 +176,47 @@ function tutorTools(bridge, signal, onActivity) {
   function access(name) {
     const human = bridge.inRoom?.();
     const review = bridge.inReview?.() === true;
-    if (!human && !review) return false;
-    if (!human || !review || !reviewTools.has(name)) disabled();
+    if (!human && !review) {
+      if (bridge.roomHelpBlocked?.()) {
+        if (bridge.roomHelpNotice) throw new Error(bridge.roomHelpNotice);
+        disabled();
+      }
+      return false;
+    }
+    if (!human || !review || bridge.roomHelpBlocked?.() || !reviewTools.has(name)) disabled();
     return true;
   }
+  function overlay(started) {
+    if (started.review && (started.lookup || started.dialogs.visible)) disabled();
+    const view = bridge.explorerState?.();
+    if (view || started.dialogs.visible) {
+      if (started.review) disabled();
+      if (!view || view.guessing !== false || !['games','openings'].includes(view.tab) ||
+          typeof view.version !== 'string' || !view.version) {
+        throw new Error(tr('La ayuda se pausa mientras carga el Explorador o adivinas jugadas.',
+          'Assistance is paused while the explorer loads or you guess moves.'));
+      }
+      if (started.name !== 'chess_get_position')
+        throw new Error(tr('Con el Explorador abierto solo puedes consultar chess_get_position.',
+          'While the explorer is open only chess_get_position is available.'));
+    }
+    return view;
+  }
   function verify(started) {
-    checkTour(started.tour);
+    checkDialogs(started.dialogs);
     if (started.review !== access(started.name)) disabled();
+    const view = overlay(started);
+    if (started.overlayVersion !== view?.version) stale();
+    return view;
   }
   function current(version, started) {
-    verify(started);
+    const view = verify(started);
+    if (view) return {mode:'explorer', version:view.version, fen:view.fen || null, view};
     const state = bridge.read();
     if (started.review !== (state.mode === 'review')) disabled();
     if (started.review && (!state.fen || state.complete !== true || state.canMove !== false)) disabled();
     if (started.name !== 'chess_get_position') {
-      if (version !== state.version) throw new Error(tr('Posición desactualizada. Usa chess_get_position.', 'Position out of date. Use chess_get_position.'));
+      if (version !== state.version) stale();
       if (!state.fen || state.mode === 'progress') throw new Error(tr('Abre una posición en el tablero.', 'Open a position on the board.'));
     }
     if (!started.review) return state;
@@ -172,24 +249,52 @@ function tutorTools(bridge, signal, onActivity) {
       analysis: result.analysis, result: report
     };
   }
+  async function catalogue(input, state, started) {
+    allowLookup(state, input.explore, input.version);
+    const {mode,fen} = state;
+    let data, module;
+    try {
+      [module, data] = await Promise.all([import('./explorer-mcp.js'), bridge.explorerData()]);
+    } catch {
+      throw new Error(tr('No se pudo cargar el catálogo de ajedrez.', 'Could not load the chess catalogue.'));
+    }
+    const latest = current(input.version, started);
+    allowLookup(latest, input.explore, input.version);
+    if (mode !== latest.mode || fen !== latest.fen) stale();
+    return module.lookupCatalogue(data, latest, input);
+  }
+  function readPosition(input, state, started) {
+    if (started.lookup) return catalogue(input, state, started);
+    return state.mode === 'explorer' ? explorerBoard(state.view) : position(state);
+  }
   function tool(name, description, properties, readOnlyHint, run) {
     return {
       name, description,
-      inputSchema: {type: 'object', properties, required: Object.keys(properties), additionalProperties: false},
+      inputSchema: {type: 'object', properties, required: properties === explorerFields ? [] : Object.keys(properties), additionalProperties: false},
       annotations: {readOnlyHint, untrustedContentHint: true},
       async execute(input) {
-        const started = {name, tour:checkTour(), review:access(name)};
+        const started = {name, dialogs:checkDialogs(), review:access(name)};
         assertInput(input, properties);
+        input = {...input};
+        started.lookup = properties === explorerFields && !!input.explore;
+        started.overlayVersion = overlay(started)?.version;
+        const checking = bridge.checkRoomHelp?.();
+        if (checking) {
+          await checking;
+          verify(started);
+        }
         onActivity?.();
         try {
           const state = name === 'chess_get_progress' ? null : current(input.version, started);
           const result = await run(input, state, started);
           verify(started);
+          if (started.lookup && !started.overlayVersion)
+            allowLookup(bridge.read(), input.explore, input.version);
           if (started.review && bridge.read().version !== result.version)
             throw new Error(tr('La posición ha cambiado. Vuelve a leer el estudio.', 'The position changed. Read the study again.'));
           return result;
         } finally {
-          checkTour(started.tour);
+          checkDialogs(started.dialogs);
         }
       }
     };
@@ -197,8 +302,10 @@ function tutorTools(bridge, signal, onActivity) {
   return [
     tool('chess_get_position',
       tr('Lee las piezas, color del estudiante (color), turno (turn), objetivo, historial SAN internacional, marcas, jugadas legales UCI y versión. w son blancas y b negras. Entre jugadores solo funciona en el estudio de una partida terminada.',
-        'Read pieces, learner colour (color), side to move (turn), goal, history in international SAN, highlights, legal UCI moves and version. w means White and b means Black. For games between people, available only in the study of a completed game.'),
-      {}, true, (_, state) => position(state)),
+        'Read pieces, learner colour (color), side to move (turn), goal, history in international SAN, highlights, legal UCI moves and version. w means White and b means Black. For games between people, available only in the study of a completed game.') +
+      (explorer ? tr(' Primero usa {}. Con explore y esa version consulta partidas históricas (library, game), aperturas (openings) o continuaciones y lecciones para el diagrama visible (position). El Explorador usa su propio tablero y versión. El catálogo está cerrado en salas y al adivinar.',
+        ' Start with {}. With explore and that version, look up historical games (library, game), openings (openings) or continuations and lessons for the visible diagram (position). The explorer has its own board and version. No catalogue in rooms or when guessing moves.') : ''),
+      explorer ? explorerFields : {}, true, readPosition),
     tool('chess_get_progress',
       tr('Lee solo estadísticas de aprendizaje y repasos pendientes de este navegador.', 'Read only learning statistics and reviews due in this browser.'),
       {}, true, () => progress(bridge.progress())),

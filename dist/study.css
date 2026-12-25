@@ -6,6 +6,34 @@
 .study-actions {gap:.15rem .65rem; margin-top:.75rem}
 :is(.study-actions,.content,.block) .inline { padding:.45rem .22rem; font-size:.93rem; min-height:2.25rem }
 .study-actions .inline { margin:0 }
+.study-match {
+  border:1px solid var(--line);border-radius:.9rem;margin:.75rem 0;
+  padding:.55rem .85rem;background:color-mix(in srgb,var(--grass) 7%,transparent);
+}
+.study-match>div {display:flex;align-items:center;justify-content:space-between;gap:.45rem;font-size:.93rem}
+.study-match>div .inline {white-space:nowrap;min-height:1.75rem}
+.study-match>.inline {display:flex;line-height:1.35;text-align:left;overflow-wrap:anywhere}
+.study-match>.inline svg {flex:none}
+.study-collection {display:flex;gap:.25rem 1rem;align-items:center;flex-wrap:wrap;margin:1.3rem 0}
+.study-collection h2 {margin:0 auto 0 0;font:600 1.3rem var(--serif)}
+.study-collection .inline {min-height:2.75rem}
+.library-warning {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:.2rem .75rem;
+  width:100%;
+  margin-top:.4rem;
+  padding:.55rem .8rem;
+  background:#edf4ee;
+  color:#254a3b;
+  border-radius:.7rem;
+  font-size:.9rem;
+  line-height:1.45;
+}
+.library-warning p {flex:1 1 19rem}
+.library-warning .inline {min-height:2.75rem;margin:0;padding:.4rem .1rem}
+.gallery-mode .library-warning {background:#213e44;color:#d9ebe7}
 .block .inline {align-self:flex-start}
 .content .analysis { overflow-wrap:anywhere; margin:.75rem 0 0 }
 .puzzle-source { color:var(--grass); text-decoration:underline; text-underline-offset:.2em; padding-block:.3rem }

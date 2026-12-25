@@ -5,6 +5,7 @@ import {academy} from '../dist/academy.js'
 import {Chess} from '../dist/vendor/chess.js'
 import {lessons} from '../dist/lessons.js'
 import {roomSession} from '../dist/rooms.js'
+import {roomActivity} from '../dist/room-activity.js'
 import {registerTutor} from '../dist/mcp.js'
 import {studySession} from '../dist/review-session.js'
 
@@ -62,7 +63,7 @@ function tools(t,bridge) {
   assert.equal(registry.size,9)
   return (key,version,extra)=>registry.get('chess_'+key)({...inputs(version)[key],...extra})
 }
-async function setup(t,room=game,engine) {
+async function setup(t,room=game,engine,others=[],activity) {
   const token='c'.repeat(64),opened=Promise.withResolvers(),messages=[],requests=[],searches=[]
   install(t,'location',new URL('http://127.0.0.1:8123/'))
   install(t,'WebSocket',class {
@@ -76,11 +77,14 @@ async function setup(t,room=game,engine) {
   })
   const request=async(path,body)=>{
     requests.push({path,body})
-    return path?room:{rooms:[],pending:[room]}
+    return path?room:{rooms:others,pending:[room]}
   }
-  let state
+  let state,notify
   const app=academy({lessons,puzzles,initialMode:'play',render:next=>{state=next},
-    createRooms:change=>roomSession(request,change,{player:async()=>token}),
+    createRooms:change=>{
+      notify=()=>change(true)
+      return roomSession(request,change,{player:async()=>token,activity})
+    },
     engine:engine??{async search(fen,options) {
       const b=new Chess(fen)
       for(const move of options.moves) b.move(move)
@@ -100,7 +104,7 @@ async function setup(t,room=game,engine) {
   await blocked()
   await app.dispatch('roomsResume',room.code)
   await blocked()
-  return {app,run,blocked,study,token,messages,requests,searches,get state(){return state},opened:opened.promise}
+  return {app,run,blocked,study,notify,token,messages,requests,searches,get state(){return state},opened:opened.promise}
 }
 
 test('WebMCP estudia desde el límite de 24 medias jugadas sin alargar la variante compartida',guard,async t=>{
@@ -147,6 +151,132 @@ test('La sala finalizada sigue cerrada a las nueve herramientas hasta abrir el e
   assert.equal(s.requests.length,2)
   s.study('exit')
   await s.blocked()
+})
+
+const live={...game,code:'DEF567',state:'active',reason:null,result:'*',revision:6,
+  moves:['e2e4','e7e5','g1f3','b8c6'],updatedAt:Date.now()}
+const ended={...live,state:'finished',reason:'resign',result:'1-0',revision:7}
+
+test('Copiar una partida viva al estudio de otra no da acceso a ninguna herramienta ni al motor',guard,async t=>{
+  const activity=roomActivity()
+  const s=await setup(t,game,undefined,[live],activity)
+  assert.ok(s.app.bridge.roomHelpBlocked())
+  assert.ok(s.state.rooms.helpBlocked)
+  await s.app.dispatch('roomsAnalyze')
+  await s.app.dispatch('roomsStudy')
+  assert.ok(s.state.study.helpBlocked)
+  assert.match(s.state.study.helpNotice,/motor/)
+  assert.equal(s.state.study.mcp,false)
+  await s.blocked()
+  s.study('jump',0)
+  for(const uci of live.moves) s.study('move',uci)
+  assert.equal(s.state.study.fen,'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3')
+  await assert.rejects(s.run('evaluate_line',{moves:['f1b5']}),noHelp)
+  assert.throws(()=>s.app.bridge.analyze(s.state.version,['f1b5']),noHelp)
+  assert.throws(()=>s.app.bridge.mark(['b5'],s.state.version),noHelp)
+  for(const action of ['analyze','moments','full']) await s.study(action)
+  assert.deepEqual(s.searches,[])
+  assert.equal(s.state.study.analysis,null)
+  assert.equal(s.state.study.busy,null)
+  assert.equal(s.state.study.report,null)
+  const old=s.state.version
+  s.study('jump',2)
+  activity.observe(ended)
+  s.notify()
+  assert.equal(s.state.study.helpBlocked,false)
+  assert.equal(s.state.study.mcp,true)
+  await assert.rejects(s.run('evaluate_line',{version:old}),/desactualizada/)
+  const {version,mode}=await s.run('get_position')
+  assert.equal(mode,'review')
+  await assert.rejects(s.run('get_position',{version,explore:'position'}),noHelp)
+  assert.equal((await s.run('try_line')).san[0],'Nf3')
+  assert.equal((await s.run('study_move')).san,'Nf3')
+  assert.deepEqual((await s.run('mark_squares')).marks,['a3','h6'])
+  assert.equal((await s.run('analyze_position')).result.bestSan,'Nf3')
+  assert.equal((await s.run('evaluate_line')).result.bestSan,'Nc6')
+  for(const key of ['get_progress','make_move','request_hint']) await assert.rejects(s.run(key),noHelp)
+  assert.equal(s.requests.length,2)
+  s.study('exit')
+  await s.app.dispatch('roomsLeave')
+  assert.equal((await s.run('get_position')).mode,'play')
+})
+
+test('Otra pestaña corta el cálculo y sus marcas sin desconectar la revisión compartida',guard,async t=>{
+  let raw=null
+  const storage={getItem:()=>raw,setItem:(_,data)=>{raw=data}}
+  const activity=roomActivity({storage}),other=roomActivity({storage})
+  const started=Promise.withResolvers(),reply=Promise.withResolvers()
+  const s=await setup(t,game,{search:(_,options)=>{started.resolve(options.signal);return reply.promise}},[],activity)
+  await s.app.dispatch('roomsTogether')
+  const socket=await s.opened
+  await socket.onopen()
+  socket.receive(3,{ply:2,line:[],arrows:[],marks:['c5']})
+  await s.run('mark_squares')
+  const evaluation=s.run('evaluate_line')
+  const signal=await started.promise
+  other.observe(live)
+  await assert.rejects(s.run('get_position'),noHelp)
+  s.notify()
+  assert.ok(signal.aborted)
+  assert.equal(s.state.study.busy,null)
+  assert.deepEqual(s.state.study.privateMarks,[])
+  assert.deepEqual(s.state.study.marks,['c5'])
+  assert.ok(s.state.study.shared)
+  assert.equal(s.state.study.connection,'online')
+  s.study('arrow','b1c3')
+  const edit={ply:2,line:[],marks:['c5'],arrows:['b1c3']}
+  assert.deepEqual(s.messages[1],{type:'edit',version:3,frame:edit})
+  socket.receive(4,edit,'ack')
+  assert.deepEqual(s.state.study.arrows,['b1c3'])
+  other.observe(ended)
+  s.notify()
+  assert.ok(s.state.study.mcp)
+  reply.resolve({bestmove:'b8c6',pv:['b8c6'],depth:14,score:{type:'cp',value:22}})
+  await assert.rejects(evaluation)
+  assert.equal(s.state.study.analysis,null)
+  assert.deepEqual(s.state.study.analysisMarks,[])
+  assert.equal(s.messages.length,2)
+  assert.equal(s.requests.length,2)
+})
+
+for(const action of ['moments','full','roomsAnalyze']) test('Al reanudar, una partida iniciada fuera suspende '+action,guard,async t=>{
+  const activity=roomActivity()
+  const started=Promise.withResolvers(),reply=Promise.withResolvers()
+  const s=await setup(t,game,{search:(_,options)=>{started.resolve(options.signal);return reply.promise}},[],activity)
+  const study=action!=='roomsAnalyze'
+  if(study) await s.app.dispatch('roomsStudy')
+  const pending=study?s.study(action):s.app.dispatch(action)
+  const signal=await started.promise
+  s.app.suspend()
+  activity.observe(live)
+  await s.app.reconnect('visible')
+  assert.ok(signal.aborted)
+  assert.ok(s.state.rooms.helpBlocked)
+  if(study) {
+    assert.equal(s.state.study.busy,null)
+    assert.equal(s.state.study.mcp,false)
+    await s.blocked()
+    s.study('jump',0)
+    s.study('mark','d4')
+    assert.deepEqual(s.state.study.marks,['d4'])
+  }
+  s.app.suspend()
+  activity.observe(ended)
+  await s.app.reconnect('visible')
+  reply.resolve({bestmove:'e2e4',pv:['e2e4'],depth:14,score:{type:'cp',value:22}})
+  await pending
+  assert.equal(s.state.rooms.helpBlocked,false)
+  if(study) {
+    assert.equal(s.state.study.mcp,true)
+    assert.equal(s.state.study.report,null)
+    assert.equal(s.state.study.moments,null)
+    assert.deepEqual((await s.run('get_position')).marks,['d4'])
+  } else {
+    assert.equal(s.state.play.reviewing,false)
+    assert.equal(s.state.play.coverage,null)
+    assert.equal(s.state.challenges.length,0)
+  }
+  assert.equal(s.requests.length,2)
 })
 
 test('Ni consultas, ni marcas privadas, ni análisis se copian al diagrama compartido',guard,async t=>{

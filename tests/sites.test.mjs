@@ -55,6 +55,7 @@ test('Sites real local · Worker compilado, D1, WebSocket y navegador sin cuenta
     }
     const first=await send({code,player,revision:0,protocol:2})
     assert.equal(first.type,'room')
+    assert.equal(first.batch,1)
     return {send,first:first.room,watch:()=>send({type:'watch'})}
   }
   const tally=()=>db.prepare('SELECT sum(created) AS made,sum(started) AS begun,sum(finished) AS done FROM chess_daily').first()
@@ -91,10 +92,11 @@ test('Sites real local · Worker compilado, D1, WebSocket y navegador sin cuenta
     const {code}=await req(a,'',{color:'w'})
     const w=await socket(a,code)
     assert.equal(w.first.state,'waiting')
+    const pendingJoin=w.send('listen')
     const joined=await req(b,'/'+code+'/join',{})
     const black=await socket(b,code)
     assert.equal(black.first.color,'b')
-    assert.equal((await w.watch()).room.state,'active')
+    assert.equal((await pendingJoin).room.state,'active')
     assert.deepEqual(await w.watch(),{type:'unchanged'})
     let board=updateRoomGame(null,joined),seed=427
     for(let i=0;i<80;i++) {

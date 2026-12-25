@@ -88,7 +88,8 @@ async function run(t,kind) {
   const {sessionId}=packet
   if(sites) assert.equal(sessionId,'empty')
   else assert.match(sessionId,/^[0-9a-f]{32}$/)
-  assert.deepEqual(packet,{type:'review',sessionId,frame:frame(1),online:sites?null:false,version:0})
+  assert.deepEqual(packet,{type:'review',sessionId,frame:frame(1),online:sites?null:false,version:0,
+    ...(sites?{batch:1}:{})})
   const second=await open(b,end)
   assert.deepEqual(await second.read('review'),{...packet,online:sites?null:true})
   if(!sites) assert.equal((await first.read('presence')).online,true)
@@ -125,12 +126,13 @@ async function run(t,kind) {
     first.send('w')
     assert.equal(await first.read(),'u')
     assert.deepEqual(await row(),saved)
+    first.send('listen')
+    second.send('listen')
   }
   second.send(edit(1,frame(0)))
   const change=await second.read('ack')
   assert.equal(change.version,2)
   assert.equal(change.sessionId,ack.sessionId)
-  if(sites) first.send('w')
   assert.deepEqual(await first.read('review'),{...change,type:'review',frame:frame(0)})
   assert.deepEqual(await req(b,'/'+code),end)
   if(sites) {

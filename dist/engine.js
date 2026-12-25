@@ -137,7 +137,16 @@ export class Engine {
     worker.onerror = worker.onmessageerror = () => {
       if (worker === this.#worker) this.#drop(new Error(tr('Stockfish no se pudo iniciar.', 'Stockfish could not start.')));
     };
-    await this.#exchange(['uci'], line => line === 'uciok', 60000);
+    // The worker loads and compiles the WASM. Only its handshake tells us it
+    // is ready, regardless of whether the bytes came from storage or the network.
+    const startup = this.#exchange(['uci'], line => line === 'uciok', 60000);
+    const notify = busy => {
+      if (typeof globalThis.document?.dispatchEvent === 'function' && typeof CustomEvent === 'function')
+        document.dispatchEvent(new CustomEvent('stockfish-preparing', {detail: busy}));
+    };
+    notify(true);
+    try { await startup; }
+    finally { notify(false); }
   }
 
   #exchange(commands, accept, timeout) {

@@ -12,9 +12,11 @@
     "test:edge": "node --test tests/edge*.test.mjs",
     "prepare:offline": "node prepare-offline.mjs",
     "prepare:course": "node prepare-course.mjs",
+    "prepare:explorer": "node prepare-explorer.mjs",
+    "check:explorer": "node prepare-explorer.mjs --check",
     "check:course": "node prepare-course.mjs --check",
     "check:offline": "node prepare-offline.mjs --check",
-    "test": "node --test --test-timeout=180000 tests/*.test.mjs test-tools.mjs && npm run check:course && node test-content.mjs && npm run check:offline && npm run test:lessons",
+    "test": "node --test --test-concurrency=2 --test-timeout=180000 tests/*.test.mjs test-tools.mjs && npm run check:course && npm run check:explorer && node test-content.mjs && npm run check:offline && npm run test:lessons",
     "test:perft": "node test-perft.mjs",
     "test:lessons": "node test-lessons-engine.mjs",
     "test:deep": "node test-content.mjs --deep && node test-perft.mjs && node test-lessons-engine.mjs"

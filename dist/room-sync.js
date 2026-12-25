@@ -116,14 +116,16 @@ export function roomSync({subscribe,player,current,receive,poll,pause,onPresence
       if(sites && socket.ready!==undefined) {
         const owner=socket
         // The player who just moved can follow up with a draw offer.
-        // Check at +3s and +18s, then conserve reads during thinking time.
+        // Check at +3s and around +19s, then conserve reads during thinking time.
         while(checked<offerChecks.length && elapsed>=offerChecks[checked]) checked++
         const early=mine && !room.offer && !room.offerDeclined && checked<offerChecks.length
         const delay=early?offerChecks[checked]-elapsed:mine?30000:waitDelay(elapsed)
         after(Math.min(delay,idleLimit-elapsed),()=>{
           if(socket!==owner) return
           if(early) checked++
-          if(now()-since<idleLimit) owner.cancel?.watch?.()
+          const age=now()-since
+          if(age<idleLimit) owner.cancel?.watch?.(
+            early && checked===1?'offers':!mine && age<20000?'listen':undefined)
           if(socket===owner) follow()
         })
       }

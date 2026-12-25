@@ -114,10 +114,11 @@ export function connectReview({room,player,valid,onFrame,onStatus,onPending,now=
     timer=setTimeout(()=>{
       if(!active(channel) || pending) return
       if(now()-since>=limit) return pause()
-      channel.watch=setTimeout(()=>retry(channel),deadline)
+      const listen=channel.batch && now()-since<22000
+      channel.watch=setTimeout(()=>retry(channel),listen?31000:deadline)
       // Servers that supply a session ID support compact watch / unchanged
       // frames. Keep the original format for older local previews.
-      write(channel,identified?'w':{type:'watch'})
+      write(channel,listen?'listen':identified?'w':{type:'watch'})
     },Math.min(delay,limit-elapsed))
   }
   function receive(channel,data) {
@@ -138,6 +139,8 @@ export function connectReview({room,player,valid,onFrame,onStatus,onPending,now=
         online=msg.online
         return linked()
       }
+      // A watch reply can already be in transit when we submit an edit.
+      if(channel.batch && pending && msg==='u') return
       if((msg.type==='unchanged' || msg==='u' && identified) && channel.watch!==undefined) {
         clearTimeout(channel.watch)
         channel.watch=undefined
@@ -150,6 +153,7 @@ export function connectReview({room,player,valid,onFrame,onStatus,onPending,now=
       if(msg.version===0 && !sameFrame(frame,initial)) return refuse()
       const first=!channel.ready && !ack
       const tagged=Object.hasOwn(msg,'sessionId')
+      if(first) channel.batch=sites && tagged && msg.batch===1
       if(identified && !tagged) return refuse()
       const incoming=tagged?msg.sessionId:'legacy'
       if(typeof incoming!=='string' || (incoming!=='legacy' && !/^[0-9a-f]{32}$/.test(incoming) &&
@@ -240,6 +244,7 @@ export function connectReview({room,player,valid,onFrame,onStatus,onPending,now=
     try {frame=verifier.apply(input)} catch {return false}
     if(sameFrame(frame,confirmed)) return false
     clearTimeout(timer)
+    if(channel.batch) {clearTimeout(channel.watch);channel.watch=undefined}
     pending={version,frame}
     channel.reply=setTimeout(()=>retry(channel),deadline)
     onPending?.(true)

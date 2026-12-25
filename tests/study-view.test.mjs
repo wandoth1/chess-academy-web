@@ -45,6 +45,27 @@ test('El entrenador separa la explicación del detalle en los tres modos sin arr
   assert.doesNotMatch(previous,/analysis-detail|\+0,35|Cf3 d5/)
 })
 
+test('El entrenador respeta el bloqueo de la biblioteca y da acceso a Mis partidas',()=>{
+  const buttons={...controls,linkButton:(key,text,icon,style,disabled)=>`<button data-action="${key}"${disabled?' disabled':''}>${esc(text)}</button>`}
+  const warning={roomHelpBlocked:true,roomHelpNotice:'Revisa <la partida> en curso.'}
+  for(const mode of ['play','learn']) {
+    const html=trainerPanel({...position,mode,...warning},buttons)
+    assert.match(html,/data-action="explore" disabled/)
+    assert.match(html,/Revisa &lt;la partida&gt; en curso\.[\s\S]*data-action="roomHelp">Mis partidas/)
+    const normal=trainerPanel({...position,mode},buttons)
+    assert.match(normal,/data-action="explore">/)
+    assert.doesNotMatch(normal,/roomHelp|library-warning/)
+  }
+})
+
+test('Al preparar Stockfish el entrenador distingue el arranque del cálculo y conserva Cancelar',()=>{
+  const loading={...controls,preparing:'Preparando Stockfish…'}
+  const busy={...position,analyzing:true}
+  assert.match(trainerPanel(busy,loading),/Preparando Stockfish…[\s\S]*data-action="cancel"/)
+  assert.match(trainerPanel(busy,controls),/Analizando la posición con Stockfish…/)
+  assert.doesNotMatch(trainerPanel(position,loading),/Preparando Stockfish/)
+})
+
 test('Seleccionar, girar o mostrar avisos conserva el desplegable, pero cambia al mover, reiniciar o analizar una variante',()=>{
   const id=analysisKey(position)
   const board={...position.board,selected:'e2',flipped:true,targets:['e4']}

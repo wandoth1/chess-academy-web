@@ -38,8 +38,58 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   let filter='Todos',band='auto',count=0,lesson,puzzle,recent=[]
   let play=newMatch(profile.match??{color:'w',level:1}),preview=null
   let doingPlan=false,machine=null,study=null
+  let explorer=null,library=null,loadingLibrary=null,disposed=false
+  function explorerData() {
+    if(!loadingLibrary) loadingLibrary=import('./explorer.js').then(data=>{
+      data.indexTraining(lessons,puzzles)
+      return library=data
+    })
+    return loadingLibrary
+  }
+  function relatedStudy() {
+    if(mode!=='play'||study||inRoom()||helpBlocked()||(!play.over&&!play.coverage)||!play.moves.length) return null
+    if(!library && !loadingLibrary && io?.loadExplorer) {
+      explorerData().then(()=>{if(!disposed && mode==='play') show()}).catch(()=>{})
+    }
+    return library?.recommendTraining(play,preview,profile.records)??null
+  }
   const rooms=createRooms?.(roomChanged)
   const inRoom=()=>!!machine || !!rooms?.state.open
+  const helpBlocked=()=>!!rooms?.blocked?.()
+  const roomHelpNotice=tr(
+    'Tienes una partida con un amigo en curso. El Explorador, la evaluación de variantes y la ayuda externa están en pausa. En Mis partidas puedes actualizar la lista, terminar la partida o abandonarla.',
+    'You have a game with a friend in progress. The explorer, line evaluation and external assistance are paused. Open My games to refresh the list, finish the game or resign.')
+  const studyHelpNotice=tr(
+    'Hay otra partida con un amigo en curso. Puedes mover piezas y compartir el tablero. El motor y la ayuda externa volverán cuando terminen tus partidas con amigos.',
+    'Another game with a friend is in progress. You can move pieces and share the board. Engine analysis and external assistance will return when all games with friends end.')
+  let locked=helpBlocked()
+  const freeLines=new WeakSet()
+  function updateHelp() {
+    const next=helpBlocked()
+    if(next===locked) return false
+    locked=next
+    revision++
+    if(locked) {
+      if(job?.external) stop()
+      study?.pauseHelp()
+      for(const s of [play,machine,lesson,puzzle]) {
+        if(freeLines.delete(s)) s.analysis=s.analysisDetail=null
+      }
+      const current=explorer
+      explorer=null
+      current?.dialog?.close()
+    }
+    return true
+  }
+  function guardedCalculation(action) {
+    if(helpBlocked()) return show()
+    const waiting=rooms?.checkHelp?.()
+    if(!waiting) return action()
+    const before=version()
+    return waiting.then(()=>{
+      if(!disposed && !helpBlocked() && before===version()) return action()
+    })
+  }
   const roomTurn=()=>!machine || (rooms.state.current?.state==='active' && !rooms.state.busy &&
     !rooms.state.offline && !rooms.state.archived && !rooms.state.paused)
   function closeStudy() {
@@ -54,6 +104,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     if(machine) leaveBoard()
   }
   function roomChanged(countOnly) {
+    if(disposed) return
+    updateHelp()
     if(study && (rooms.board!==play || rooms.state.open || rooms.state.current!==play.room)) closeStudy()
     if(countOnly) return show()
     const next=rooms.board
@@ -140,6 +192,44 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       revision++
     }).catch(()=>{})
   }
+  async function explore(tab='openings') {
+    if(!io?.loadExplorer||explorer||study||inRoom()||job||restoring||active().promotion||
+        mode==='puzzles'||!['openings','games','guess'].includes(tab)) return
+    if(helpBlocked()) return show()
+    const token=explorer={position:null}
+    const assisting=mode==='play'&&!play.over&&!!play.moves.length&&!play.helped
+    const close=()=>{
+      if(explorer!==token) return
+      explorer=null
+      revision++
+      if(!disposed) show()
+    }
+    revision++
+    try {
+      const checking=rooms?.checkHelp?.()
+      if(checking) await checking
+      if(explorer!==token || helpBlocked()) return close()
+      if(assisting && !await io.confirm(tr(
+        '¿Consultar la biblioteca? Esta partida quedará registrada como asistida.',
+        'Open the library? This game will be recorded as assisted.'))) return close()
+      if(explorer!==token || helpBlocked()) return close()
+      const [open]=await Promise.all([io.loadExplorer(),explorerData()])
+      if(explorer!==token||inRoom()||study||helpBlocked()) return close()
+      token.dialog=open({
+        tab,fen:mode==='play'&&(preview||!play.over)?active().b.fen():undefined,
+        onPosition(state){if(explorer===token){token.position=state;revision++}},
+        onClose:close,
+        onLesson(id){if(!disposed){dispatch('relatedLesson',id);io.revealActivity?.()}},
+        onPuzzle(id){if(!disposed){dispatch('relatedPuzzle',id);io.revealActivity?.()}}
+      })
+      if(assisting && explorer===token) {play.helped=true;saveMatch()}
+    } catch {
+      if(explorer!==token) return
+      info(tr('La biblioteca no está disponible. Prueba a recargar la página.',
+        'The library is unavailable. Try reloading the page.'),'error')
+      close()
+    }
+  }
   function show() {
     const now=Date.now(), stats=data(now)
     const terminal=active().over || !!(active().complete && automaticEnd(active().b,active().keys))
@@ -152,10 +242,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       if(board.attempt?.marks) board.marks=board.attempt.marks
     }
     if(trainer.report) board.marks=trainer.report.squares
+    const blockedHelp=helpBlocked(),roomHelpBlocked=!inRoom() && blockedHelp
     render({
-      mode,notice,trainer,mcp:available&&!inRoom(),version:version(),fen:active().b.fen(),
+      mode,notice,trainer,mcp:available&&!inRoom()&&!roomHelpBlocked,version:version(),fen:active().b.fen(),
+      roomHelpBlocked,roomHelpNotice:roomHelpBlocked?roomHelpNotice:null,
       study:study?.state(available)??null,
-      rooms:rooms?{...rooms.state}:null,
+      rooms:rooms?{...rooms.state,helpBlocked:blockedHelp,helpNotice:blockedHelp?studyHelpNotice:null}:null,
       plan:plan(),doingPlan,training:mode==='progress'?todayTraining(profile,stats,lessons,puzzles,now,unconfirmed):null,
       stats:{...stats,saved,conflict,restoring,blocked,
         original:recovery!==undefined || store?.recovery!==undefined},
@@ -180,7 +272,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         reconstruction:puzzle.complete&&puzzle.card?puzzle.reconstruction:null,
         explanation:puzzle.explanation,comparison:puzzle.comparison,comparisonDetail:puzzle.comparisonDetail,
         alternative:!!puzzle.alternative},
-      play:{level:play.level,color:play.color,thinking:job?.kind==='reply',history:play.frames.slice(1).map(f=>f.es),
+      play:{related:relatedStudy(),level:play.level,color:play.color,thinking:job?.kind==='reply',history:play.frames.slice(1).map(f=>f.es),
         browsing:!!preview,ply:(preview??play).moves.length,material:mode==='play'?material(preview??play):null,
         evaluation:preview?null:play.evaluation,status:(preview??play).status,over:play.over,analysis:preview?null:play.analysis,analyzing:job?.kind==='analysis',
         reviewing:job?.kind==='review',progress:job?.progress,helped:play.helped,
@@ -349,7 +441,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     job=null
   }
   function finishGame(claim=false) {
-    play.coverage=play.recentCard=null
+    play.coverage=play.recentCard=play.findings=null
     const result=adjudicate(play,claim)
     if(result) {
       play.claimed=claim
@@ -361,9 +453,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
     saveMatch()
   }
-  async function run(kind,task) {
+  async function run(kind,task,external=false) {
     if(job || restoring) throw Error(tr('Espera a que termine el cálculo.','Wait for the calculation to finish.'))
-    const token=job={kind,controller:new AbortController()}
+    const token=job={kind,external,controller:new AbortController()}
     const state=active()
     const assertCurrent=()=>{
       if(job!==token || active()!==state || token.controller.signal.aborted) throw Error(tr('La posición ha cambiado.','The position has changed.'))
@@ -398,7 +490,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       revision++
     })
   }
-  function analysis(moves=[]) {
+  function analysis(moves=[],external=false) {
     const s=active()
     if(mode==='progress' || preview || job || restoring || s.promotion || (mode==='play'
       ? !s.over && s.color!==s.b.turn() : !s.complete)) throw Error(tr('Análisis no disponible hasta terminar la actividad.','Finish this activity before using analysis.'))
@@ -416,8 +508,11 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       const result=terminal||end?null:await engine.search(root,{
         level:20,ms:900,signal,gameId:s.positionId,moves:s.moves.concat(moves)})
       check()
+      if(external && helpBlocked()) throw Error(roomHelpNotice)
       const {simple,detail,score}=terminal||end?{simple:terminal?s.status:endings[end],detail:''}:
         analysisLayers(b.fen(),result,{historyKeys:keys})
+      if(moves.length) freeLines.add(s)
+      else freeLines.delete(s)
       s.analysis=(moves.length?tr('Tu variante termina con ','Your line ends with ')+sanEs(san.at(-1))+'. ':'')+simple
       s.analysisDetail=[moves.length?tr('Has probado ','You tried ')+san.map(sanEs).join(' ')+'.':'',detail].filter(Boolean).join(' ')||null
       if(!moves.length) s.evaluation=evaluation(b.turn(),score)
@@ -430,7 +525,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       // WebMCP may only relay the evidence accepted for this position and history.
       const verified=legal?{bestmove:legal.lan,depth:result.depth,score,pv:score?result.pv.slice():[legal.lan]}:null
       return {version:version(),analysis:[s.analysis,s.analysisDetail].filter(Boolean).join(' '),result:verified}
-    })
+    },external)
   }
   function compare() {
     if(mode!=='puzzles'||!puzzle.complete||!puzzle.alternative) return
@@ -443,13 +538,16 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function review() {
     if(mode!=='play'||preview||!play.moves.length || (!play.over && !canMove())) return
+    const human=!!machine
     return run('review',async(signal,check)=>{
       const items=await reviewGame(engine,{moves:play.moves.slice(),color:play.color,gameId:play.positionId,signal,
         onProgress(done,total,unclear=0){if(!signal.aborted){job.progress={done,total,unclear};show()}}})
       check()
+      if(human && helpBlocked()) throw Error(studyHelpNotice)
       const previous=puzzle.card && {played:puzzle.card.played,answer:puzzle.card.answer,kind:puzzle.card.kind}
       const total=addChallenges(profile,items)
       play.coverage=job.progress
+      play.findings=items
       play.recentCard=items.map(note=>profile.challenges.find(c=>c.fen===note.fen)).find(c=>c&&!c.solved)
       for(const c of profile.challenges) {
         const note=items.find(v=>v.fen===c.fen)
@@ -467,7 +565,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       } else if(play.coverage?.unclear) info(tr('No se pudo confirmar un reto. Algunas jugadas quedaron sin valoración.','No challenge was confirmed. Some moves could not be evaluated.'))
       else info(tr('En las jugadas revisadas el motor no encontró una mejora clara para practicar.','The engine found no clear improvement to practise in the moves it reviewed.'))
       notice.kind='review'
-    })
+    },human)
   }
   function refresh() {
     revision++
@@ -844,7 +942,14 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       'A familiar idea on a different board. Look for the pattern you practised.'))
   }
   function dispatch(action,value) {
-    if(restoring) return
+    if(restoring||disposed||explorer) return
+    if(action==='roomHelp' && rooms && !inRoom() && !study) {
+      doingPlan=false
+      enter('play')
+      notice=null
+      return rooms.action('roomsOpen')
+    }
+    if(action==='explore') return explore(value)
     if(study) {
       if(action==='study') return study.dispatch(value.action,value.value)
       if(action!=='mode') return
@@ -859,7 +964,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           play!==rooms.board || !play.over || room?.state!=='finished' || room.result==='*') return
         try {
           notice=null
-          study=studySession({room,rooms,engine,version,changed(content){if(content) revision++;show()},
+          study=studySession({room,rooms,engine,version,helpNotice:studyHelpNotice,changed(content){if(content) revision++;show()},
             exit(){closeStudy();show()}})
           revision++
           if(action==='roomsTogether') return study.connect()
@@ -877,7 +982,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           play===rooms.board && play.over && r?.state==='finished' && r.result!=='*' &&
           play.moves.length>(play.color==='w'?0:1)) {
           notice=null
-          return review()?.catch(()=>{})
+          return guardedCalculation(()=>review()?.catch(()=>{}))
         }
         return
       }
@@ -918,6 +1023,27 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           active().selected=value.from
           if(active().b.get(value.to)?.color!==active().b.turn()) click(value.to)
           else if(mode==='learn') retryLesson(value.from,value.to,false,illegalDestination(lesson.b,value.from,value.to))
+          break
+        }
+        case 'relatedLesson': {
+          const index=lessons.findIndex(item=>item.id===value)
+          if(index<0||inRoom()||helpBlocked()||job) return
+          doingPlan=false
+          enter('learn')
+          if(lesson.index!==index||lesson.complete) loadLesson(index)
+          break
+        }
+        case 'relatedPuzzle': {
+          const item=puzzles.find(item=>item.id===value)
+          if(!item||inRoom()||helpBlocked()||job) return
+          doingPlan=false
+          enter('puzzles')
+          filter='Todos';band='auto'
+          loadPuzzle(item)
+          puzzle.free=true
+          puzzle.assessment=false
+          // A puzzle studied here cannot be a new rated attempt later, even after a reload.
+          if(!profile.records[item.id]&&!profile.exploring.includes(item.id)) profile.exploring.push(item.id)
           break
         }
         case 'lesson': enter('learn');loadLesson(value);break
@@ -981,7 +1107,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         case 'resume': if(mode==='play') play.failed=false;break
         case 'undo':
           if(mode==='play'&&!preview&&!play.over&&play.moves.length>(play.color==='b'?1:0)) {
-            stop();report=undefined;undo(play);play.coverage=play.recentCard=null;play.helped=true;saveMatch()
+            stop();report=undefined;undo(play);play.coverage=play.recentCard=play.findings=null;play.helped=true;saveMatch()
           }
           break
         case 'claim':
@@ -992,8 +1118,9 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
           break
         case 'analyze': analysis().catch(()=>{});return
         case 'line':
+          if(helpBlocked()) return show()
           check(value.version)
-          analysis(value.moves.slice()).catch(()=>{});return
+          return guardedCalculation(()=>analysis(value.moves.slice(),true).catch(()=>{}))
         case 'compare': compare()?.catch(()=>{});return
         case 'reviewGame': review()?.catch(()=>{});return
         case 'cancel': if(job?.kind!=='reply') stop();break
@@ -1026,7 +1153,8 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
   }
   function check(v) {
     if(inRoom()) throw Error(tr('La ayuda está desactivada entre jugadores.','Assistance is disabled in games with friends.'))
-    if(v!==version() || mode==='progress' || restoring) throw Error(tr('La posición ha cambiado.','The position has changed.'))
+    if(helpBlocked()) throw Error(roomHelpNotice)
+    if(explorer||v!==version() || mode==='progress' || restoring) throw Error(tr('La posición ha cambiado.','The position has changed.'))
   }
   function consent(v,message,apply) {
     const finish=accepted=>{
@@ -1038,6 +1166,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     return result?.then?result.then(finish):finish(result)
   }
   const bridge={
+    roomHelpBlocked:helpBlocked,roomHelpNotice,checkRoomHelp:()=>rooms?.checkHelp?.(),
+    explorerData(){
+      if(inRoom()||helpBlocked()) throw Error(roomHelpNotice)
+      return explorerData()
+    },
+    explorerState:()=>explorer?{...(explorer.position??{guessing:true}),version:version()}:null,
     read,progress:data,inRoom,inReview:()=>!!study,
     status(value){available=value==='available';show()},
     hint(v){
@@ -1062,7 +1196,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       })
     },
     mark(squares,v){
-      if(study && v===version()) {study.mark(squares);return read()}
+      if(study && !helpBlocked() && v===version()) {study.mark(squares);return read()}
       check(v)
       if(squares.length>8||!squares.every(s=>/^[a-h][1-8]$/.test(s))) throw Error(tr('Casilla inválida.','Invalid square.'))
       if(job?.kind==='explain') stop()
@@ -1073,7 +1207,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
       return read()
     },
     analyze(v,moves=[]){
-      if(study && v===version()) {
+      if(study && !helpBlocked() && v===version()) {
         const session=study
         return session.analyze(moves).then(result=>{
           if(session!==study || result.version!==version()) throw Error(tr('La posición ha cambiado.','The position has changed.'))
@@ -1081,12 +1215,12 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
         })
       }
       check(v)
-      if(mode!=='play' || play.over) return analysis(moves)
+      if(mode!=='play' || play.over) return analysis(moves,true)
       if(!canMove() || job) throw Error(tr('Análisis no disponible.','Analysis unavailable.'))
       const line=moves.slice()
       traceLine({fen:play.b.fen(),historyKeys:play.keys},line)
       return consent(v,tr('El agente externo pide analizar ','The external assistant wants to analyse ')+(line.length?tr('una variante','a line'):tr('la posición','the position'))+
-        tr(' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',' with Stockfish. You will see a recommendation and the game will count as assisted. Analyse?'),()=>analysis(line))
+        tr(' con Stockfish. Verás una recomendación y esta partida contará como asistida. ¿Analizar?',' with Stockfish. You will see a recommendation and the game will count as assisted. Analyse?'),()=>analysis(line,true))
     }
   }
   initStudy()
@@ -1108,7 +1242,7 @@ export function academy({puzzles,lessons,profile=fresh(),store,engine,render,io,
     }
   }
   return {bridge,dispatch,show,updateTime,flush,
-    reconnect(reason){const r=rooms?.reconnect(mode==='play',reason);study?.resume();return r},
+    reconnect(reason){if(updateHelp()) show();const r=rooms?.reconnect(mode==='play',reason);study?.resume();return r},
     suspend:offline=>rooms?.suspend(offline),
-    dispose(){closeStudy();rooms?.dispose();stop()}}
+    dispose(){disposed=true;explorer?.dialog?.close();explorer=null;closeStudy();rooms?.dispose();stop()}}
 }

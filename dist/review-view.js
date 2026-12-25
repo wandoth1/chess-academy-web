@@ -418,22 +418,22 @@ export function mountReview(root,{send,icon,esc}) {
   function showAnalysis() {
     part('busy').hidden=!s.busy
     const name=s.busy==='full'?actions.full:s.busy==='moments'?actions.moments:tr('Analizando…','Analysing…')
-    text(get('.study-busy p'),s.busy?name+(s.progress?' · '+s.progress:''):'')
+    text(get('.study-busy p'),s.busy?s.preparing||name+(s.progress?' · '+s.progress:''):'')
     const progress=get('.study-busy progress'),count=/^(\d+)\s*\/\s*(\d+)$/.exec(s.progress)
-    progress.setAttribute('aria-label',name)
+    progress.setAttribute('aria-label',s.preparing||name)
     if(count&&Number(count[2])>0) {
       progress.max=Number(count[2])
       progress.value=Number(count[1])
     } else progress.removeAttribute?.('value')
-    disable(btn('analyze'),s.busy||s.terminal||s.pending)
-    const visible=s.report&&(requested==='full'||!s.moments)?'full':s.moments?'moments':null
+    disable(btn('analyze'),s.helpBlocked||s.busy||s.terminal||s.pending)
+    const visible=s.helpBlocked?null:s.report&&(requested==='full'||!s.moments)?'full':s.moments?'moments':null
     for(const action of ['moments','full']) {
-      disable(btn(action),s.busy||!s.original.length||s.pending)
+      disable(btn(action),s.helpBlocked||s.busy||!s.original.length||s.pending)
       btn(action).setAttribute('aria-pressed',String(visible===action))
     }
-    text(part('analysis'),s.analysis||'')
+    text(part('analysis'),s.helpBlocked?s.helpNotice:s.analysis||'')
     text(part('announcement'),!s.busy&&visible?actions[visible]+tr(' · Disponible',' · Ready'):'')
-    replace(part('moments'),visible==='full'?studyReport(s,esc):studyMoments(s,esc))
+    replace(part('moments'),s.helpBlocked?'':visible==='full'?studyReport(s,esc):studyMoments(s,esc))
     for(const el of notes.querySelectorAll('[data-study="moment"]')) {
       if(Number(el.dataset.index)===s.ply&&!s.line.length)el.setAttribute('aria-current','step')
       else el.removeAttribute('aria-current')
@@ -464,7 +464,7 @@ export function mountReview(root,{send,icon,esc}) {
       return `<button type="button" data-study="load" data-index="${i}" aria-pressed="${sameFrame(f,s)}">
         <bdi dir="ltr">${esc(label)}</bdi>${ink?`<small>${esc(ink)}</small>`:''}</button>`
     }).join(''))
-    part('mcp').hidden=!s.mcp
+    part('mcp').hidden=s.helpBlocked||!s.mcp
     for(const el of notes.querySelectorAll('[data-study="load"]'))disable(el,!model.writable)
     showAnalysis()
   }

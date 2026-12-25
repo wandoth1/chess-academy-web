@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {estimate} from '../sites-usage.mjs'
+import {estimate,scenarios} from '../sites-usage.mjs'
 import {roomSync} from '../dist/room-sync.js'
 
 test('El coste separa aperturas, mensajes sin tarifa confirmada y consumo compartido',()=>{
@@ -9,16 +9,39 @@ test('El coste separa aperturas, mensajes sin tarifa confirmada y consumo compar
   const report=estimate({...base,reviews:3750,otherCredits:10,cachedVisits:24000,engineLoads:2000,
     reconnects:600,offlineDownloads:50,offlineRequests:100,extraRequests:200})
   assert.deepEqual(report.breakdown,{pages:126000,games:120000,reviews:7500,
-    reconnects:600,engine:4000,offline:5000,extraRequests:200})
+    reconnects:600,engine:4000,offline:5000,extraRequests:200,
+    library:0,mcpExtras:0,roomChecks:0,revalidations:0})
   assert.equal(report.requests,263300)
   assert.equal(report.credits,89.5)
-  assert.equal(report.webSocket.estimatedMessages,22770000)
+  assert.equal(report.webSocket.estimatedMessages,5168550)
   assert.equal(report.webSocket.pricingConfirmed,false)
   assert.ok(report.plans.Pro.exceedsIfAllMessagesCount && !report.plans.Pro.exceeds)
   assert.ok(report.invitations.capacityWarning && !report.invitations.hardSpendingCap)
   assert.ok(estimate({...base,games:0,peakInvites:500}).invitations.capacityWarning)
-  for(const options of [{offlineDownloads:1},{cachedVisits:30001},{engineLoads:-1},{reviews:1.2},{reconnects:1e30}])
+  for(const options of [{offlineDownloads:1,offlineRequests:0},{cachedVisits:30001},{engineLoads:-1},
+    {reviews:1.2},{reconnects:1e30},{gameUp:500},{offlineReloads:1,cachedVisits:30000},{roomChecks:-1}])
     assert.throws(()=>estimate({...base,...options}))
+})
+
+test('Biblioteca, revalidación del motor, modo sin conexión y acceso a una plaza antigua',()=>{
+  const cost=estimate({visits:3,games:0,databaseGiB:0,cachedVisits:1,offlineReloads:1,
+    libraryLoads:1,cachedEngineLoads:1,offlineDownloads:1,roomChecks:1,mcpExtras:1})
+  assert.equal(cost.requests,17+1+2+4+2+63+1+1)
+  assert.equal(cost.webSocket.estimatedMessages,0)
+  assert.equal(cost.webSocket.creditsIfAllMessagesCount,cost.credits)
+})
+
+test('Mil jugadores con caché o con mayor actividad y límites compartidos',()=>{
+  const {central,busy}=scenarios(1000)
+  assert.equal(central.requests,37750)
+  assert.equal(central.credits,30.70)
+  assert.equal(central.webSocket.creditsIfInboundMessagesCount,61.55)
+  assert.equal(central.webSocket.creditsIfAllMessagesCount,82.46)
+  assert.equal(central.plans.Plus.reviewIfAllMessagesCount,false)
+  assert.equal(busy.plans.Plus.exceedsIfInboundMessagesCount,true)
+  assert.equal(busy.plans.Pro.exceedsIfAllMessagesCount,false)
+  assert.equal(scenarios(1000,45).central.plans.Plus.exceedsIfAllMessagesCount,true)
+  assert.throws(()=>scenarios(0))
 })
 
 // Deterministic two-tab model. The real scheduler runs on both sides.

@@ -450,6 +450,19 @@ test('La vista muestra el turno real, la columna de cada color y el paso actual 
   assert.equal(app.bridge.read().turn,'w')
 })
 
+test('El laboratorio admite mover a mano, pero no evaluar mientras hay una partida con un amigo',t=>{
+  const get=page(t)
+  install(t,{Option:class {constructor(text,value){this.text=text;this.value=value}}})
+  const b=new Chess()
+  laboratory({querySelector:get},{fen:b.fen(),version:1,board:{flipped:false},historyKeys:[key(b)],
+    roomHelpBlocked:true},{evaluate:()=>assert.fail('No debe enviar la línea')})
+  get('select').value='e2e4'
+  get('form').onsubmit({preventDefault(){},stopPropagation(){}})
+  assert.match(get('.lab-line').textContent,/e4/)
+  assert.equal(get('.evaluate').disabled,true)
+  get('.evaluate').onclick()
+})
+
 test('Deshacer en el laboratorio retira la quinta aparición de la posición, sin alterar la partida',t=>{
   const get=page(t)
   install(t,{Option:class {constructor(text,value){this.text=text;this.value=value}}})
@@ -493,7 +506,7 @@ async function boot(t) {
   })
   await withImports('app.js?'+encodeURIComponent(t.name),{
     './academy.js':'export const academy=globalThis.createAcademy, watchVisibility=globalThis.watchVisibility',
-    './view.js':'export const render=globalThis.recordState, preferences=()=>({}), applyPreferences=()=>{}',
+    './view.js':'export const render=globalThis.recordState, preferences=()=>({}), applyPreferences=()=>{}, revealActivity=()=>{}',
     './profile.js':'export const fresh=()=>({}), connect=async()=>({read:async()=>undefined}), decode=()=>{}'
   })
   await tick()

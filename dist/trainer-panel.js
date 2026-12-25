@@ -1,5 +1,5 @@
 import {advancedAnalysis,advancedComparison,lessonPractice,nextPuzzleText,puzzleNote,puzzleTask,
-  reviewOutcome,seriesText,workshopTitle} from './study-view.js'
+  relatedStudy,reviewOutcome,seriesText,workshopTitle} from './study-view.js'
 import {tr} from './language.js'
 
 // Render only the position the student is looking at. The controller decides
@@ -52,12 +52,19 @@ function progress(s) {
   return ''
 }
 
-export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
+export function libraryWarning(s,{esc,linkButton}) {
+  if(!s.roomHelpBlocked)return ''
+  return `<div class="library-warning"><p role="status">${esc(s.roomHelpNotice)}</p>
+    ${linkButton('roomHelp',tr('Mis partidas','My games'),'friends','inline')}</div>`
+}
+
+export function trainerPanel(s,{icon,esc,uiButton,linkButton,preparing}) {
   const t=s.trainer, p=s.play
   const playing=s.mode==='play', learning=s.mode==='learn'
   const task=learning?s.lesson:s.puzzle
   const {title,caption,goal,last}=position(s)
-  const working=progress(s)
+  const taskStatus=progress(s)
+  const working=taskStatus&&(preparing||taskStatus)
   const review=working?null:reviewOutcome(s,{esc,icon})
   const comparison=!working&&s.mode==='puzzles'&&task.complete&&task.comparison
   const actions=[]
@@ -109,6 +116,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
   }
   if(!working) {
     if(learning) dialog('library',tr('Temario','Lessons'),'list')
+    if(playing||learning) action('explore',tr('Aperturas y maestros','Openings and masters'),'learn',!!s.roomHelpBlocked)
     if(s.challenges.length) dialog('challenges',tr('Mis retos','My challenges'),'target')
     if(!report&&s.analysis) report={title:tr('Análisis de Stockfish','Stockfish analysis'),text:s.analysis,position:true}
   }
@@ -124,6 +132,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       <h1 id="trainer-title">${esc(title)}</h1>
       <p class="trainer-caption">${esc(caption)}</p>
       ${review?.html||''}
+      ${playing&&!working?relatedStudy(s,{icon,esc}):''}
       ${goal?'<p class="trainer-goal">'+esc(goal)+'</p>':''}
       ${navigation}
       ${working?`<p class="trainer-working" role="status"><i class="spinner" aria-hidden="true"></i>${esc(working)}</p>`:''}
@@ -135,6 +144,7 @@ export function trainerPanel(s,{icon,esc,uiButton,linkButton}) {
       ${feedback?`<p class="notice ${tone}">${icon(tone==='success'?'check':'info')}<span>${esc(notice.text)}</span></p>`:''}
       ${note?`<small id="trainer-note" class="trainer-note${!learning&&!playing&&task.rated?' rated':''}">${esc(note)}</small>`:''}
       ${actions.length?'<div class="trainer-actions">'+actions.join('')+'</div>':''}
+      ${!working&&(playing||learning)?libraryWarning(s,{esc,linkButton}):''}
       <a class="credits" href="./credits.html?lang=${tr('es','en')}" target="_blank" rel="noopener">${tr('Créditos y licencias','Credits and licences')}</a>
     </div>
   </div>`

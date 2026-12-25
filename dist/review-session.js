@@ -11,7 +11,7 @@ const writable=new Set(['waiting','online','linked','conflict','reset'])
 
 // The only writes leaving this controller are explicit edits to a diagram.
 // A finished game, a review board and private coach overlays have separate lives.
-export function studySession({room,rooms,engine,changed,exit,version}) {
+export function studySession({room,rooms,engine,changed,exit,version,helpNotice}) {
   const board=createReviewBoard(room)
   let shared=false,connection='local',pending=false,channel=null,epoch=0,disposed=false
   let flipped=room.color==='b',privateMarks=[],analysisMarks=[],analysis=null
@@ -29,6 +29,21 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
     analysisMarks=[]
     analysis=null
     error=null
+  }
+  // A separate human game started. Leave the local/shared diagram and
+  // its connection intact, but discard all private assistance and reports.
+  function pauseHelp() {
+    cancel()
+    privateMarks=[]
+    analysisMarks=[]
+    analysis=null
+    moments=report=null
+  }
+  function requireHelp() {
+    if(rooms.blocked?.()) {
+      pauseHelp()
+      throw Error(helpNotice || unavailable())
+    }
   }
   function detach() {
     epoch++
@@ -69,12 +84,16 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
     emit(true)
   }
   function state(mcp) {
+    const helpBlocked=!!rooms.blocked?.()
+    if(helpBlocked && (task||analysis||moments||report||privateMarks.length||analysisMarks.length)) pauseHelp()
     return {...board.position(),color:room.color,result:room.result,flipped,shared,connection,pending,
       privateMarks:privateMarks.slice(),analysisMarks:analysisMarks.slice(),analysis,error,
-      progress,busy:task?.kind??null,moments,report,favorites:board.favorites(),mcp,
+      progress,busy:task?.kind??null,moments,report,favorites:board.favorites(),mcp:mcp&&!helpBlocked,
+      helpBlocked,helpNotice:helpBlocked?helpNotice:null,
       recovery:copy.read(shared,connection),storageWarning:copy.warning()}
   }
   function read(version) {
+    requireHelp()
     const {fen,turn,history,historyKeys,marks,terminal}=board.position()
     const goal=tr('Revisar una partida terminada','Review a finished game')
     return {version,mode:'review',complete:true,canMove:false,browsing:false,goal,fen,turn,history,
@@ -82,6 +101,7 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
       marks:[...new Set([...marks,...privateMarks,...analysisMarks])]}
   }
   function mark(squares) {
+    requireHelp()
     if(!Array.isArray(squares)||squares.length>8||squares.some(s=>typeof s!=='string'||!/^[a-h][1-8]$/.test(s)))
       throw Error(tr('Casilla inválida.','Invalid square.'))
     if(task?.kind==='analysis') cancel()
@@ -90,12 +110,17 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
   }
   async function run(kind,moves=[]) {
     if(disposed||pending||task) throw Error(tr('Análisis no disponible.','Analysis unavailable.'))
+    requireHelp()
     const op=new AbortController()
     task=op
     op.kind=kind
     error=null
     emit()
     try {
+      const checking=rooms.checkHelp?.()
+      if(checking) await checking
+      if(task!==op) throw stale()
+      requireHelp()
       if(kind==='moments'||kind==='full') {
         const analyze=kind==='moments'?reviewMoments:reviewFull
         const list=await analyze(engine,board.game,op.signal,(done,total)=>{
@@ -104,11 +129,13 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
           emit()
         })
         if(task!==op) throw stale()
+        requireHelp()
         if(kind==='full') report=list
         else moments=list
       } else {
         const data=await reviewAnalysis(engine,board.position(),moves.slice(),op.signal)
         if(task!==op) throw stale()
+        requireHelp()
         analysis=data.analysis
         analysisMarks=data.marks
         task=null
@@ -193,7 +220,7 @@ export function studySession({room,rooms,engine,changed,exit,version}) {
       emit()
     }
   }
-  return {state,read,mark,dispatch,connect,analyze:moves=>run('analysis',moves),
+  return {state,read,mark,dispatch,connect,pauseHelp,analyze:moves=>run('analysis',moves),
     resume(){channel?.refresh()},
     dispose(){disposed=true;copy.close();detach();cancel()}}
 }

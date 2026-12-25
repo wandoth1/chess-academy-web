@@ -291,6 +291,23 @@ test('La copia local solo se vuelve a compartir por elección explícita y con l
   assert.deepEqual(sent,[['restore',recovery],['recover',recovery],['dismissRecovery',recovery]])
 })
 
+test('Otra partida activa permite estudiar juntos sin sugerencias del motor ni WebMCP',t=>{
+  const {render,button,get,click,sent}=controller(t)
+  const active={helpBlocked:true,helpNotice:'Partida en curso',mcp:true,analysis:'Cf3'}
+  render(active)
+  for(const name of ['analyze','moments','full']) {
+    assert.equal(button(name).getAttribute('aria-disabled'),'true')
+    click(name)
+  }
+  assert.equal(get('.study-analysis').textContent,active.helpNotice)
+  assert.equal(get('.study-mcp').hidden,true)
+  click('share')
+  assert.deepEqual(sent,[['share']])
+  render({helpBlocked:false,mcp:true})
+  assert.equal(get('.study-mcp').hidden,false)
+  assert.equal(button('full').getAttribute('aria-disabled'),'false')
+})
+
 test('Análisis completo voluntario con progreso, cancelación y acceso directo a la posición previa',t=>{
   const {render,get,click,sent}=controller(t)
   render({})

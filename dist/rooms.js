@@ -5,6 +5,7 @@ import {roomLibrary} from './room-library.js'
 import {roomSync} from './room-sync.js'
 import {subscribe} from './room-events.js'
 import {connectReview} from './review-sync.js'
+import {activityKey,roomActivity} from './room-activity.js'
 
 const storageKey='chess-academy.room-player.v1'
 const validCode=/^[A-HJ-NP-Z2-9]{6}$/
@@ -35,6 +36,7 @@ function identity() {
   if(value===null) {
     const bytes=crypto.getRandomValues(new Uint8Array(32))
     value=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+    storage.removeItem?.(activityKey)
     storage.setItem(storageKey,value)
     value=storage.getItem(storageKey)
   }
@@ -101,6 +103,7 @@ export function browserSession(changed,{invite,download,beforeReload}={}) {
       if(localStorage.getItem(storageKey)!==restored) throw problem('storage')
       bookmark.write(null)
       try {
+        localStorage.removeItem(activityKey)
         localStorage.removeItem('chess-academy.room-names.v2')
         sessionStorage.removeItem('chess-academy.room-names.v1')
       } catch {}
@@ -109,7 +112,12 @@ export function browserSession(changed,{invite,download,beforeReload}={}) {
       location.reload()
     })
   }
-  const session=roomSession(api,changed,{player:seat,subscribe,valid,bookmark,transfer,invite,library:gameLibrary(seat,valid)})
+  let storage
+  try {if(typeof localStorage.removeItem==='function') storage=localStorage} catch {}
+  const activity=roomActivity({storage,hasSeat(){
+    try {return keyPattern.test(storage?.getItem(storageKey)) && valid()} catch {return false}
+  }})
+  const session=roomSession(api,changed,{player:seat,subscribe,valid,bookmark,transfer,invite,activity,library:gameLibrary(seat,valid)})
   // Separate recovery copies by seat without exposing the access key
   // to the study board, invitations, training exports or WebMCP.
   session.reviewValid=valid
@@ -120,7 +128,10 @@ export function browserSession(changed,{invite,download,beforeReload}={}) {
     if(!valid()) throw problem('changed')
     return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
   }
-  const check=e=>{if(e.key===storageKey || e.key===null) valid()}
+  const check=e=>{
+    if(e.key===storageKey || e.key===null) valid()
+    if(e.key===activityKey && !revoked) changed(true)
+  }
   globalThis.addEventListener?.('storage',check)
   if(globalThis.document?.hidden) session.suspend()
   session.dispose=()=>{
@@ -201,9 +212,19 @@ function message(code) {
 
 const live=room=>room && (room.state==='waiting'||room.state==='active')
 
+function listing(data) {
+  if(!Array.isArray(data.rooms)) throw problem('response')
+  const rooms=data.rooms.map(publicRoom)
+  const results=(data.pending??[]).map(publicRoom)
+  if(rooms.some(r=>!live(r)||!validCode.test(r.code)) ||
+     results.some(r=>r.state!=='finished'||!validCode.test(r.code))) throw problem('response')
+  return {rooms,results}
+}
+
 // Exactly one HTTP operation and one optional subscription own the current
 // screen. A socket notification can beat the response to our own POST.
-export function roomSession(request,changed,{player,subscribe,library,bookmark,now,valid=()=>true,transfer,invite}={}) {
+export function roomSession(request,changed,{player,subscribe,library,bookmark,now,valid=()=>true,transfer,invite,
+  activity=roomActivity()}={}) {
   const state={open:false,list:[],current:null,busy:false,offline:false,error:null,loaded:false,
     paused:false,pending:[],archive:[],archived:false,storageError:false,skipped:0,
     presence:null,invite:null,notice:null,reconnecting:false,manual:false,resignWarning:null,
@@ -215,7 +236,34 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     return state.list.find(room=>room.code===code)??state.pending.find(room=>room.code===code)??null
   }
   let board=null,pending,queued,deferred,failures=0,suspended=false,pauseReason,reviewing
+  let checking
   const copies=roomLibrary({library,state,request,valid,redraw:()=>changed(true)})
+  function checkHelp() {
+    if(checking) return checking.promise
+    if(!activity.needsCheck() || !valid()) return
+    const ticket=checking={controller:new AbortController()}
+    const before=activity.cursor()
+    const timeout=setTimeout(()=>ticket.controller.abort(),8000)
+    ticket.promise=(async()=>{
+      try {
+        const data=await request('',undefined,ticket.controller.signal)
+        if(checking!==ticket || !valid()) return
+        const {rooms,results}=listing(data)
+        activity.listed(rooms,results,before)
+      } catch {
+        // Retain every known active seat offline. A mere invitation must
+        // not lock the academy when its owner cannot contact the server.
+        activity.checked()
+      } finally {
+        clearTimeout(timeout)
+        if(checking===ticket) {
+          checking=null
+          if(activity.blocked()) changed(true)
+        }
+      }
+    })()
+    return ticket.promise
+  }
   const observing=()=>!suspended && !state.open && !state.archived && live(state.current)
   const sync=roomSync({subscribe,player,now,receive,current:()=>observing()?state.current:null,
     onWaiting:()=>{
@@ -263,6 +311,9 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     return reviewing
   }
   function detach() {
+    checking?.controller.abort()
+    checking=null
+    activity.detached()
     closeReview()
     stop()
     sync.stop()
@@ -303,6 +354,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
     state.list=state.list.filter(r=>r.code!==room.code)
     if(live(room)) state.list.unshift(room)
+    activity.observe(room)
     void copies.save(room)
     return true
   }
@@ -335,6 +387,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       changed()
     }
     const resign=kind==='change' && path.endsWith('/resign')
+    if(kind==='select' && path.endsWith('/join')) activity.uncertain()
+    const before=activity.cursor()
     let redraw=!quiet,soon=false
     try {
       // Only dispatch over HTTP if the channel did not take ownership.
@@ -343,11 +397,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       const data=await (sent??request(path,body,ticket.signal))
       if(ticket!==pending || !valid()) return
       if(kind==='list') {
-        if(!Array.isArray(data.rooms)) throw problem('response')
-        const rooms=data.rooms.map(publicRoom)
-        const results=(data.pending??[]).map(publicRoom)
-        if(rooms.some(r=>!live(r)||!validCode.test(r.code)) ||
-            results.some(r=>r.state!=='finished'||!validCode.test(r.code))) throw problem('response')
+        const {rooms,results}=listing(data)
+        activity.listed(rooms,results,before)
         state.list=rooms
         state.pending=results
         state.skipped=Number.isSafeInteger(data.skipped) && data.skipped>0?data.skipped:0
@@ -366,6 +417,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     } catch(error) {
       if(ticket!==pending) return
       const code=error?.code
+      if(['not_found','forbidden','expired','finished','cancelled'].includes(code))
+        activity.removed(path.split('/')[1],before)
       // The daily cap applies to creating invitations only. Existing seats
       // and the join flow remain available without a refresh.
       const dailyCap=(code==='quota' || code==='create_limit') && kind==='select' && path===''
@@ -523,6 +576,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
     if(name==='roomsClose') {
       if(!state.open) return
+      if(!state.current) activity.detached()
       if(deferred) bookmark.write(null)
       stop()
       state.open=false
@@ -595,6 +649,14 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     if(name==='move') return send('change','/'+code+'/move',{revision,uci:value})
     if(name==='claim' && board.claimable) return send('change','/'+code+'/claim',{revision})
   }
+  async function prime() {
+    await copies.load()
+    if(!valid()) return
+    const before=activity.blocked()
+    activity.legacy(state.archive)
+    if(before!==activity.blocked()) changed(true)
+  }
   return {state,action,detach,dispose:detach,revoke,refresh,reconnect,suspend,restore,review,
-    forget:()=>bookmark?.write(null),get board(){return board},prime:copies.load}
+    blocked:activity.blocked,checkHelp,
+    forget:()=>bookmark?.write(null),get board(){return board},prime}
 }

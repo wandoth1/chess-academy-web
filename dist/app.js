@@ -1,4 +1,4 @@
-import {render,preferences,applyPreferences} from './view.js'
+import {render,preferences,applyPreferences,revealActivity} from './view.js'
 import {lessons} from './lessons.js'
 import {academy,watchVisibility} from './academy.js'
 import {Engine} from './engine.js'
@@ -22,6 +22,8 @@ function changeLanguage(code,mode) {
 let deciding=false
 const io={
   download,
+  loadExplorer:async()=> (await import('./explorer-view.js')).openExplorer,
+  revealActivity,
   preferences:()=>({...preferences(),language}),
   applyPreferences(values) {
     applyPreferences(values)

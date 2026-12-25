@@ -1,0 +1,398 @@
+// Full historical scores, reconstructed as UCI from the initial position.
+// See docs/sources-master-games.md for provenance. No imported annotations.
+// Moment ply counts the half-moves BEFORE the historical move. Text pairs are [es, en].
+const line = (...rows) => rows.join(' ').split(' ')
+
+export const masterGames = [
+  {
+    id: "morphy-opera-1858", white: "Paul Morphy", black: "Karl II von Braunschweig & Comte Isouard",
+    year: 1858, event: "Paris · Opéra", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/Opera_Game",
+    title: ["La partida de la Ópera","The Opera Game"],
+    intro: ["En París dos rivales consultaban las jugadas negras. Observa cómo Morphy reúne a sus piezas frente al rey negro, que sigue en el centro.","In Paris two opponents consulted over Black’s moves. See how Morphy gathers his forces around the black king, still in the centre."],
+    moves: line(
+      "e2e4 e7e5 g1f3 d7d6 d2d4 c8g4 d4e5 g4f3 d1f3 d6e5 f1c4 g8f6 f3b3 d8e7 b1c3",
+      "c7c6 c1g5 b7b5 c3b5 c6b5 c4b5 b8d7 e1c1 a8d8 d1d7 d8d7 h1d1 e7e6 b5d7 f6d7",
+      "b3b8 d7b8 d1d8"),
+    moments: [
+      {ply: 12,
+        question: ["El alfil apunta a f7. ¿Cómo apoyarlo y atacar un peón en la otra ala?","Your bishop eyes f7. How can you support it and attack a pawn on the other wing?"],
+        note: ["Desde b3 la dama apoya al alfil de c4 y ataca b7. El propio alfil ocupa la diagonal hacia f7.","From b3 the queen backs the bishop on c4 and attacks b7. The bishop itself occupies the diagonal towards f7."]},
+      {ply: 22,
+        question: ["¿Qué jugada aparta al rey y ataca con una torre al caballo clavado?","Which move gets the king out of the way and attacks the pinned knight with a rook?"],
+        note: ["El enroque largo lleva el rey a c1 y la torre a d1. El alfil de b5 clava el caballo de d7 contra el rey.","Queenside castling puts the king on c1 and the rook on d1. The bishop on b5 pins the knight on d7 to its king."]},
+      {ply: 30,
+        question: ["¿Qué jaque puede desviar al caballo que tapa la columna d?","Which check can lure away the knight blocking the d-file?"],
+        note: ["La dama se ofrece en b8. Cuando el caballo la captura, deja d7 libre para la torre.","The queen offers herself on b8. When the knight takes her, it clears d7 for the rook."]},
+      {ply: 32,
+        question: ["¿Qué jaque aprovecha la diagonal del último alfil blanco para dar mate?","Which check uses the diagonal of White’s remaining bishop to deliver mate?"],
+        note: ["La torre da mate en d8. El alfil de g5 la protege a través de f6 y e7.","The rook gives mate on d8. The bishop on g5 protects it through f6 and e7."]}
+    ]
+  },
+  {
+    id: "lasker-bauer-1889", white: "Emanuel Lasker", black: "Johann Bauer",
+    year: 1889, event: "Amsterdam · 1", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/Lasker_versus_Bauer,_Amsterdam,_1889",
+    title: ["Los dos alfiles de Lasker","Lasker’s two bishops"],
+    intro: ["Los dos alfiles blancos miran hacia el enroque. Sigue la ruta que tomará la torre para llegar al ataque.","Both white bishops point towards the castled king. Follow the rook’s route into the attack."],
+    moves: line(
+      "f2f4 d7d5 e2e3 g8f6 b2b3 e7e6 c1b2 f8e7 f1d3 b7b6 b1c3 c8b7 g1f3 b8d7 e1g1",
+      "e8g8 c3e2 c7c5 e2g3 d8c7 f3e5 d7e5 b2e5 c7c6 d1e2 a7a6 g3h5 f6h5 d3h7 g8h7",
+      "e2h5 h7g8 e5g7 g8g7 h5g4 g7h7 f1f3 e6e5 f3h3 c6h6 h3h6 h7h6 g4d7 e7f6 d7b7",
+      "h6g7 a1f1 a8b8 b7d7 f8d8 d7g4 g7f8 f4e5 f6g7 e5e6 b8b7 g4g6 f7f6 f1f6 g7f6",
+      "g6f6 f8e8 f6h8 e8e7 h8g7 e7e6 g7b7 d8d6 b7a6 d5d4 e3d4 c5d4 h2h4 d4d3 a6d3"),
+    moments: [
+      {ply: 28,
+        question: ["Un caballo negro acaba de capturar en h5. ¿Qué jaque invita al rey a salir de su enroque antes de capturar ese caballo?","A black knight has just captured on h5. Which check tempts the king out of its shelter before you take that knight?"],
+        note: ["El jaque en h7 atrae al rey. Tras la captura, la dama toma el caballo en h5 con otro jaque.","The check on h7 draws out the king. After the capture, the queen takes the knight on h5 with another check."]},
+      {ply: 32,
+        question: ["¿Qué otra captura elimina un peón del enroque y refuerza el control blanco de h8?","Which further capture removes a pawn in front of the castled king and reinforces White’s control of h8?"],
+        note: ["El alfil toma en g7 y protege h8. El rey captura ese alfil y la columna g queda libre para el siguiente jaque de dama.","The bishop takes on g7 and guards h8. The king captures that bishop, clearing the g-file for the next queen check."]},
+      {ply: 36,
+        question: ["¿Qué maniobra prepara la entrada de una torre por la columna h?","What manoeuvre prepares to bring a rook onto the h-file?"],
+        note: ["La torre sube a f3. Tras el avance negro a e5, cruza a h3 con jaque.","The rook rises to f3. After Black advances to e5, it crosses to h3 with check."]},
+      {ply: 42,
+        question: ["La dama negra ha desaparecido. ¿Cómo atacar a la vez los dos alfiles negros?","Black’s queen is gone. How can you attack both black bishops at once?"],
+        note: ["La dama se coloca en d7 entre los alfiles de b7 y e7. Cuando uno se mueve, Lasker captura el otro.","The queen lands on d7 between the bishops on b7 and e7. When one moves, Lasker captures the other."]}
+    ]
+  },
+  {
+    id: "rotlewi-rubinstein-1907", white: "Gersz Rotlewi", black: "Akiba Rubinstein",
+    year: 1907, event: "Łódź", result: "0-1",
+    source: "https://en.wikipedia.org/wiki/Rotlewi_versus_Rubinstein",
+    title: ["La dama bajo ataque","A queen under attack"],
+    intro: ["Con negras, busca qué casillas deja libres cada captura blanca cerca del enroque. Dos torres se turnan para aprovecharlas.","As Black, look for squares vacated by White’s captures near the castled king. Two rooks take turns exploiting them."],
+    moves: line(
+      "d2d4 d7d5 g1f3 e7e6 e2e3 c7c5 c2c4 b8c6 b1c3 g8f6 d4c5 f8c5 a2a3 a7a6 b2b4",
+      "c5d6 c1b2 e8g8 d1d2 d8e7 f1d3 d5c4 d3c4 b7b5 c4d3 f8d8 d2e2 c8b7 e1g1 c6e5",
+      "f3e5 d6e5 f2f4 e5c7 e3e4 a8c8 e4e5 c7b6 g1h1 f6g4 d3e4 e7h4 g2g3 c8c3 g3h4",
+      "d8d2 e2d2 b7e4 d2g2 c3h3"),
+    moments: [
+      {ply: 43,
+        question: ["Tu dama está atacada. ¿Cómo eliminar el caballo que protege al alfil de e4?","Your queen is attacked. How can you remove the knight defending the bishop on e4?"],
+        note: ["La torre captura en c3. Las blancas toman la dama con el peón de g3 y despejan la tercera fila hacia h3.","The rook takes on c3. White captures the queen with the pawn from g3, opening the third rank towards h3."]},
+      {ply: 45,
+        question: ["La dama blanca aún defiende e4. ¿Cómo atraerla a otra casilla con una torre?","White’s queen still guards e4. How can a rook lure her to another square?"],
+        note: ["La segunda torre ataca a la dama desde d2. Al capturarla, la dama deja e4 y el alfil negro entra allí con jaque.","The second rook attacks the queen from d2. Taking it draws the queen away from e4, where the black bishop lands with check."]},
+      {ply: 49,
+        question: ["El alfil de e4 clava la dama. ¿Cómo preparar una captura en h2 con la torre que queda?","The bishop on e4 pins the queen. How can the remaining rook prepare a capture on h2?"],
+        note: ["Desde h3 la torre ataca h2 con el apoyo del caballo de g4. La partida acabó aquí, antes del mate.","From h3 the rook targets h2 with support from the knight on g4. The game ended here, before mate."]}
+    ]
+  },
+  {
+    id: "capablanca-marshall-1918", white: "José Raúl Capablanca", black: "Frank Marshall",
+    year: 1918, event: "New York", result: "1-0",
+    source: "https://www.chessbox.in/chessgame/capablanca-jose-raul-marshall-frank-james-19/",
+    title: ["Una ruta para el rey","An escape route for the king"],
+    intro: ["Marshall concentra sus piezas en el flanco de rey. Encuentra el camino de Capablanca hacia el otro lado del tablero.","Marshall masses his pieces on the kingside. Find Capablanca’s route to the other side of the board."],
+    moves: line(
+      "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 e8g8 c2c3",
+      "d7d5 e4d5 f6d5 f3e5 c6e5 e1e5 d5f6 e5e1 e7d6 h2h3 f6g4 d1f3 d8h4 d2d4 g4f2",
+      "e1e2 c8g4 h3g4 d6h2 g1f1 h2g3 e2f2 h4h1 f1e2 g3f2 c1d2 f2h4 f3h3 a8e8 e2d3",
+      "h1f1 d3c2 h4f2 h3f3 f1g1 b3d5 c7c5 d4c5 f2c5 b2b4 c5d6 a2a4 a6a5 a4b5 a5b4",
+      "a1a6 b4c3 b1c3 d6b4 b5b6 b4c3 d2c3 h7h6 b6b7 e8e3 d5f7"),
+    moments: [
+      {ply: 28,
+        question: ["Las negras apuntan a h2. ¿Cómo abrir la diagonal del alfil de dama y controlar e5 con un peón?","Black is targeting h2. How can you open the queen’s bishop diagonal and control e5 with a pawn?"],
+        note: ["El avance a d4 libera d2. El alfil de c1 podrá salir y el peón de c3 apoya el centro.","The push to d4 clears d2. The bishop on c1 can come out and the c3-pawn supports the centre."]},
+      {ply: 46,
+        question: ["La dama da jaque desde f1. ¿Dónde puede refugiarse el rey entre sus peones del flanco de dama?","The queen gives check from f1. Where can the king shelter among its queenside pawns?"],
+        note: ["El rey entra en c2, junto a sus peones de b2 y c3. La diagonal de la dama pasa por d3 y c4.","The king reaches c2, next to its pawns on b2 and c3. The queen’s diagonal runs through d3 and c4."]},
+      {ply: 60,
+        question: ["¿Qué incursión de torre ataca al alfil negro por la sexta fila?","Which rook invasion attacks Black’s bishop along the sixth rank?"],
+        note: ["La torre sube a a6 por una columna sin peones y ataca al alfil de d6. El peón de b5 protege a la torre.","The rook climbs to a6 on a pawn-free file and attacks the bishop on d6. The pawn on b5 guards the rook."]},
+      {ply: 70,
+        question: ["Tu peón de b7 está a un paso de coronar. ¿Qué captura de alfil obliga primero a responder a un jaque?","Your b7-pawn is one step from promotion. Which bishop capture makes Black deal with a check first?"],
+        note: ["El alfil toma en f7 con jaque, respaldado por la dama de f3. La partida terminó aquí con el peón aún en b7.","The bishop captures on f7 with check, backed by the queen on f3. The game ended here with the pawn still on b7."]}
+    ]
+  },
+  {
+    id: "byrne-fischer-1956", white: "Donald Byrne", black: "Bobby Fischer",
+    year: 1956, event: "New York · Rosenwald", result: "0-1",
+    source: "https://en.wikipedia.org/wiki/Game_of_the_Century_(chess)",
+    title: ["Fischer y el molino de jaques","Fischer’s windmill of checks"],
+    intro: ["Fischer llevaba las negras. Sigue a sus caballos y distingue los jaques que dan ellos de los que descubren al saltar.","Fischer played Black. Follow his knights and distinguish their own checks from checks they uncover as they leap."],
+    moves: line(
+      "g1f3 g8f6 c2c4 g7g6 b1c3 f8g7 d2d4 e8g8 c1f4 d7d5 d1b3 d5c4 b3c4 c7c6 e2e4",
+      "b8d7 a1d1 d7b6 c4c5 c8g4 f4g5 b6a4 c5a3 a4c3 b2c3 f6e4 g5e7 d8b6 f1c4 e4c3",
+      "e7c5 f8e8 e1f1 g4e6 c5b6 e6c4 f1g1 c3e2 g1f1 e2d4 f1g1 d4e2 g1f1 e2c3 f1g1",
+      "a7b6 a3b4 a8a4 b4b6 c3d1 h2h3 a4a2 g1h2 d1f2 h1e1 e8e1 b6d8 g7f8 f3e1 c4d5",
+      "e1f3 f2e4 d8b8 b7b5 h3h4 h7h5 f3e5 g8g7 h2g1 f8c5 g1f1 e4g3 f1e1 c5b4 e1d1",
+      "d5b3 d1c1 g3e2 c1b1 e2c3 b1c1 a2c2"),
+    moments: [
+      {ply: 21,
+        question: ["¿Qué salto al borde ataca simultáneamente la dama y el caballo de c3?","Which jump to the rim attacks the queen and the knight on c3 at the same time?"],
+        note: ["El caballo salta de b6 a a4. Tras la retirada de la dama de c5, captura el caballo de c3.","The knight jumps from b6 to a4. After the queen retreats from c5, it captures the knight on c3."]},
+      {ply: 33,
+        question: ["El alfil de c5 ataca tu dama. ¿Qué jugada de alfil permite contestar a esa captura con jaque en c4?","The bishop on c5 attacks your queen. Which bishop move would let you answer that capture with check on c4?"],
+        note: ["Desde e6 el alfil apunta a c4 por d5. Las blancas toman la dama en b6 y Fischer inicia una serie de jaques.","From e6 the bishop targets c4 through d5. White takes the queen on b6 and Fischer starts a series of checks."]},
+      {ply: 41,
+        question: ["¿Cómo dar jaque de caballo y situarlo a la vez entre el alfil de c4 y la casilla f1?","How can you check with a knight while placing it between the bishop on c4 and the square f1?"],
+        note: ["Desde e2 el caballo da jaque al rey de g1. Cuando el rey vuelve a f1, el caballo salta a c3 y descubre un jaque de alfil.","From e2 the knight checks the king on g1. When the king returns to f1, the knight jumps to c3 and uncovers a bishop check."]},
+      {ply: 81,
+        question: ["¿Qué jaque de torre remata la partida con el apoyo del alfil de b3?","Which rook check finishes the game with support from the bishop on b3?"],
+        note: ["La torre de c2 da mate. El caballo de c3 cubre b1 y d1, dos salidas laterales del rey.","The rook on c2 gives mate. The knight on c3 covers b1 and d1, two sideways escape squares."]}
+    ]
+  },
+  {
+    id: "fischer-spassky-1972", white: "Bobby Fischer", black: "Boris Spassky",
+    year: 1972, event: "Reykjavík · WCh 6", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_1972#Game_6:_Fischer–Spassky,_1–0_(QGD_Tartakower)",
+    title: ["De la columna f al rey","From the f-file to the king"],
+    intro: ["En Reikiavik, Fischer combina un peón central avanzado con dos torres en la misma columna. Observa cuándo cambia de objetivo.","In Reykjavík, Fischer combines an advanced central pawn with two rooks on the same file. Watch when he switches targets."],
+    moves: line(
+      "c2c4 e7e6 g1f3 d7d5 d2d4 g8f6 b1c3 f8e7 c1g5 e8g8 e2e3 h7h6 g5h4 b7b6 c4d5",
+      "f6d5 h4e7 d8e7 c3d5 e6d5 a1c1 c8e6 d1a4 c7c5 a4a3 f8c8 f1b5 a7a6 d4c5 b6c5",
+      "e1g1 a8a7 b5e2 b8d7 f3d4 e7f8 d4e6 f7e6 e3e4 d5d4 f2f4 f8e7 e4e5 c8b8 e2c4",
+      "g8h8 a3h3 d7f8 b2b3 a6a5 f4f5 e6f5 f1f5 f8h7 c1f1 e7d8 h3g3 a7e7 h2h4 b8b7",
+      "e5e6 b7c7 g3e5 d8e8 a2a4 e8d8 f1f2 d8e8 f2f3 e8d8 c4d3 d8e8 e5e4 h7f6 f5f6",
+      "g7f6 f3f6 h8g8 d3c4 g8h8 e4f4"),
+    moments: [
+      {ply: 38,
+        question: ["Las negras tienen peones en c5 y d5. ¿Cómo atacar al segundo con un peón central?","Black has pawns on c5 and d5. How can you challenge the second with a central pawn?"],
+        note: ["El avance a e4 ataca d5. Tras la respuesta d4, Fischer juega f4 para apoyar el posterior avance del peón a e5.","The push to e4 attacks d5. After Black replies with d4, Fischer plays f4 to support the subsequent pawn advance to e5."]},
+      {ply: 54,
+        question: ["Una torre ya está activa en la quinta fila. ¿Cómo darle apoyo desde atrás?","One rook is already active on the fifth rank. How can you support it from behind?"],
+        note: ["La torre de c1 llega a f1 y defiende a la de f5. Ya no hay peones blancos en esa columna.","The rook from c1 reaches f1 and defends the rook on f5. No white pawns remain on that file."]},
+      {ply: 60,
+        question: ["¿Cómo controlar f7 con un peón que quede protegido por el alfil?","How can you cover f7 with a pawn protected by your bishop?"],
+        note: ["El peón de e6 controla f7 y d7. El alfil de c4 lo sostiene a través de d5.","The pawn on e6 covers f7 and d7. The bishop on c4 backs it through d5."]},
+      {ply: 74,
+        question: ["Un caballo ataca la dama. ¿Cómo eliminarlo aprovechando las torres dobladas?","A knight attacks the queen. How can you remove it using the doubled rooks?"],
+        note: ["La primera torre captura en f6. Tras la recaptura del peón de g7, la segunda torre llega a f6 y la columna g queda sin ese peón.","The first rook takes on f6. After the g7-pawn recaptures, the second rook reaches f6 and the g-file loses that pawn."]}
+    ]
+  },
+  {
+    id: "karpov-kasparov-1985", white: "Anatoly Karpov", black: "Garry Kasparov",
+    year: 1985, event: "Moscow · WCh 16", result: "0-1",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_1985#Game_16_–_Kasparov\u0027s_masterpiece",
+    title: ["Un caballo en campo enemigo","A knight behind enemy lines"],
+    intro: ["Kasparov instala un caballo muy cerca de las torres blancas. Sigue el papel de ambos caballos negros hasta la entrada de la torre.","Kasparov plants a knight close to White’s rooks. Follow both black knights until the rook breaks in."],
+    moves: line(
+      "e2e4 c7c5 g1f3 e7e6 d2d4 c5d4 f3d4 b8c6 d4b5 d7d6 c2c4 g8f6 b1c3 a7a6 b5a3",
+      "d6d5 c4d5 e6d5 e4d5 c6b4 f1e2 f8c5 e1g1 e8g8 e2f3 c8f5 c1g5 f8e8 d1d2 b7b5",
+      "a1d1 b4d3 a3b1 h7h6 g5h4 b5b4 c3a4 c5d6 h4g3 a8c8 b2b3 g7g5 g3d6 d8d6 g2g3",
+      "f6d7 f3g2 d6f6 a2a3 a6a5 a3b4 a5b4 d2a2 f5g6 d5d6 g5g4 a2d2 g8g7 f2f3 f6d6",
+      "f3g4 d6d4 g1h1 d7f6 f1f4 f6e4 d2d3 e4f2 f4f2 g6d3 f2d2 d4e3 d2d3 c8c1 a4b2",
+      "e3f2 b1d2 c1d1 b2d1 e8e1"),
+    moments: [
+      {ply: 31,
+        question: ["¿Qué salto permite controlar c1 y e1 desde una casilla protegida por tu alfil?","Which jump controls c1 and e1 from a square your bishop protects?"],
+        note: ["En d3 el caballo vigila las dos casillas y ataca b2 y f2. El alfil de f5 lo protege.","On d3 the knight covers both squares and attacks b2 and f2. The bishop on f5 guards it."]},
+      {ply: 35,
+        question: ["¿Cómo atacar al caballo de c3 con un peón y ganar espacio en el flanco de dama?","How can you attack the knight on c3 with a pawn and gain queenside space?"],
+        note: ["El peón de b4 ataca c3. Karpov retira el caballo a a4 y el caballo negro sigue en d3.","The pawn on b4 attacks c3. Karpov retreats the knight to a4 and the black knight remains on d3."]},
+      {ply: 67,
+        question: ["La dama acaba de capturar tu caballo avanzado. ¿Qué jaque despeja la diagonal de tu alfil hacia la dama?","The queen has just taken your advanced knight. Which check clears the diagonal from your bishop to the queen?"],
+        note: ["Al saltar de e4 a f2 el segundo caballo da jaque. Tras la captura de torre, el alfil de g6 toma la dama de d3.","By jumping from e4 to f2 the second knight gives check. After the rook captures, the bishop on g6 takes the queen on d3."]},
+      {ply: 79,
+        question: ["¿Cómo dar jaque por la primera fila con una torre protegida por la dama?","How can you give a back-rank check with a rook protected by the queen?"],
+        note: ["La torre invade e1 con el apoyo de la dama de f2. Aquí terminó la partida con el rey blanco en jaque.","The rook invades e1 with support from the queen on f2. The game ended here with the white king in check."]}
+    ]
+  },
+  {
+    id: "kasparov-topalov-1999", white: "Garry Kasparov", black: "Veselin Topalov",
+    year: 1999, event: "Wijk aan Zee · Hoogovens", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/Kasparov%27s_Immortal",
+    title: ["El rey que cruzó el tablero","The king that crossed the board"],
+    intro: ["El rey de Topalov empieza en el flanco de dama tras el enroque largo. Sigue el recorrido que le imponen las amenazas blancas.","Topalov’s king starts on the queenside after castling long. Follow its journey as White creates one threat after another."],
+    moves: line(
+      "e2e4 d7d6 d2d4 g8f6 b1c3 g7g6 c1e3 f8g7 d1d2 c7c6 f2f3 b7b5 g1e2 b8d7 e3h6",
+      "g7h6 d2h6 c8b7 a2a3 e7e5 e1c1 d8e7 c1b1 a7a6 e2c1 e8c8 c1b3 e5d4 d1d4 c6c5",
+      "d4d1 d7b6 g2g3 c8b8 b3a5 b7a8 f1h3 d6d5 h6f4 b8a7 h1e1 d5d4 c3d5 b6d5 e4d5",
+      "e7d6 d1d4 c5d4 e1e7 a7b6 f4d4 b6a5 b2b4 a5a4 d4c3 d6d5 e7a7 a8b7 a7b7 d5c4",
+      "c3f6 a4a3 f6a6 a3b4 c2c3 b4c3 a6a1 c3d2 a1b2 d2d1 h3f1 d8d2 b7d7 d2d7 f1c4",
+      "b5c4 b2h8 d7d3 h8a8 c4c3 a8a4 d1e1 f3f4 f7f5 b1c1 d3d2 a4a7"),
+    moments: [
+      {ply: 46,
+        question: ["¿Cómo apartar de la columna c un peón negro ofreciendo una torre en el centro?","How can you draw a black pawn off the c-file by offering a rook in the centre?"],
+        note: ["La torre toma en d4. Topalov acepta la entrega con el peón de c5 y deja esa casilla libre.","The rook captures on d4. Topalov accepts the offer with the pawn from c5, leaving that square free."]},
+      {ply: 48,
+        question: ["¿Qué jaque de torre aprovecha que el rey negro está en la séptima fila?","Which rook check takes advantage of the black king being on the seventh rank?"],
+        note: ["La torre entra por e7. El rey va a b6, donde la siguiente captura de dama da jaque a través de c5.","The rook enters on e7. The king moves to b6, where the next queen capture gives check through c5."]},
+      {ply: 52,
+        question: ["¿Cómo dar jaque con un peón protegido por tu peón de a3?","How can you check with a pawn guarded by your a3-pawn?"],
+        note: ["Desde b4 el peón ataca al rey de a5. El rey baja a a4 y la dama blanca se acerca por c3.","From b4 the pawn attacks the king on a5. The king moves down to a4 and White’s queen approaches via c3."]},
+      {ply: 70,
+        question: ["El rey negro ha llegado a tu primera fila. ¿Cómo atacar a la dama desde esa misma fila con una pieza menor?","The black king has reached your back rank. How can a minor piece attack the queen from that same rank?"],
+        note: ["36.Af1 ataca la dama de c4. Tras 36…Td2, peligra la dama blanca de b2. Con 37.Td7 Txd7 Kasparov sacrifica una torre para desviar a la negra de la segunda fila. Ahora 38.Axc4 gana la dama negra.","36.Bf1 attacks the queen on c4. After 36…Rd2, White’s queen on b2 is in danger. With 37.Rd7 Rxd7 Kasparov sacrifices a rook to draw the black rook off the second rank. Now 38.Bxc4 wins Black’s queen."]}
+    ]
+  },
+  {
+    id: "polgar-kasparov-2002", white: "Judit Polgár", black: "Garry Kasparov",
+    year: 2002, event: "Moscow · Russia vs. World · Rapid 5", result: "1-0",
+    source: "https://lavichess.com/famous-games/polgar-kasparov-2002",
+    title: ["Las torres de Polgár","Polgár’s rooks"],
+    intro: ["Un cambio temprano de damas deja al rey negro en el centro. Polgár juega esta partida rápida con las blancas.","An early queen trade leaves Black’s king in the centre. Polgár plays White in this rapid game."],
+    moves: line(
+      "e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 d2d4 e4d6 b5c6 d7c6 d4e5 d6f5 d1d8",
+      "e8d8 b1c3 h7h6 f1d1 d8e8 h2h3 f8e7 c3e2 f5h4 f3h4 e7h4 c1e3 c8f5 e2d4 f5h7",
+      "g2g4 h4e7 g1g2 h6h5 d4f5 e7f8 g2f3 h7g6 d1d2 h5g4 h3g4 h8h3 f3g2 h3h7 g2g3",
+      "f7f6 e3f4 g6f5 g4f5 f6e5 a1e1 f8d6 f4e5 e8d7 c2c4 c6c5 e5d6 c7d6 e1e6 a8h8",
+      "e6d6 d7c8 d2d5 h7h3 g3g2 h3h2 g2f3 h2h3 f3e4 b7b6 d6c6 c8b8 d5d7 h3h2 e4e3",
+      "h8f8 c6c7 f8f5 c7b7 b8c8 d7c7 c8d8 c7g7 d8c8"),
+    moments: [
+      {ply: 18,
+        question: ["¿Qué jaque aprovecha la columna que acaban de dejar las damas?","Which check exploits the file the queens have just vacated?"],
+        note: ["La torre de f1 llega a d1 y da jaque al rey de d8. El rey regresa a e8, pero ya perdió el enroque.","The rook from f1 reaches d1 and checks the king on d8. The king returns to e8 but has already lost castling rights."]},
+      {ply: 60,
+        question: ["Ambas torres pueden tomar el mismo peón. ¿Cómo hacerlo con jaque manteniendo la torre de la segunda fila en su sitio?","Both rooks can take the same pawn. How can you do so with check while keeping the second-rank rook in place?"],
+        note: ["La torre de e6 toma en d6. La torre de d2 la protege desde atrás y el rey negro se retira a c8.","The rook on e6 takes on d6. The rook on d2 guards it from behind and the black king retreats to c8."]},
+      {ply: 72,
+        question: ["¿Qué entrada de torre ataca a la vez los peones de a7 y g7 sin que las negras puedan capturar la torre de inmediato?","Which rook entry attacks the pawns on a7 and g7 at once without allowing Black to capture the rook immediately?"],
+        note: ["La torre de d5 entra en d7. Si la de c6 entrara primero en c7, el rey de b8 podría capturarla. Ahora la torre de d7 protege c7.","The rook on d5 enters d7. If the rook on c6 went first to c7, the king on b8 could take it. Now the rook on d7 guards c7."]},
+      {ply: 76,
+        question: ["¿Cómo reunir las dos torres en la séptima fila?","How can you bring both rooks together on the seventh rank?"],
+        note: ["La torre de c6 llega a c7. Las dos torres se protegen entre sí y la de c7 podrá dar jaque en b7.","The rook from c6 reaches c7. The rooks protect each other and the one on c7 can give check on b7."]}
+    ]
+  },
+  {
+    id: "anand-kramnik-2008", white: "Viswanathan Anand", black: "Vladimir Kramnik",
+    year: 2008, event: "Bonn · WCh 6", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_2008#Game_6,_Anand–Kramnik,_1–0",
+    title: ["El viaje del peón de Anand","The journey of Anand’s pawn"],
+    intro: ["En Bonn, Anand conduce un peón desde el flanco de rey hasta la última fila. Comprueba qué piezas lo ayudan en cada etapa.","In Bonn, Anand guides a kingside pawn to the back rank. Check which pieces help it at each stage."],
+    moves: line(
+      "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4 d1c2 d7d5 c4d5 d8d5 g1f3 d5f5 c2b3 b8c6 c1d2",
+      "e8g8 h2h3 b7b6 g2g4 f5a5 a1c1 c8b7 a2a3 b4c3 d2c3 a5d5 b3d5 f6d5 c3d2 d5f6",
+      "h1g1 a8c8 f1g2 c6e7 d2b4 c7c5 d4c5 f8d8 f3e5 b7g2 g1g2 b6c5 c1c5 f6e4 c5c8",
+      "d8c8 e5d3 e7d5 b4d2 c8c2 d2c1 f7f5 e1d1 c2c8 f2f3 e4d6 d1e1 a7a5 e2e3 e6e5",
+      "g4f5 e5e4 f3e4 d6e4 c1d2 a5a4 d3f2 e4d6 g2g4 d6c4 e3e4 d5f6 g4g3 c4b2 e4e5",
+      "f6d5 f5f6 g8f7 f2e4 b2c4 f6g7 f7g8 g3d3 d5b6 d2h6 c4e5 e4f6 g8f7 d3c3 c8c3",
+      "g7g8q f7f6 h6g7"),
+    moments: [
+      {ply: 76,
+        question: ["¿Cómo atacar g7 con un peón apoyado por su compañero de e5?","How can you attack g7 with a pawn supported by its neighbour on e5?"],
+        note: ["El avance a f6 amenaza el peón de g7. El rey negro va a f7 y bloquea la marcha recta, pero queda la captura en diagonal.","The advance to f6 attacks the pawn on g7. Black’s king goes to f7 to block the straight path, but the diagonal capture remains."]},
+      {ply: 84,
+        question: ["El rey negro bloquea tu peón. ¿Cómo defenderlo con el alfil desde el borde del tablero?","The black king blocks your pawn. How can you guard it with the bishop from the rim?"],
+        note: ["Desde h6 el alfil defiende g7. El caballo de e4 todavía puede dar jaque al rey con un salto a f6.","From h6 the bishop guards g7. The knight on e4 can still check the king with a jump to f6."]},
+      {ply: 90,
+        question: ["Acaban de tomar tu torre. ¿Qué promoción de dama da jaque antes de que las negras puedan emplear la suya?","Your rook has just been taken. Which promotion to a queen gives check before Black can use the remaining rook?"],
+        note: ["La nueva dama da jaque desde g8. El rey toma el caballo de f6 y la dama queda lista para apoyar al alfil en g7.","The new queen checks from g8. The king takes the knight on f6, leaving the queen ready to support the bishop on g7."]},
+      {ply: 92,
+        question: ["¿Qué jaque de alfil cuenta con el apoyo directo de la nueva dama?","Which bishop check has direct support from the new queen?"],
+        note: ["El alfil de h6 entra en g7, protegido por la dama de g8. La partida terminó con ese jaque.","The bishop from h6 moves to g7, protected by the queen on g8. The game ended with that check."]}
+    ]
+  },
+  {
+    id: "carlsen-karjakin-2016", white: "Magnus Carlsen", black: "Sergey Karjakin",
+    year: 2016, event: "New York · WCh Rapid 4", result: "1-0",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_2016#Game_16:_Carlsen–Karjakin_1–0",
+    title: ["Una dama y dos torres","One queen and two rooks"],
+    intro: ["Última partida rápida del desempate. Vigila cómo las torres blancas se reparten las entradas por la octava y la séptima fila.","The final rapid tiebreak game. Watch how the white rooks split the work on the eighth and seventh ranks."],
+    moves: line(
+      "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 f2f3 e7e5 d4b3 f8e7 c2c4 a7a5 c1e3",
+      "a5a4 b3c1 e8g8 b1c3 d8a5 d1d2 b8a6 f1e2 a6c5 e1g1 c8d7 a1b1 f8c8 b2b4 a4b3",
+      "a2b3 a5d8 c1d3 c5e6 d3b4 d7c6 f1d1 h7h5 e2f1 h5h4 d2f2 f6d7 g2g3 a8a3 f1h3",
+      "c8a8 b4c2 a3a6 c2b4 a6a5 b4c2 b7b6 d1d2 d8c7 b1d1 e7f8 g3h4 e6f4 e3f4 e5f4",
+      "h3d7 c7d7 c2b4 a5a3 b4c6 d7c6 c3b5 a3b3 b5d4 c6c4 d4b3 c4b3 f2e2 f8e7 g1g2",
+      "b3e6 h4h5 a8a3 d2d3 a3a2 d3d2 a2a3 d2d3 a3a7 d3d5 a7c7 e2d2 e6f6 d5f5 f6h4",
+      "d1c1 c7a7 d2f4 a7a2 g2h1 h4f2 c1c8 g8h7 f4h6"),
+    moments: [
+      {ply: 68,
+        question: ["¿Qué salto central ataca la dama y la torre de b3 a la vez?","Which central jump attacks both the queen and the rook on b3?"],
+        note: ["El caballo llega a d4. Cuando la dama de c6 captura en c4, el caballo toma la torre de b3.","The knight lands on d4. When the queen from c6 captures on c4, the knight takes the rook on b3."]},
+      {ply: 90,
+        question: ["¿Cómo enfrentar una torre a la torre negra manteniendo la presión sobre el peón de f4?","How can you oppose the black rook with one rook while keeping pressure on the f4-pawn?"],
+        note: ["Desde c1 la torre mira a la de c7. La otra torre blanca sigue en f5 y ataca f4.","From c1 the rook faces the one on c7. White’s other rook remains on f5, attacking f4."]},
+      {ply: 96,
+        question: ["El rival amenaza a tu rey. ¿Cómo ganar un tiempo con jaque por la última fila?","Your king is under threat. How can you gain time by checking along the back rank?"],
+        note: ["La torre entra en c8 y el rey va a h7. La otra torre sigue lista para entrar por la columna f.","The rook reaches c8 and the king goes to h7. The other rook is ready to enter along the f-file."]},
+      {ply: 98,
+        question: ["¿Qué jaque de dama prepara un mate de torre ante cualquiera de las dos respuestas?","Which queen check sets up a rook mate against either reply?"],
+        note: ["La partida terminó con el jaque en h6. Si tomara el rey, la torre de c8 daría mate en h8. Si tomara el peón, la de f5 daría mate en f7.","The game ended with the check on h6. If the king took, the rook on c8 would mate on h8. If the pawn took, the rook on f5 would mate on f7."]}
+    ]
+  },
+  {
+    id: "carlsen-caruana-2018", white: "Magnus Carlsen", black: "Fabiano Caruana",
+    year: 2018, event: "London · WCh 6", result: "1/2-1/2",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_2018#Game_6:_Carlsen–Caruana,_½–½",
+    title: ["Un final de resistencia","Holding the endgame"],
+    intro: ["Caruana conduce las negras en esta partida de tablas. Del cambio temprano de damas llegamos a una lucha de alfiles y caballo.","Caruana plays Black in this drawn game. An early queen trade leads to a struggle involving bishops and a knight."],
+    moves: line(
+      "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5d3 f6e4 d1e2 d8e7 d3f4 b8c6 f4d5 c6d4 d5e7",
+      "d4e2 e7d5 e2d4 b1a3 d4e6 f2f3 e4c5 d2d4 c5d7 c2c3 c7c6 d5f4 d7b6 f1d3 d6d5",
+      "a3c2 f8d6 f4e6 c8e6 e1f2 h7h5 h2h4 b6c8 c2e3 c8e7 g2g3 c6c5 d3c2 e8g8 h1d1",
+      "f8d8 e3g2 c5d4 c3d4 a8c8 c2b3 e7c6 c1f4 c6a5 d1c1 d6b4 b3d1 a5c4 b2b3 c4a3",
+      "c1c8 d8c8 a1c1 a3b5 c1c8 e6c8 g2e3 b5c3 d1c2 b4a3 f4b8 a7a6 f3f4 c8d7 f4f5",
+      "d7c6 c2d1 a3b2 d1h5 c3e4 f2g2 b2d4 b8f4 d4c5 h5f3 e4d2 f3d5 c5e3 d5c6 e3f4",
+      "c6b7 f4d6 b7a6 d2e4 g3g4 d6a3 a6c4 g8f8 g4g5 e4c3 b3b4 a3b4 g2f3 c3a4 c4b5",
+      "a4c5 a2a4 f7f6 f3g4 c5e4 g4h5 b4e1 b5d3 e4d6 a4a5 e1a5 g5f6 g7f6 h5g6 a5d8",
+      "g6h7 d6f7 d3c4 f7e5 c4d5 d8a5 h4h5 a5d2 d5a2 e5f3 a2d5 f3d4 h7g6 d2g5 d5c4",
+      "d4f3 g6h7 f3e5 c4b3 e5g4 b3c4 g4e3 c4d3 e3g4 d3c4 g4h6 h7g6 f8e7 c4b3 e7d6",
+      "b3c2 d6e5 c2d3 e5f4 d3c2 h6g4 c2b3 g4e3 h5h6 g5h6"),
+    moments: [
+      {ply: 15,
+        question: ["Un caballo blanco acaba de tomar tu dama. ¿Cómo restablecer la igualdad material sin capturar ese caballo?","A white knight has just taken your queen. How can you restore material equality without capturing that knight?"],
+        note: ["El caballo de d4 toma la dama de e2. En la continuación ambos caballos que capturaron las damas vuelven a sus casillas anteriores.","The knight on d4 takes the queen on e2. In the continuation both knights that captured queens return to their previous squares."]},
+      {ply: 101,
+        question: ["El peón de la columna b acaba de avanzar. ¿Qué pieza menor puede eliminarlo desde el borde del tablero?","The b-pawn has just advanced. Which minor piece can remove it from the edge of the board?"],
+        note: ["El alfil de a3 captura el peón de b4. El caballo sigue en c3 y todavía ataca al peón de a2.","The bishop from a3 takes the pawn on b4. The knight remains on c3, still attacking the pawn on a2."]},
+      {ply: 159,
+        question: ["El peón de torre se acerca a la coronación. ¿Qué captura eligió Caruana para frenarlo?","The rook pawn is nearing promotion. Which capture did Caruana choose to stop it?"],
+        note: ["El alfil de g5 captura en h6. La partida terminó en tablas, aunque quedaban jugadas legales y un peón de cada color en la columna f.","The bishop on g5 captures on h6. The game was drawn, with legal moves remaining and a pawn of each colour on the f-file."]}
+    ]
+  },
+  {
+    id: "ju-lei-2023", white: "Ju Wenjun", black: "Lei Tingjie",
+    year: 2023, event: "Chongqing · Women’s WCh 12", result: "1-0",
+    source: "https://theweekinchess.com/chessnews/events/womens-world-chess-championship-2023",
+    title: ["El peón pasado de Ju Wenjun","Ju Wenjun’s passed pawn"],
+    intro: ["En el final Ju Wenjun lleva una torre y dos caballos frente a dos torres. Sigue la carrera entre los peones pasados de las columnas c y d.","In the endgame Ju Wenjun has a rook and two knights against two rooks. Follow the race between the passed pawns on the c- and d-files."],
+    moves: line(
+      "d2d4 d7d5 g1f3 g8f6 e2e3 c7c5 d4c5 e7e6 b2b4 a7a5 c2c3 a5b4 c3b4 b7b6 f1b5",
+      "c8d7 b5d7 b8d7 a2a4 b6c5 b4b5 d8c7 c1b2 f8d6 e1g1 e8g8 b1d2 f8c8 d1c2 c5c4",
+      "b2c3 d7c5 a4a5 c5b3 c3f6 b3a1 f6a1 c7a5 c2c3 a5c3 a1c3 c8b8 f3d4 e6e5 d4f5",
+      "d6f8 c3e5 b8b5 g2g4 g7g6 f5d4 b5b2 d2b1 f8g7 e5g7 g8g7 b1c3 a8a5 f1d1 b2b6",
+      "d4e2 b6b3 g1g2 h7h6 g2f3 f7f6 d1c1 g7f7 e2f4 d5d4 e3d4 g6g5 f4e2 f6f5 g4f5",
+      "a5f5 f3e3 g5g4 e2f4 b3b8 d4d5 f5f6 c1c2 b8a8 c3b5 f6b6 b5d4 a8a3 e3e4 c4c3",
+      "f4e2 b6b2 e4d3 b2b1 e2c3 b1h1 f2f3 g4f3 d4f3 h1f1 f3d4 f7e7 d3c4 f1f4 c2b2",
+      "f4h4 b2b7 e7f6 b7b2 a3a8 c4c5 h4h3 c3b5 h3e3 d5d6 f6e5 d4c6 e5e4 d6d7 e3d3",
+      "b5d6 e4f4 b2b8"),
+    moments: [
+      {ply: 80,
+        question: ["¿A qué casilla puede avanzar tu peón pasado con el apoyo de ambos caballos?","Where can your passed pawn advance with support from both knights?"],
+        note: ["El peón llega a d5. Los caballos de c3 y f4 lo protegen y el peón negro de c4 ya ha quedado atrás.","The pawn reaches d5. The knights on c3 and f4 protect it, and Black’s pawn on c4 is already behind it."]},
+      {ply: 94,
+        question: ["La torre negra acaba de bajar a la primera fila. ¿Cómo eliminar ahora su peón pasado más avanzado?","Black’s rook has just reached the first rank. How can you now eliminate the most advanced black passed pawn?"],
+        note: ["El caballo de e2 toma en c3 con el apoyo del rey de d3 y de la torre de c2. El peón de d5 sigue vivo.","The knight from e2 captures on c3 with support from the king on d3 and the rook on c2. The d5-pawn survives."]},
+      {ply: 116,
+        question: ["¿Qué jaque de caballo controla también la casilla de coronación y b8?","Which knight check also covers the promotion square and b8?"],
+        note: ["Desde c6 el caballo da jaque al rey de e5 y vigila d8 y b8. Ju aprovechó la retirada del rey para avanzar su peón.","From c6 the knight checks the king on e5 and covers d8 and b8. Ju used the king’s retreat to push the pawn."]},
+      {ply: 122,
+        question: ["¿Cómo interrumpir la línea de la torre de a8 hacia la casilla de coronación?","How can you cut off the rook on a8 from the promotion square?"],
+        note: ["La torre ocupa b8 y el caballo de c6 la protege. La partida acabó con el peón en d7, antes de la promoción.","The rook occupies b8 and the knight on c6 protects it. The game ended with the pawn on d7, before promotion."]}
+    ]
+  },
+  {
+    id: "ding-gukesh-2024", white: "Ding Liren", black: "Gukesh Dommaraju",
+    year: 2024, event: "Singapore · WCh 14", result: "0-1",
+    source: "https://en.wikipedia.org/wiki/World_Chess_Championship_2024#Game_14:_Ding–Gukesh,_0–1",
+    title: ["El último cambio de Gukesh","Gukesh’s final trade"],
+    intro: ["Desde una captura al paso hasta la oposición de los reyes. Juega con las negras la última partida del mundial de Singapur.","From an en passant capture to king opposition. Play Black in the final game of the world championship in Singapore."],
+    moves: line(
+      "g1f3 d7d5 g2g3 c7c5 f1g2 b8c6 d2d4 e7e6 e1g1 c5d4 f3d4 g8e7 c2c4 c6d4 d1d4",
+      "e7c6 d4d1 d5d4 e2e3 f8c5 e3d4 c5d4 b1c3 e8g8 c3b5 d4b6 b2b3 a7a6 b5c3 b6d4",
+      "c1b2 e6e5 d1d2 c8e6 c3d5 b7b5 c4b5 a6b5 d5f4 e5f4 g2c6 d4b2 d2b2 a8b8 f1d1",
+      "d8b6 c6f3 f4g3 h2g3 b5b4 a2a4 b4a3 a1a3 g7g6 b2d4 b6b5 b3b4 b5b4 d4b4 b8b4",
+      "a3a8 f8a8 f3a8 g6g5 a8d5 e6f5 d1c1 g8g7 c1c7 f5g6 c7c4 b4b1 g1g2 b1e1 c4b4",
+      "h7h5 b4a4 e1e5 d5f3 g7h6 g2g1 e5e6 a4c4 g5g4 f3d5 e6d6 d5b7 h6g5 f2f3 f7f5",
+      "f3g4 h5g4 c4b4 g6f7 g1f2 d6d2 f2g1 g5f6 b4b6 f6g5 b6b4 f7e6 b4a4 d2b2 b7a8",
+      "g5f6 a4f4 f6e5 f4f2 b2f2 g1f2 e6d5 a8d5 e5d5 f2e3 d5e5"),
+    moments: [
+      {ply: 51,
+        question: ["El peón blanco ha avanzado dos casillas junto al tuyo. ¿Qué captura especial ataca a la dama?","White’s pawn has advanced two squares alongside yours. Which special capture attacks the queen?"],
+        note: ["El peón negro de b4 captura al paso en a3. Desaparece el peón de a4 y queda atacada la dama de b2.","Black’s pawn on b4 captures en passant on a3. The a4-pawn disappears and the queen on b2 comes under attack."]},
+      {ply: 109,
+        question: ["Tienes un peón de más. ¿Qué cambio elimina las piezas de mayor valor que siguen en el tablero?","You have an extra pawn. Which trade removes the most valuable pieces still on the board?"],
+        note: ["La torre negra toma en f2. El rey recaptura y quedan dos alfiles de casillas claras junto a los peones y los reyes.","The black rook takes on f2. The king recaptures, leaving two light-squared bishops along with the pawns and kings."]},
+      {ply: 111,
+        question: ["¿Cómo ofrecer un cambio de alfiles en una casilla protegida por tu rey?","How can you offer a bishop trade on a square guarded by your king?"],
+        note: ["El alfil negro entra en d5. El blanco lo toma desde a8 y el rey recaptura en d5. Quedan dos peones negros contra uno blanco.","The black bishop reaches d5. White takes it from a8 and the king recaptures on d5. Two black pawns remain against one white pawn."]},
+      {ply: 115,
+        question: ["¿Qué paso de rey protege el peón de f5 y deja a ambos reyes frente a frente?","Which king move protects the f5-pawn and leaves the kings facing each other?"],
+        note: ["Los reyes quedan en e5 y e3, con e4 entre ellos. Las negras tienen la oposición y les toca mover a las blancas. La partida terminó aquí.","The kings stand on e5 and e3 with e4 between them. Black has the opposition and White is to move. The game ended here."]}
+    ]
+  }
+]

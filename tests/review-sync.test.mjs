@@ -64,6 +64,27 @@ function harness(t,host='local') {
   return {options,connect,after,open,advance,sockets,frames,metadata,states,locked,credentials}
 }
 
+test('Una edición adelanta la espera de Sites aunque se cruce la respuesta anterior',guard,async t=>{
+  const h=harness(t,'sites')
+  const link=h.connect()
+  const channel=await h.open(0,{...identified('empty',0,start,null),batch:1})
+  h.advance(3000)
+  assert.equal(channel.sent.at(-1),'listen')
+  h.advance(8100)
+  assert.equal(channel.readyState,1)
+  assert.ok(link.send(branch))
+  channel.receive('u')
+  channel.receive({...identified(id1,1,branch,null),type:'ack'})
+  assert.equal(h.states.at(-1),'linked')
+  assert.deepEqual(h.locked,[true,false])
+  assert.equal(h.metadata.at(-1).version,1)
+  h.advance(3000)
+  assert.equal(channel.sent.at(-1),'listen')
+  h.advance(31001)
+  assert.equal(channel.readyState,3)
+  assert.equal(channel.sent.filter(msg=>msg.type==='edit').length,1)
+})
+
 test('La revisión requiere un resultado válido y ninguna conexión se abre por estar en una sala',guard,async t=>{
   const h=harness(t)
   for(const room of [waiting,active,{...sample,result:'*',reason:'inactive'},

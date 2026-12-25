@@ -71,10 +71,54 @@ function subscribe(db,study=false) {
   let review
   const [client,socket]=Object.values(new WebSocketPair())
   let player,code,createdAt,last,seat,closed=false,queued=0,recent=0,frames=0,sequence=Promise.resolve()
-  const send=message=>{if(!closed) socket.send(JSON.stringify(message))}
+  let listening,tick,hello=true
+  const send=message=>{
+    if(closed) return
+    // Only the greeting advertises the optional protocol. Older tabs still
+    // issue single reads and receive their immediate acknowledgements.
+    if(hello && (message?.type==='room'||message?.type==='review')) message={...message,batch:1}
+    hello=false
+    socket.send(JSON.stringify(message))
+  }
+  function cancelListen() {
+    clearTimeout(tick)
+    listening=null
+  }
+  function fail(error) {
+    if(study) try {send(rejectReview(error))} catch {}
+    close(1008)
+  }
+  // Two tabs may run in unrelated Workers. D1, never a socket registry,
+  // remains authoritative. One request covers at most five reads.
+  // No completion message is needed if the client supersedes it by moving.
+  async function check(token) {
+    if(closed || token!==listening) return
+    if(study) {
+      if(await review.snapshot(false,true,true)) return cancelListen()
+    } else {
+      const room=await apply(db,{action:'watch',player,code,createdAt,last})
+      if(room) {
+        last=room.revision
+        cancelListen()
+        return send({type:'room',room})
+      }
+    }
+    if(closed || token!==listening) return
+    if(!token.remaining || Date.now()+token.interval>token.until) {
+      cancelListen()
+      return send(study?'u':{type:'unchanged'})
+    }
+    token.remaining--
+    tick=setTimeout(()=>{
+      if(closed || token!==listening) return
+      // Re-enter the same queue as writes. Never hold the queue while waiting.
+      sequence=sequence.then(()=>check(token)).catch(fail)
+    },token.interval)
+  }
   function close(status=1000) {
     if(closed) return
     closed=true
+    cancelListen()
     clearTimeout(deadline)
     if(seat) {
       const n=active.get(seat)-1
@@ -90,6 +134,7 @@ function subscribe(db,study=false) {
     const now=Date.now()
     if(now-recent>=60000) {recent=now;frames=0}
     if(++frames>120) return close(1008)
+    cancelListen()
     if(!player) {
       const info=study?reviewHello(msg):null
       if(!study && (msg?.protocol!==2 || Object.keys(msg).length!==4 ||
@@ -109,6 +154,11 @@ function subscribe(db,study=false) {
         review=sitesReview(db,room,{...info,player},send)
         await review.snapshot(true)
       } else send({type:'room',room})
+    } else if(msg==='listen' || !study && msg==='offers') {
+      if(study) limit('review/'+player,120,now)
+      const offers=msg==='offers'
+      listening={interval:offers?16500:4500,remaining:offers?1:4,until:now+22500}
+      await check(listening)
     } else if(study) {
       limit('review/'+player,120,now)
       if(msg==='w') await review.snapshot(false,true)
@@ -145,10 +195,7 @@ function subscribe(db,study=false) {
   socket.addEventListener('error',()=>close(1011))
   socket.addEventListener('message',({data})=>{
     if(typeof data!=='string'||data.length>512||++queued>3) return close(1008)
-    sequence=sequence.then(()=>receive(data)).catch(error=>{
-      if(study) send(rejectReview(error))
-      close(1008)
-    }).finally(()=>queued--)
+    sequence=sequence.then(()=>receive(data)).catch(fail).finally(()=>queued--)
   })
   return new Response(null,{status:101,webSocket:client})
 }

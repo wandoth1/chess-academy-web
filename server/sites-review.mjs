@@ -15,7 +15,7 @@ export function sitesReview(db,room,seat,send) {
   const verify=createReviewBoard(room)
   let last
   const params=now=>[code,createdAt,revision,now,player]
-  async function snapshot(force,compact=false) {
+  async function snapshot(force,compact=false,silent=false) {
     const now=Date.now()
     // The other tab may have renewed the diagram just before the old TTL.
     // D1 is authoritative. Never transfer an unchanged frame on a watch.
@@ -26,13 +26,16 @@ export function sitesReview(db,room,seat,send) {
     // A socket cannot follow a replacement study. Reauthentication on a
     // new channel tells the student about the reset before accepting edits.
     if(!row || last?.version>0 && (row.session_id!==last.sessionId || row.version<last.version)) expired()
-    if(last && (row.version??0)===last.version)
-      return send(force?reviewPacket(last):compact?'u':{type:'unchanged'})
+    if(last && (row.version??0)===last.version) {
+      if(!silent) send(force?reviewPacket(last):compact?'u':{type:'unchanged'})
+      return false
+    }
     // No DB write merely for opening. The first successful edit atomically
     // assigns the session ID observed by all participants.
     last=row.version==null?initialReview(room,'empty'):{
       sessionId:row.session_id,version:row.version,frame:verify.apply(JSON.parse(row.frame))}
     send(reviewPacket(last))
+    return true
   }
   async function edit(msg) {
     const next=reviewEdit(msg,last,verify)

@@ -3,6 +3,9 @@ import {localKey,sameRoom} from './room-storage.js'
 import {Chess} from './vendor/chess.js'
 import {sanEs} from './game.js'
 import {reviewOutcome} from './study-view.js'
+import {inviteLink as invitationURL,secondPlayerURL,shareInvite,copyInvite,showInviteQR,closeInviteQR} from './room-invite.js'
+
+export {invitationURL,secondPlayerURL}
 
 const withFriend=tr('Con un amigo','With a friend')
 const openTitle=tr('Jugar con un amigo','Play with a friend')
@@ -14,6 +17,9 @@ const keep=tr('Seguir esperando','Keep waiting')
 const cancelTitle=tr('¿Cancelar la invitación?','Cancel the invitation?')
 const rematch=tr('Revancha','Rematch')
 const joinTitle=tr('Unirme','Join game')
+const inviteTitle=tr('Enlace de invitación','Invitation link')
+const shareTitle=tr('Compartir enlace','Share link')
+const qrTitle=tr('Código QR','QR code')
 const nameTitle=tr('Nombre de la partida','Game name')
 const resign=tr('Abandonar','Resign')
 const copyLink=tr('Copiar enlace','Copy link')
@@ -37,10 +43,10 @@ function roomPolicy() {
 function inviteHint(color) {
   const opponent=color==='w'?tr('Tu rival jugará con negras.','Your friend will play Black.'):
     tr('Tu rival jugará con blancas.','Your friend will play White.')
-  return opponent+' '+(localOnly()?tr('En este equipo puede abrir el enlace o escribir el código en «Con un amigo» y pulsar «Unirme».',
-    'On this computer, they can open the link or enter the code under “With a friend”, then select “Join game”.'):
-    tr('Comparte el enlace o el código solo con tu rival. Al abrir el enlace, tendrá que pulsar «Unirme».',
-    'Share the link or code only with them. When they open the link, they need to select “Join game”.'))
+  return opponent+' '+(localOnly()?tr('El enlace solo funciona en este equipo. Tu rival debe abrirlo y pulsar «Unirme».',
+    'This link only works on this computer. Your friend must open it and select “Join game”.'):
+    tr('Comparte el enlace solo con tu rival y pídele que pulse «Unirme».',
+    'Share this link only with them and ask them to select “Join game”.'))
 }
 const player=color=>color==='w'?tr('Blancas','White'):tr('Negras','Black')
 const disk=color=>`<i aria-hidden="true" class="disk ${color==='w'?'w':'b'}"></i>`
@@ -144,7 +150,10 @@ function mySeat(rooms,code) {
 function updateJoin(modal,rooms) {
   const note=modal.querySelector('#room-own')
   if(!note)return
-  const room=mySeat(rooms,modal.querySelector('#room-code').value)
+  const code=modal.querySelector('#room-code').value
+  const format=modal.querySelector('#room-format')
+  if(format)format.hidden=validCode(code)
+  const room=mySeat(rooms,code)
   let message='',action=joinTitle
   if(room) {
     const side=room.color==='w'?tr('blancas','White'):tr('negras','Black')
@@ -161,6 +170,9 @@ function updateJoin(modal,rooms) {
       action=tr('Ver partida','View game')
       message=tr('Esta partida ya terminó. Jugaste con '+side+'.','This game has ended. You played '+side+'.')
     }
+  } else if(validCode(code)&&rooms.invite===code&&!rooms.offline&&!rooms.error&&rooms.loaded&&!rooms.busy) {
+    message=tr('Al pulsar «Unirme» ocuparás la plaza si sigue libre.',
+      'Select “Join game” to take the seat if it is still available.')
   }
   if(note.textContent!==message)note.textContent=message
   const button=modal.querySelector('#room-join button')
@@ -203,18 +215,18 @@ function lobby(icon,opposite,invited) {
     `<label class="choice"><input type="radio" name="seat" value="${c}" ${c===(opposite||'random')?'checked':''}>
       <span>${c==='random'?'<i class="disk room-random" aria-hidden="true"></i>'+tr('Azar','Random'):disk(c)+player(c)}</span></label>`)
   const create=`<form id="room-create">
-      ${opposite?`<p class="room-rematch">${tr('Hemos invertido los colores. Crea otro código y compártelo con tu rival.','Colours swapped. Create a new code and share it with your opponent.')}</p>`:''}
+      ${opposite?`<p class="room-rematch">${tr('Hemos invertido los colores. Crea otro enlace y compártelo con tu rival.','Colours swapped. Create a new link and share it with your opponent.')}</p>`:''}
       <fieldset><legend>${tr('Elige tu color','Choose your colour')}</legend>
         <div class="colors">${colors.join('')}</div>
       </fieldset>
-      <button class="primary" type="submit">${icon('new')}${tr('Crear código para invitar','Create invitation code')}</button>
+      <button class="primary" type="submit">${icon('link')}${tr('Crear enlace de invitación','Create invitation link')}</button>
     </form>`
   const join=`<form id="room-join" novalidate>
       <label for="room-code">${invited?tr('Código de invitación','Invitation code'):tr('Ya tengo un código','I have a code')}</label>
       <div class="room-input">
         <input id="room-code" name="code" type="text" required autocapitalize="characters" autocomplete="off" spellcheck="false"
           enterkeyhint="go" dir="ltr" placeholder="ABC234" aria-describedby="room-format room-own">
-        <button class="${invited?'primary':'secondary'}" type="submit">${joinTitle}</button>
+        <button class="${invited?'primary':'secondary'}" type="submit" aria-describedby="room-own">${joinTitle}</button>
       </div>
       <small id="room-format">${tr('Seis letras o números, sin I, O, 0 ni 1.','Six letters or digits, excluding I, O, 0 and 1.')}</small>
       <p role="status" id="room-own" aria-atomic="true"></p>
@@ -248,7 +260,7 @@ function lobby(icon,opposite,invited) {
 function confirmation(code,inline) {
   return `<div class="room-confirm" role="group" aria-label="${cancelTitle}">
     ${inline?`<strong>${cancelTitle}</strong>`:''}
-    <p>${tr('El código','Code')} <b dir="ltr">${code}</b> ${tr('dejará de funcionar.','will stop working.')}</p>
+    <p>${tr('El enlace y el código','The link and code')} <b dir="ltr">${code}</b> ${tr('dejarán de funcionar.','will stop working.')}</p>
     <div><button type="button" class="secondary" ${inline?'data-action="roomsKeep"':'data-ui="close" autofocus'}>${keep}</button>
     <button type="button" class="primary" data-action="roomsCancelConfirm" data-code="${code}">${tr('Sí, cancelar','Yes, cancel')}</button></div>
   </div>`
@@ -333,27 +345,8 @@ export function roomBrief(s) {
   return play.status+manual
 }
 
-export function secondPlayerURL(origin=globalThis.location?.origin) {
-  try {
-    const url=new URL(origin)
-    if(!['http:','https:'].includes(url.protocol)||!['127.0.0.1','localhost'].includes(url.hostname)) return null
-    const host=url.hostname==='localhost'?'127.0.0.1':'localhost'
-    return url.protocol+'//'+host+(url.port?':'+url.port:'')+'/'
-  } catch {return null}
-}
-
 function canRematch({rooms,play}) {
   return rooms?.current?.state==='finished'&&!isInactive(rooms.current)&&play.over&&!play.browsing&&!play.reviewing&&!disabled(rooms)
-}
-
-export function invitationURL(code,origin=globalThis.location?.origin) {
-  if(!validCode(code))return null
-  try {
-    const url=new URL(origin)
-    if(!['http:','https:'].includes(url.protocol))return null
-    // Neither account data nor the page's query or fragment belongs in an invitation.
-    return (secondPlayerURL(origin)||url.origin+'/')+'#join='+code
-  } catch {return null}
 }
 
 function canStudy({rooms,play}) {
@@ -398,8 +391,8 @@ function returnNote(room) {
   const waiting=room.state==='waiting'
   const until=stamp(room.updatedAt+(waiting?1:90)*day)
   const message=waiting?
-    tr('Cambia de sala desde «Mis partidas» sin cancelar la invitación. El código caduca el '+until+' (24 h).',
-      'Use “My games” to switch games without cancelling. This code expires on '+until+' (24 hours).'):
+    tr('La invitación caduca el '+until+' (24 h). Puedes volver desde «Mis partidas».',
+      'This invitation expires on '+until+' (24 hours). Return via “My games”.'):
     tr('Puedes salir sin abandonar con «Contra la máquina». Si nadie mueve, la sala caduca el '+until+' (90 días).',
       'Choose “Play computer” to leave without resigning. If nobody moves, this game expires on '+until+' (90 days).')
   const limit=!waiting&&!myTurn(room)&&!idle(room)?
@@ -407,7 +400,30 @@ function returnNote(room) {
   return message+limit
 }
 
-export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice}) {
+function shareTools(room,{esc,icon}) {
+  const waiting=room.state==='waiting'
+  const code=esc(room.code)
+  const link=waiting&&invitationURL(room.code)
+  const feedback='<small role="status" aria-atomic="true"></small>'
+  return `<div class="room-share" data-code="${code}">
+    ${link?`<div class="room-invite-link">
+        <label class="room-url">${icon('link')}<input type="text" class="room-copy-link" readonly dir="ltr"
+          aria-label="${inviteTitle}" value="${esc(link)}" spellcheck="false" autocomplete="off"></label>
+        <div class="room-invite-actions">
+          <button type="button" class="primary" data-action="roomsShare">${icon('share')}${shareTitle}</button>
+          <button type="button" class="secondary" data-action="roomsCopyLink">${icon('copy')}${copyLink}</button>
+          <button type="button" class="secondary" data-action="roomsQR" aria-haspopup="dialog">${icon('qr')}${qrTitle}</button>
+        </div>
+      </div>${feedback}`:''}
+    <div class="room-share-line">
+      <span class="room-token" dir="ltr">${code}</span>
+      <button type="button" data-ui="roomCopy" aria-label="${copy} · ${code}" title="${copy}">${icon('copy')}${waiting?copy:''}</button>
+    </div>
+    ${link?'':feedback}
+  </div>`
+}
+
+export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice,preparing}) {
   const {play,rooms}=s
   const room=rooms.current, code=esc(room.code)
   const waiting=room.state==='waiting'
@@ -426,30 +442,20 @@ export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice}) {
   const heading=play.browsing?tr('Historial','History'):waiting?tr('Invita a un amigo','Invite a friend'):
     stale?tr('Partida caducada','Expired game'):isInactive(room)?closed:
     play.over?tr('Fin de la partida','Game over'):tr('Partida amistosa','Friendly game')
-  const share=`<div class="room-share">
-      <div class="room-share-line">
-        <span class="room-token" dir="ltr">${code}</span>
-        <div class="room-copy-actions">
-          <button type="button" data-ui="roomCopy" aria-label="${copy} · ${code}" title="${copy}">${icon('copy')}${waiting?copy:''}</button>
-          ${invite?`<button type="button" data-action="roomsCopyLink"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 15l6-6m-5-2 3-3a5 5 0 0 1 7 7l-3 3m-3 3-3 3a5 5 0 1 1-7-7l3-3"/></svg>${copyLink}</button>`:''}
-        </div>
-      </div>
-      ${invite?`<input type="text" class="room-copy-link" readonly hidden dir="ltr" aria-label="${copyLink}" value="${esc(invite)}">`:''}
-      <small role="status"></small>
-    </div>`
+  const share=shareTools(room,{esc,icon})
   const claim=play.claimable&&active&&!play.browsing?linkButton('claim',tr('Reclamar tablas','Claim draw'),'check','inline',disabled(rooms)):''
   const current=play.browsing?jump(play.history.length,tr('Volver a la partida','Back to the game')):''
   const pgn=!waiting&&(play.history.length||play.over||stale)?linkButton('pgn','PGN','file','plain'):''
   const review=canReview(s)?reviewOutcome(s,{esc,icon}):null
   const study=canStudy(s)?`<div class="room-study">
-    ${linkButton('roomsStudy',tr('Analizar mi partida','Analyse my game'),'search','primary')}
+    ${linkButton('roomsStudy',rooms.helpBlocked?tr('Ver partida','View game'):tr('Analizar mi partida','Analyse my game'),'search','primary')}
     ${linkButton('roomsTogether',tr('Revisar juntos','Review together'),'friends','secondary',rooms.offline)}
     <small>${rooms.archived?
       tr('Para revisar juntos, ambos debéis abrir la partida desde vuestro historial mientras siga disponible en el servidor.',
         'To review together, both players must open the game from their history while it is available on the server.'):
       tr('Tu rival puede elegir «Revisar juntos» desde el resultado o su historial.',
         'Your opponent can select “Review together” from the result or their history.')}</small></div>`:''
-  const analysis=canReview(s)?linkButton('roomsAnalyze',tr('Buscar retos con Stockfish','Find challenges with Stockfish'),'target','inline'):''
+  const analysis=canReview(s)&&!rooms.helpBlocked?linkButton('roomsAnalyze',tr('Buscar retos con Stockfish','Find challenges with Stockfish'),'target','inline'):''
   const offer=live(s)&&canOffer(room)?linkButton('roomsOffer',tr('Ofrecer tablas','Offer draw'),'','plain'):''
   const inactivity=live(s)&&idle(room)?`<button type="button" class="inline room-close-idle" data-action="roomsArchiveIdle" aria-haspopup="dialog">${icon('clock')}${archiveIdle}</button>`:''
   const status=stale||isInactive(room)?tr('Sin resultado','No result'):play.status
@@ -460,17 +466,19 @@ export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice}) {
     canRematch(s)?`<button type="button" class="secondary" data-action="roomsRematch" aria-haspopup="dialog">${icon('reset')}${rematch}</button>`:
     active&&!play.browsing?`<button type="button" class="inline room-resign" data-ui="roomResign" aria-haspopup="dialog" ${disabled(rooms)?'disabled':''}>${icon('flag')}${resign}</button>`:''
   return `<div class="content game room-game${waiting?' room-waiting':''}">
-    <div class="category"><span class="room-seat">${disk(room.color)}${seat}</span>${waiting?'':share}</div>
+    <div class="category"><span class="room-seat">${disk(room.color)}${seat}</span>${waiting?
+      `<span class="room-wait">${icon('clock')}${tr('En espera','Waiting')}</span>`:share}</div>
     <h1>${heading}</h1>
     ${waiting?`<p class="description">${inviteHint(room.color)}</p>
-      ${share}${guest?`<a class="room-guest" target="_blank" rel="noopener noreferrer" href="${esc(invite)}">${tr('Abrir para el segundo jugador','Open for the second player')}</a>`:''}<p class="room-wait">${icon('clock')}${tr('Esperando a tu rival','Waiting for your opponent')}</p>`:
-      `<div class="room-status"><p class="description">${rooms.busy||play.reviewing||rooms.reconnecting?'<i class="spinner"></i>':''}${esc(play.reviewing?reviewing(play):description)}</p>${active&&!play.browsing?presence(rooms):''}</div>`}
+      ${share}${guest?`<a class="room-guest" target="_blank" rel="noopener noreferrer" href="${esc(invite)}">${tr('Abrir para el segundo jugador','Open for the second player')}</a>`:''}`:
+      `<div class="room-status"><p class="description">${rooms.busy||play.reviewing||rooms.reconnecting?'<i class="spinner"></i>':''}${esc(play.reviewing?preparing||reviewing(play):description)}</p>${active&&!play.browsing?presence(rooms):''}</div>`}
     ${sync?`<div class="room-sync">${rooms.manual?`<small role="status">${manual}</small>`:''}${linkButton('roomsRefresh',refresh,'reset','plain',rooms.busy||rooms.reconnecting)}</div>`:''}
     ${rooms.storageError&&!rooms.archived?`<div class="room-error"><span>${saveWarning}</span>${play.over&&!fault?linkButton('roomsRefresh',retry,'reset','inline',rooms.busy):''}</div>`:''}
     ${fault?`<div class="room-error"><span role="status">${esc(fault)}</span>${linkButton('roomsRefresh',retry,'reset','inline',rooms.busy)}</div>`:''}
     ${review?.html||''}
     ${s.notice?.text!==fault&&s.notice?.text!==warning&&!(review&&s.notice?.kind==='review')?liveNotice(s.notice):''}
     ${study}
+    ${study&&rooms.helpBlocked?`<p class="room-return" role="status">${esc(rooms.helpNotice)}</p>`:''}
     ${drawOptions(s,linkButton)}
     ${waiting?'':score}
     ${claim}
@@ -492,38 +500,47 @@ function editCode(input) {
   input.setSelectionRange(caret,caret)
 }
 
-async function copyCode(button,link=false) {
+async function sendInvitation(button,room,action) {
   const box=button.closest('.room-share')
-  const token=box.querySelector('.room-token')
+  if(!box?.isConnected||box.dataset.code!==room.code)return
   const field=box.querySelector('.room-copy-link')
-  if(link&&!field)return
-  if(field)field.hidden=true
-  let copied=false
-  try {
-    await navigator.clipboard.writeText(link?field.value:token.textContent)
-    copied=true
-  } catch {
-    // When clipboard access is unavailable, leave the right item selected.
-    if(!box.isConnected) return
-    const selection=!link&&window.getSelection()
-    if(link) {
-      field.hidden=false
-      field.focus()
-      field.select()
-      try {copied=!!document.execCommand?.('copy')} catch {}
-      if(copied) {field.hidden=true;button.focus()}
-    } else if(selection) {
-      selection.selectAllChildren(token)
-      try {copied=!!document.execCommand?.('copy')} catch {}
-      if(copied) selection.removeAllRanges()
-    }
-  }
-  if(!box.isConnected) return
+  const link=action!=='roomCopy'
+  const value=link?invitationURL(room.code):room.code
+  if(!value||link&&!field)return
+  // Keep the original user activation for navigator.share/clipboard. Ignore
+  // late completion if a second action or a room update replaced this one.
+  const latest=Symbol()
+  box._request=latest
   const feedback=box.querySelector('small')
-  feedback.textContent=copied?(link?tr('Enlace copiado','Link copied'):tr('Código copiado','Code copied')):
-    link?tr('Copia el enlace seleccionado.','Copy the selected link.'):tr('Copia los seis caracteres.','Copy the six characters.')
   clearTimeout(box._copied)
-  box._copied=setTimeout(()=>{feedback.textContent=''},copied?2200:5500)
+  feedback.textContent=''
+  let result='manual'
+  try {
+    if(action==='roomsQR') {
+      if(await showInviteQR(room.code))return
+    } else if(action==='roomsShare') result=await shareInvite(room.code)
+    else if(await copyInvite(value))result='copied'
+  } catch { /* Leave a selectable fallback if a browser API is unavailable. */ }
+  if(!box.isConnected||box._request!==latest||result==='cancelled')return
+  if(result==='shared')return
+  if(result==='copied') {
+    feedback.textContent=action==='roomsShare'?
+      tr('Enlace copiado. Pégalo en un mensaje privado.','Link copied. Paste it into a private message.'):
+      link?tr('Enlace copiado','Link copied'):tr('Código copiado','Code copied')
+    box._copied=setTimeout(()=>{feedback.textContent=''},3500)
+    return
+  }
+  if(link) {
+    field.value=value
+    field.focus()
+    field.select()
+    feedback.textContent=action==='roomsQR'?
+      tr('No se pudo mostrar el QR. Copia el enlace seleccionado.','Could not display the QR code. Copy the selected link.'):
+      tr('Copia el enlace seleccionado.','Copy the selected link.')
+  } else {
+    window.getSelection()?.selectAllChildren(box.querySelector('.room-token'))
+    feedback.textContent=tr('Copia los seis caracteres.','Copy the six characters.')
+  }
 }
 
 // Keep the two forms mounted while the list changes. Refresh only the rows
@@ -570,7 +587,7 @@ function refreshLobby(modal,rooms,helpers) {
 
 export function roomControls({modal,showDialog,read,send,esc,icon}) {
   let resignation=null, cancellation=null, opposite=null, edited=null, dismissed='', submitted=''
-  let idleRequest=null, invite=null, recovery=null, inspection=0
+  let idleRequest=null, invite=null, recovery=null, inspection=0, qrRoom=null
   const lobbyOpen=()=>modal.open&&modal.dataset.dialog==='rooms'
   function showRecovery(file) {
     const confirm=modal.querySelector('.room-replace')
@@ -716,6 +733,11 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
   })
   function render() {
     const {rooms}=read()
+    if(qrRoom&&(rooms?.open||rooms?.current?.state!=='waiting'||rooms.current.code!==qrRoom.code||
+       rooms.current.createdAt!==qrRoom.createdAt)) {
+      closeInviteQR()
+      qrRoom=null
+    }
     if(idleRequest&&!confirmableIdle(read())) {
       idleRequest=null
       if(modal.open&&modal.dataset.dialog==='room-archive-idle')modal.close()
@@ -771,8 +793,9 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       if(validCode(invite)&&field) {
         field.value=invite
         field.setCustomValidity?.('')
-        field.focus?.()
-        field.select?.()
+        // Focus the explicit confirmation, not the pre-filled field. Opening
+        // an invitation on a phone should not cover it with the keyboard.
+        modal.querySelector('#room-join button')?.focus?.({preventScroll:true})
       }
     }
     if(rooms.error!==dismissed)dismissed=''
@@ -805,8 +828,12 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
     const s=read(), {rooms}=s
     const {ui,action,code}=button.dataset
     if(!rooms||button.getAttribute?.('aria-disabled')==='true') return
-    if(ui==='roomCopy') return copyCode(button)
-    if(action==='roomsCopyLink'&&rooms.current?.state==='waiting')return copyCode(button,true)
+    if(ui==='roomCopy'&&rooms.current)return sendInvitation(button,rooms.current,ui)
+    if(['roomsShare','roomsCopyLink','roomsQR'].includes(action)) {
+      if(rooms.current?.state!=='waiting'||rooms.open||rooms.archived)return
+      if(action==='roomsQR')qrRoom=rooms.current
+      return sendInvitation(button,rooms.current,action)
+    }
     if(ui==='roomResign') return confirm(rooms)
     if(action==='roomsKeep')return dismissCancel()
     if(action==='roomsName')return editLabel(rooms,code)
@@ -825,7 +852,7 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       if(!canStudy(s)||action==='roomsTogether'&&rooms.offline)return
       return send(action)
     }
-    if(action==='roomsAnalyze')return canReview(s)?send(action):undefined
+    if(action==='roomsAnalyze')return canReview(s)&&!rooms.helpBlocked?send(action):undefined
     if(action==='roomsArchiveIdle')return askIdle(s)
     if(action==='roomsArchiveIdleConfirm') {
       if(!confirmableIdle(s))return

@@ -44,6 +44,21 @@ export function advancedComparison(p,controls) {
   return details('comparison',tr('Ver comparación avanzada','View advanced comparison'),p.comparisonDetail,controls)
 }
 
+export function relatedStudy(s,{esc,icon}) {
+  const {related:r,history,browsing}=s.play
+  if(!r||s.mode!=='play') return ''
+  const move=r.ply?Math.ceil(r.ply/2)+(r.ply%2?'. ':'… ')+history[r.ply-1]:tr('Inicio','Start')
+  const label=r.thematic?tr('Practica el mismo tema','Practise the same theme'):
+    r.reviewed?tr('Practica esta decisión','Practise this decision'):tr('Esta posición en el curso','This position in the course')
+  const step=item=>item.step>1?' · '+tr('paso ','step ')+item.step:''
+  return `<section class="study-match">
+    <div><strong>${label}</strong>
+      ${browsing?'<small>'+esc(move)+'</small>':'<button type="button" class="inline" data-ply="'+r.ply+'">'+esc(move)+'</button>'}</div>
+    ${r.lesson?`<button class="inline" data-related-lesson="${esc(r.lesson.id)}">${icon('learn')}${esc(r.lesson.title+step(r.lesson))}</button>`:''}
+    ${r.puzzle?`<button class="inline" data-related-puzzle="${esc(r.puzzle.id)}">${icon('target')}${esc(r.puzzle.theme+step(r.puzzle))} · ${tr('Práctica libre','Free practice')}</button>`:''}
+  </section>`
+}
+
 export function reviewOutcome(s,{esc,icon}) {
   const p=s.play
   if(s.mode!=='play'||!p.coverage||p.browsing||p.thinking||p.reviewing||p.analyzing||s.trainer.busy) return null

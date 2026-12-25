@@ -79,7 +79,7 @@ async function boot(t,{missing,lang='es',hash='',saved}={}) {
       if(context.parentURL!==entry) return next(specifier,context)
       switch(specifier) {
         case './language.js': return {url:new URL('language.js?startup='+id,dist).href,shortCircuit:true}
-        case './view.js': return stub('export const render=tourFixture.render, preferences=()=>({}), applyPreferences=()=>{}')
+        case './view.js': return stub('export const render=tourFixture.render, preferences=()=>({}), applyPreferences=()=>{}, revealActivity=()=>{}')
         case './engine.js': return stub('export class Engine {search(){throw Error("unexpected search")}}')
         case './profile.js': return stub("export {fresh,decode} from '"+new URL('profile.js',dist).href+
           "'; export const connect=async()=>({read:async()=>tourFixture.saved,write:async()=>{}})")

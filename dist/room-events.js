@@ -9,6 +9,7 @@ export function subscribe({code,revision,player,onRoom,onStatus,onPresence}) {
   const host=roomHost()
   let socket,stopped=false,sent=false,open=false,last=revision,version2=false
   let color,createdAt,inflight,sequence=0,online=null,watchTimer
+  let batch=false
   const pending=new AbortController()
   const timer=setTimeout(lost,8000)
   function presence(value) {
@@ -48,11 +49,12 @@ export function subscribe({code,revision,player,onRoom,onStatus,onPresence}) {
   // A Sites connection can be on another Worker than the opponent. At
   // most one read can be outstanding, with its own deadline. Never send
   // credentials again or attempt to replay a write on timeout.
-  if(host==='sites') unsubscribe.watch=()=>{
+  if(host==='sites') unsubscribe.watch=mode=>{
     if(stopped || !open || !version2 || socket.readyState!==1) return lost()
     if(inflight || watchTimer!==undefined) return
-    watchTimer=setTimeout(lost,8000)
-    try {socket.send(JSON.stringify({type:'watch'}))}
+    const listen=batch && (mode==='listen'||mode==='offers')
+    watchTimer=setTimeout(lost,listen?31000:8000)
+    try {socket.send(JSON.stringify(listen?mode:{type:'watch'}))}
     catch {lost()}
   }
 
@@ -65,6 +67,9 @@ export function subscribe({code,revision,player,onRoom,onStatus,onPresence}) {
     // advance to a revision already validated by the session for this seat.
     if(body?.revision!==last && !(host==='sites' && valid(current) && current.revision===body?.revision))
       return Promise.reject(problem('stale'))
+    // A move supersedes a pending listen on the server. The action has
+    // its own short reply deadline and is never replayed on timeout.
+    if(batch) {clearTimeout(watchTimer);watchTimer=undefined}
     const id=++sequence
     return new Promise((resolve,reject)=>{
       inflight={id,revision:body.revision,signal,resolve,reject,timer:setTimeout(lost,7500)}
@@ -101,7 +106,10 @@ export function subscribe({code,revision,player,onRoom,onStatus,onPresence}) {
         return finish(frame.room)
       }
       // Old servers only support raw read-only snapshots, never actions.
-      if(!open) version2=frame?.type==='room'
+      if(!open) {
+        version2=frame?.type==='room'
+        batch=host==='sites' && version2 && frame.batch===1
+      }
       if(version2 && frame?.type!=='room') return lost()
       const room=version2?frame.room:frame
       if(!valid(room)) return lost()

@@ -44,13 +44,15 @@ export function drawMiniBoard(grid,b,{flipped,selected,last,destinations},bind) 
 }
 
 // A sandbox for variations. Its moves are never dispatched to the match.
-export function laboratory(root,{fen,version,board,historyKeys},{evaluate,replay}) {
+export function laboratory(root,{fen,version,board,historyKeys,roomHelpBlocked},{evaluate,replay}) {
   const b=new Chess(replay?.fen??fen)
   const keys=replay?[key(b)]:historyKeys.slice()
   const {flipped}=board
   let selected=null
   root.innerHTML=`
-    <p>${!replay?tr('Prueba hasta 12 jugadas sin cambiar la partida.','Try up to 12 moves without changing your game.'):replay.line.length>1?
+    <p>${!replay&&roomHelpBlocked?tr('Puedes probar jugadas a mano. El motor está en pausa mientras juegas con un amigo.',
+      'Try moves on your own. The engine is paused while you play a friend.'):
+      !replay?tr('Prueba hasta 12 jugadas sin cambiar la partida.','Try up to 12 moves without changing your game.'):replay.line.length>1?
       tr('Recorre la jugada de tu partida, una posible respuesta y tu solución.','Step through your game move, a possible reply and your solution.'):
       tr('Compara la jugada de tu partida con tu solución.','Compare the move from your game with your solution.')}</p>
     <div class="lab-board" role="group" aria-label="${tr('Tablero de variantes','Variation board')}"></div>
@@ -105,7 +107,7 @@ export function laboratory(root,{fen,version,board,historyKeys},{evaluate,replay
       }
     })
     get('.back').disabled=replay?step===0:!history.length
-    get('.evaluate').disabled=replay?step===steps.length-1:!history.length
+    get('.evaluate').disabled=replay?step===steps.length-1:!!roomHelpBlocked||!history.length
     get('.lab-choices').hidden=done
     select.replaceChildren(...moves.map(m=>new Option(sanEs(m.san)+' · '+m.from+'–'+m.to,m.lan)))
     get('[type="submit"]').disabled=!moves.length
@@ -116,6 +118,6 @@ export function laboratory(root,{fen,version,board,historyKeys},{evaluate,replay
     if(select.value) play(select.value)
   }
   get('.back').onclick=()=>{if(replay)return navigate(-1);if(b.undo())keys.pop();selected=null;draw()}
-  get('.evaluate').onclick=()=>replay?navigate(1):evaluate({version,moves:b.history({verbose:true}).map(m=>m.lan)})
+  get('.evaluate').onclick=()=>replay?navigate(1):!roomHelpBlocked&&evaluate({version,moves:b.history({verbose:true}).map(m=>m.lan)})
   draw()
 }

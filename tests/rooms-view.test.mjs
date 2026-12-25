@@ -34,11 +34,96 @@ test('El enlace local cambia de origen y transmite únicamente el código en el 
   assert.equal(invitationURL('ABC234','https://person:demo@chess.example/app?private=1#data'),'https://chess.example/#join=ABC234')
   assert.equal(invitationURL('XX0BBB'),null)
   assert.equal(invitationURL('ABC234','file:///game'),null)
-  assert.match(panel,/roomsCopyLink/)
+  assert.match(panel,/roomsShare[\s\S]*Compartir enlace[\s\S]*roomsCopyLink[\s\S]*roomsQR" aria-haspopup="dialog"[\s\S]*roomCopy/)
+  assert.match(panel,/solo funciona en este equipo/)
+  assert.match(panel,/Jugarás con blancas[\s\S]*Tu rival jugará con negras/)
   assert.doesNotMatch(panel,/secret|score|roomResign/)
   assert.match(panel,/roomCopy/)
   assert.match(panel,/roomsCancel/)
   assert.match(roomBrief(s),/ABC234/)
+})
+
+test('El enlace es la opción principal solo en espera y el código sigue disponible en la partida',t=>{
+  install(t,'location',new URL('https://academy.example/?lang=en#resume-play'))
+  const seat=game({state:'waiting',color:'b'})
+  const state={rooms:rooms(seat),play:{history:[]}}
+  const render=()=>roomPanel(state,'',null,helpers)
+  const waiting=render()
+  assert.match(waiting,/Jugarás con negras[\s\S]*Tu rival jugará con blancas/)
+  assert.match(waiting,/value="https:\/\/academy\.example\/#join=ABC234"[\s\S]*data-action="roomsShare"/)
+  assert.match(waiting,/solo con tu rival[\s\S]*Unirme/)
+  assert.doesNotMatch(waiting,/lang=en|resume-play|room-guest|solo funciona en este equipo/)
+  for(const phase of ['active','finished']) {
+    seat.state=phase
+    state.play.over=phase==='finished'
+    assert.doesNotMatch(render(),/roomsShare|roomsCopyLink|roomsQR|#join=/)
+    assert.match(render(),/roomCopy/)
+  }
+})
+
+test('Controles de invitación, cancelación nativa, copia manual, cierre de QR y respuestas tardías',async t=>{
+  const entry=new URL('../dist/rooms-view.js?invite-actions',import.meta.url).href
+  const stub='data:text/javascript,'+encodeURIComponent(`
+    export const calls=[],response={}
+    export const inviteLink=code=>'https://chess.example/#join='+code
+    export const secondPlayerURL=()=>null
+    export const copyInvite=text=>{calls.push(['copy',text]);return response.copy}
+    export const shareInvite=code=>{calls.push(['share',code]);return response.share}
+    export const showInviteQR=code=>{calls.push(['show',code]);return response.show}
+    export const closeInviteQR=()=>{calls.push(['close'])}
+  `)
+  const hooks=registerHooks({resolve(specifier,ctx,next) {
+    if(ctx.parentURL===entry&&specifier==='./room-invite.js')return {url:stub,shortCircuit:true}
+    return next(specifier,ctx)
+  }})
+  t.after(()=>hooks.deregister())
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {roomControls:controls}=await import(entry)
+  const {calls,response}=await import(stub)
+  const seat=game({state:'waiting'}), state={rooms:rooms(seat)}
+  const sent=[],feedback={},field={focus(){},select(){this.selected=true}}
+  const box={isConnected:true,dataset:{code:seat.code},querySelector:s=>s==='small'?feedback:field}
+  const ui=controls({...helpers,modal:{},read:()=>state,send:(...args)=>sent.push(args)})
+  const click=key=>ui.click({dataset:key==='roomCopy'?{ui:key}:{action:key},closest:()=>box})
+  response.share='cancelled'
+  await click('roomsShare')
+  assert.deepEqual(calls,[['share','ABC234']])
+  assert.equal(feedback.textContent,'')
+  response.share='copied'
+  await click('roomsShare')
+  assert.match(feedback.textContent,/Enlace copiado.*mensaje privado/)
+  t.mock.timers.tick(4000)
+  assert.equal(feedback.textContent,'')
+  response.copy=true
+  await click('roomsCopyLink')
+  assert.equal(feedback.textContent,'Enlace copiado')
+  assert.deepEqual(calls.at(-1),['copy','https://chess.example/#join=ABC234'])
+  await click('roomCopy')
+  assert.equal(feedback.textContent,'Código copiado')
+  assert.deepEqual(calls.at(-1),['copy','ABC234'])
+  response.copy=false
+  await click('roomsCopyLink')
+  assert.ok(field.selected)
+  assert.match(feedback.textContent,/Copia el enlace seleccionado/)
+  response.show=false
+  await click('roomsQR')
+  assert.match(feedback.textContent,/No se pudo mostrar el QR/)
+  const {promise,resolve}=Promise.withResolvers()
+  response.share=promise
+  const pending=click('roomsShare')
+  response.show=true
+  await click('roomsQR')
+  assert.deepEqual(calls.at(-1),['show','ABC234'])
+  resolve('copied')
+  await pending
+  assert.equal(feedback.textContent,'')
+  seat.state='active'
+  ui.render()
+  assert.deepEqual(calls.at(-1),['close'])
+  const count=calls.length
+  for(const key of ['roomsQR','roomsCopyLink','roomsShare'])await click(key)
+  assert.equal(calls.length,count)
+  assert.deepEqual(sent,[])
 })
 
 test('El listado muestra los turnos, permite cancelar únicamente la espera y escapa los códigos',()=>{
@@ -69,6 +154,7 @@ test('Al actualizar las partidas se conserva la entrada, la selección y el foco
     showDialog(key,title,html) {
       shows++
       assert.match(html,/name="seat" value="random" checked/)
+      assert.match(html,/Crear enlace de invitación[\s\S]*Ya tengo un código/)
       assert.match(html,/Solo en este equipo/)
       modal.open=true
       modal.dataset.dialog=key
@@ -237,7 +323,7 @@ test('Cancelar desde la sala exige confirmación vigente. Cerrar, desconectar o 
   const {ui,click,sent,shown,modal}=harness(t,state)
   click('roomsCancelConfirm')
   click('roomsCancel')
-  assert.match(shown[0],/ABC234[\s\S]*dejará de funcionar[\s\S]*Seguir esperando/)
+  assert.match(shown[0],/El enlace y el código[\s\S]*ABC234[\s\S]*dejarán de funcionar[\s\S]*Seguir esperando/)
   assert.equal(modal.dataset.dialog,'room-cancel')
   modal.close()
   click('roomsCancelConfirm')
@@ -330,8 +416,14 @@ test('Nombres en el navegador por partida y color con caducidad, sin filtrarlos 
 
 test('Un enlace precarga una sola vez. Una actualización no borra lo escrito ni ocupa plaza',t=>{
   const state={rooms:{...rooms(),open:true,invite:'ABC234'}}
-  const {ui,field,sent,shown}=harness(t,state)
+  const {ui,field,sent,shown,join,own}=harness(t,state)
+  let focused=false
+  join.focus=()=>{focused=true}
+  field.focus=()=>assert.fail('El enlace no debe abrir el teclado en móvil')
   ui.render()
+  assert.ok(focused)
+  assert.match(own.textContent,/Al pulsar «Unirme»/)
+  assert.doesNotMatch(own.textContent,/blancas|negras/)
   assert.equal(field.value,'ABC234')
   assert.ok(shown[0].indexOf('room-join')<shown[0].indexOf('room-create'))
   field.value='DEF567'
@@ -563,7 +655,7 @@ test('La revancha prepara el color opuesto y espera una invitación explícita. 
   click('roomsRematch')
   state.rooms.open=true
   ui.render()
-  assert.match(shown[0],/Crea otro código[\s\S]*value="b" checked/)
+  assert.match(shown[0],/Crea otro enlace[\s\S]*value="b" checked/)
   assert.deepEqual(sent,[['roomsOpen']])
   install(t,'FormData',class {get(){return 'b'}})
   ui.submit({id:'room-create'})
@@ -624,6 +716,8 @@ test('En inglés se puede reclamar tablas, volver a la partida y reintentar tras
   t.after(()=>hook.deregister())
   install(t,'location',new URL('https://localhost/?lang=en'))
   const {roomPanel:render,roomButton:access,roomRows:rows}=await import(entry)
+  const invitation=render({rooms:rooms(game({state:'waiting'})),play:{history:[]}},'',null,helpers)
+  assert.match(invitation,/You will play White[\s\S]*Your friend will play Black[\s\S]*Share link[\s\S]*Copy link[\s\S]*QR code[\s\S]*Copy code/)
   const s={rooms:rooms(game()),play:{status:'Your turn',claimable:true,history:['e4']}}
   assert.match(access(s.rooms,helpers.icon),/1<span class="sr"> active game<\/span>/)
   const draw=()=>render(s,'score',(n,label)=>label,helpers)
