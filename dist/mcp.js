@@ -110,19 +110,27 @@ function studyLine(state, moves) {
 // it. An open/close cycle during an async command also invalidates the reply.
 function dialogGuard(signal) {
   const doc = globalThis.document;
-  let tour = 0, explorer = 0, observer;
+  let tour = 0, explorer = 0, home = 0, observer;
   const changed = records => {
     if (records.some(r => r.target.id === 'tour')) tour++;
     if (records.some(r => r.target.id === 'explorer')) explorer++;
+    if (records.some(r => r.target.id === 'home')) home++;
   };
   if (doc?.documentElement && typeof globalThis.MutationObserver === 'function') {
     observer = new MutationObserver(changed);
     observer.observe(doc.documentElement, {subtree: true, attributeFilter: ['open']});
+    const homeElement = doc.getElementById?.('home');
+    if (homeElement) observer.observe(homeElement, {attributeFilter: ['hidden']});
     signal.addEventListener('abort', () => observer.disconnect(), {once: true});
   }
   return started => {
     signal.throwIfAborted();
     if (observer) changed(observer.takeRecords());
+    const homeElement = doc?.getElementById?.('home');
+    if ((homeElement && !homeElement.hidden) || (started && started.home !== home)) {
+      throw new Error(tr('Abre una actividad antes de usar la ayuda externa.',
+        'Open an activity before using external assistance.'));
+    }
     const open = id => doc?.getElementById?.(id)?.open ?? !!doc?.querySelector?.('dialog#'+id+'[open]');
     if (open('tour') || (started && started.tour !== tour)) {
       throw new Error(tr('El recorrido interrumpe la ayuda externa. Cuando termine, vuelve a leer la posición.',
@@ -130,7 +138,7 @@ function dialogGuard(signal) {
     }
     const visible = open('explorer');
     if (started && (started.explorer !== explorer || started.visible !== visible)) stale();
-    return {tour, explorer, visible};
+    return {tour, explorer, home, visible};
   };
 }
 

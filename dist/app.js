@@ -6,13 +6,14 @@ import {connect,decode,fresh} from './profile.js'
 import {registerTutor} from './mcp.js'
 import {language,tr,saveLanguage,translatePage} from './language.js'
 import {download} from './download.js'
+import {newMatch} from './sessions.js'
 
 translatePage()
 function changeLanguage(code,mode) {
   const url=new URL(location.href)
   if(saveLanguage(code)) url.searchParams.delete('lang')
   else url.searchParams.set('lang',code)
-  url.hash=mode==='welcome'?'welcome':'resume-'+mode
+  url.hash=mode==='welcome'||mode==='welcome-home'?mode:mode==='home'?'home':'resume-'+mode
   if(url.search===location.search) {
     history.replaceState(null,'',url)
     location.reload()
@@ -134,10 +135,18 @@ async function start() {
     createRooms=changed=>browserSession(changed,{invite,download:io.download,beforeReload:()=>app.flush()})
   }
   const engine=new Engine()
-  let reviewTimer,current
+  let reviewTimer,current,homeOpen=!invite && !/^#resume-(play|puzzles|learn|progress)$/.test(location.hash) && location.hash!=='#welcome'
+  const savedMatch=!!profile.match?.moves?.length&&!newMatch(profile.match).over
   function display(state,dispatch) {
     current=state
-    render(state,dispatch)
+    const visibleState=homeOpen&&state.rooms?.open?{...state,rooms:{...state.rooms,open:false}}:state
+    render(visibleState,dispatch)
+    if(homeOpen) {
+      const active=state.rooms?.current?.state
+      const resumeButton=document.querySelector('[data-home="continue"]')
+      if(resumeButton)resumeButton.hidden=!(savedMatch||active==='waiting'||active==='active')
+      document.querySelectorAll?.('#nav [aria-current]').forEach(button=>button.removeAttribute('aria-current'))
+    }
     clearTimeout(reviewTimer)
     // The regular clock check is every 30 s. Wake the progress view at
     // the actual deadline too, without polling every second.
@@ -149,10 +158,75 @@ async function start() {
   }
   // A language switch carries its own destination. Ordinary visits start in Play.
   const resume=location.hash.match(/^#resume-(play|puzzles|learn|progress)$/)?.[1]
-  const welcome=location.hash==='#welcome'
-  if(resume || welcome) history.replaceState(null,'',location.pathname+location.search)
+  const welcome=location.hash==='#welcome'||location.hash==='#welcome-home'
+  const welcomeHome=location.hash==='#welcome-home'
+  const homeResume=location.hash==='#home'
+  if(resume || welcome || homeResume) history.replaceState(null,'',location.pathname+location.search)
+  homeOpen=(!resume&&!welcome&&!invite)||homeResume||welcomeHome
+  const home=document.getElementById('home')
+  function showHome() {
+    if(!home)return
+    home.innerHTML=`<div class="home-hero">
+      <div class="home-copy"><p class="home-kicker">Chess Academy</p>
+        <h1 id="home-title">${tr('Tu próxima jugada empieza aquí','Your next move starts here')}</h1>
+        <p>${tr('Descubre el juego, mejora con cada partida y comparte el tablero con tus amigos.','Discover the game, improve with every match and share the board with friends.')}</p>
+        <button class="primary home-continue" data-home="continue" ${savedMatch||['active','waiting'].includes(current.rooms?.current?.state)?'':'hidden'}>${tr('Continuar partida','Continue game')}</button>
+      </div>
+      <div class="home-art" role="img" aria-label="${tr('Tablero de ajedrez en un castillo medieval','Chessboard in a medieval castle')}"></div>
+    </div>
+    <div class="home-choices"><h2>${tr('¿Qué te apetece hacer?','What would you like to do?')}</h2>
+      <div class="home-cards">
+        <button data-home="play"><span class="home-card-icon" aria-hidden="true">♞</span><strong>${tr('Contra la máquina','Play the computer')}</strong><span>${tr('Elige tu rival y juega a tu ritmo.','Choose an opponent and play at your own pace.')}</span><span class="home-card-action" aria-hidden="true">${tr('Elegir rival','Choose opponent')}</span></button>
+        <button data-home="friend" ${createRooms?'':'disabled'}><span class="home-card-icon" aria-hidden="true">♚</span><strong>${tr('Con un amigo','Play a friend')}</strong><span>${createRooms?tr('Crea una invitación o entra con un código.','Create an invitation or join with a code.'):tr('Disponible con conexión.','Available online.')}</span><span class="home-card-action" aria-hidden="true">${tr('Jugar juntos','Play together')}</span></button>
+        <button data-home="learn"><span class="home-card-icon" aria-hidden="true">♙</span><strong>${tr('Aprender','Learn')}</strong><span>${tr('Lecciones y ejercicios para mejorar tu juego.','Lessons and puzzles to improve your game.')}</span><span class="home-card-action" aria-hidden="true">${tr('Explorar lecciones','Explore lessons')}</span></button>
+      </div>
+    </div>`
+    home.hidden=false
+    document.body.classList.add('home-active')
+    document.querySelectorAll('#nav [aria-current]').forEach(button=>button.removeAttribute('aria-current'))
+  }
+  function leaveHome() {
+    if(!homeOpen)return
+    homeOpen=false
+    if(home)home.hidden=true
+    document.body?.classList?.remove('home-active')
+    document.querySelector?.('#nav [data-mode="'+current.mode+'"]')?.setAttribute('aria-current','page')
+  }
   const app=academy({lessons,puzzles,profile,store,engine,render:display,io,initialNotice,recovery,blocked,
     initialMode:resume??'play',createRooms})
+  if(homeOpen)showHome()
+  const tourDialog=document.getElementById('tour')
+  let returnHomeAfterTour=false
+  if(tourDialog && typeof MutationObserver!=='undefined') {
+    const observer=new MutationObserver(()=>{
+      if(tourDialog.open && homeOpen) {
+        returnHomeAfterTour=true
+        leaveHome()
+      } else if(!tourDialog.open && returnHomeAfterTour) {
+        returnHomeAfterTour=false
+        if(current.mode==='play') {homeOpen=true;showHome()}
+      }
+    })
+    observer.observe(tourDialog,{attributes:true,attributeFilter:['open']})
+    window.addEventListener('pagehide',event=>{if(!event.persisted)observer.disconnect()})
+  }
+  document.addEventListener('click',event=>{
+    const choice=event.target.closest?.('[data-home]')?.dataset.home
+    if(choice) {
+      leaveHome()
+      if(choice==='learn')app.dispatch('mode','learn')
+      else if(choice==='friend')app.dispatch('roomsOpen')
+      else {
+        if(choice==='play'&&current.rooms)app.dispatch('roomsLeave')
+        app.dispatch('mode','play')
+        if(choice==='play')document.querySelector('[data-ui="game"]')?.click()
+      }
+      window.scrollTo({top:0,behavior:'instant'})
+      document.getElementById('main')?.focus({preventScroll:true})
+      return
+    }
+    if(homeOpen&&event.target.closest?.('#nav button[data-mode],button.coach'))leaveHome()
+  },true)
   const idle=new AbortController()
   const toggle=document.querySelector('#language')
   if(toggle && document.documentElement) {
@@ -165,14 +239,14 @@ async function start() {
           'Progress was not saved. Switching languages reloads the page and discards unsaved changes. Continue?'))) return
         const series=current.mode==='puzzles' && current.puzzle.series
         const finished=series && current.puzzle.complete && series.index===series.total
-        changeLanguage(tr('en','es'),finished?'learn':current.mode)
+        changeLanguage(tr('en','es'),homeOpen?'home':finished?'learn':current.mode)
       } finally {toggle.disabled=false}
     }
     prepareTour({
       existing,blocked:blocked||recovery!==undefined||!!resume||!!invite,welcome,lessons,puzzles,
       read:()=>current,deciding:()=>deciding||toggle.disabled,
-      switchLanguage:()=>changeLanguage(tr('en','es'),'welcome'),
-      startLesson:index=>app.dispatch('lesson',index)
+      switchLanguage:()=>changeLanguage(tr('en','es'),returnHomeAfterTour?'welcome-home':'welcome'),
+      startLesson:index=>{leaveHome();app.dispatch('lesson',index)}
     },idle)
   }
   registerTutor(app.bridge,()=>idle.abort())

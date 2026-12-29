@@ -42,7 +42,7 @@ export async function buildSites() {
     }}]})
   for(const [file,out] of Object.entries(metafile.outputs))
     if(out.entryPoint) names.set(path.basename(out.entryPoint),path.basename(file))
-  const files=['sw.js','manifest.webmanifest','academy-192.png','academy-512.png','licenses',
+  const files=['sw.js','manifest.webmanifest','academy-192.png','academy-512.png','home-castle.png','licenses',
     'fonts/dm-sans-OFL.txt','fonts/fraunces-OFL.txt','vendor/stockfish.js','vendor/stockfish.wasm','pieces']
   for(const name of files) await cp(path.join(source,name),path.join(client,name),{recursive:true})
   const page=resolveFiles(await readFile(path.join(source,'index.html'),'utf8'))

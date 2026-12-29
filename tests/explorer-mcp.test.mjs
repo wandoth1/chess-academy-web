@@ -65,6 +65,20 @@ function setup(t) {
   return {registry,context,data,bridge,show,calls,call,changes}
 }
 
+test('La portada bloquea las nueve herramientas y al salir restaura el acceso',guard,async t=>{
+  const {registry,call,changes}=setup(t)
+  const home={id:'home',hidden:false}
+  const find=document.getElementById
+  document.getElementById=id=>id==='home'?home:find(id)
+  for(const tool of registry.values())
+    await assert.rejects(tool.execute({}),/Abre una actividad/)
+  home.hidden=true
+  changes.push({target:home})
+  const result=await call()
+  assert.equal(result.mode,'play')
+  assert.equal(result.fen,standard)
+})
+
 test('Nueve herramientas y búsqueda local por nombre sin tildes, año, id y ECO',guard,async t=>{
   const {registry,context,data,calls,call}=setup(t)
   context.state={mode:'progress',fen:null,version:'board'}
