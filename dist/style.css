@@ -595,8 +595,9 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
 .home-continue {margin-top:1.5rem;background:#ead19b;color:#1b3429}
 .home-continue:hover:enabled {background:#f7e4ba}
 .home-choices {margin:2.3rem auto 0}
-.home-choices h2 {font-family:Fraunces,Georgia,serif;font-size:clamp(1.5rem,2.4vw,2rem);color:#173c30;margin-bottom:1.15rem}
-.home-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.home-choices h2 {display:table;font-family:Fraunces,Georgia,serif;font-size:clamp(1.5rem,2.4vw,2rem);color:#e4c589;margin-bottom:1.15rem}
+body:not(.gallery-mode) .home-choices h2 {background:#12342a;border-radius:.5rem;padding:.2rem .65rem}
+.home-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
 .home-cards button {text-align:left;align-items:flex-start;justify-content:flex-start;display:flex;flex-direction:column;gap:.55rem;min-height:13rem;padding:1.45rem 1.55rem;background:#eef2e9;border:1px solid #d7e1d3;border-radius:1rem;color:#173c30;cursor:pointer}
 .home-cards button:hover:enabled {border-color:#91ad93;background:#e6eee3;box-shadow:0 .4rem 1rem #174b3015}
 .home-cards button:focus-visible {outline:3px solid #267aac;outline-offset:3px}
@@ -605,6 +606,7 @@ legend, label[for] { padding:0; font-weight: 670; margin-bottom: .55rem }
 .home-cards .home-card-icon {display:grid;place-items:center;width:2.7rem;height:2.7rem;border-radius:.65rem;background:#d7e5d7;color:#235d43;font:1.7rem/1 Georgia,serif}
 .home-cards .home-card-action {margin-top:auto;padding-top:.45rem;color:#1e674b!important;font-size:.9rem!important;font-weight:700}
 .home-cards button:disabled {opacity:.55;cursor:not-allowed}
+@media (min-width:701px) and (max-width:1000px) {.home-cards {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px) {
   .home-active #main {width:calc(100% - 2rem);margin:1rem auto 5rem}
   .home-hero {grid-template-columns:1fr;min-height:29rem;align-items:end}

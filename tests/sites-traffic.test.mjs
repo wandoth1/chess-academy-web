@@ -17,7 +17,7 @@ function transport(t,batched) {
   const meter={http:0,connections:0,up:0,down:0,reads:0,writes:0}
   const sqlite=new DatabaseSync(':memory:')
   t.after(()=>sqlite.close())
-  for(const name of ['0000_chess','0001_review','0002_invites','0003_review_session'])
+  for(const name of ['0000_chess','0001_review','0002_invites','0003_review_session','0004_spectators','0005_spectator_daily'])
     sqlite.exec(readFileSync(new URL('../drizzle/'+name+'.sql',import.meta.url),'utf8'))
   const DB={
     prepare(sql) {

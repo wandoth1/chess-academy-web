@@ -18,7 +18,7 @@
   <a class="skip" href="#main">Ir a la actividad</a>
   <header class="mast">
     <div class="mast-inner">
-      <div class="wordmark"><img src="./knight.svg" alt="" width="42" height="42"><span>Chess Academy</span></div>
+      <button class="wordmark" type="button" data-home-open aria-label="Chess Academy · Inicio"><img src="./knight.svg" alt="" width="42" height="42"><span>Chess Academy</span></button>
       <nav id="nav" aria-label="Secciones"></nav>
       <div class="mast-actions">
         <button id="language" type="button" lang="en" aria-label="Switch to English" title="Switch to English">EN</button>
@@ -59,6 +59,8 @@
     <section id="progress" hidden aria-label="Mi progreso"></section>
     <p id="live" class="sr" role="status" aria-atomic="true">Preparando el tablero…</p>
   </main>
+  <div id="clock-float"></div>
+  <p id="clock-alert" class="sr" role="alert"></p>
   <dialog id="modal" aria-labelledby="modal-heading"></dialog>
   <div id="tour-shade" aria-hidden="true" hidden></div>
   <dialog id="tour" aria-labelledby="tour-title"></dialog>

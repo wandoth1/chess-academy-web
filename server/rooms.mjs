@@ -3,7 +3,8 @@ import {DatabaseSync} from 'node:sqlite'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {publicRoom,roomGame} from '../dist/room-game.js'
-import {RequestError,alphabet,checkpoint,colorOf,day,play,validate,view} from './room-rules.mjs'
+import {RequestError,alphabet,checkpoint,colorOf,day,flag,newClock,observe,play,validate,view} from './room-rules.mjs'
+import {flagMargin,validClock} from '../dist/clock.js'
 export {RequestError,normalizeCode,expiry} from './room-rules.mjs'
 
 export const newCode=()=>Array.from({length:6},()=>alphabet[randomInt(alphabet.length)]).join('')
@@ -30,6 +31,11 @@ function decode(row,repairs) {
           (state!=='finished'||!Number.isSafeInteger(at)||at<updatedAt)) ||
         history.length>200_000) throw Error()
     row.moves=JSON.parse(history)
+    // Older rooms have no clock. A damaged one is never guessed.
+    if(typeof row.clock==='string') {
+      row.clock=JSON.parse(row.clock)
+      if(!validClock(row.clock)) throw Error()
+    }
     if((lastOfferPly!==null && (state!=='active'||lastOfferPly!==row.moves.length)) ||
        (offer!==null && lastOfferPly===null)) throw Error()
     const info=publicRoom(view(row,white??black))
@@ -101,6 +107,7 @@ function migrate(db) {
     if(!columns.has('lastOfferPly')) db.exec('ALTER TABLE rooms ADD COLUMN lastOfferPly INTEGER')
     if(!columns.has('checkpoint')) db.exec('ALTER TABLE rooms ADD COLUMN checkpoint TEXT')
     if(!columns.has('checkpointHash')) db.exec('ALTER TABLE rooms ADD COLUMN checkpointHash TEXT')
+    if(!columns.has('clock')) db.exec('ALTER TABLE rooms ADD COLUMN clock TEXT')
     // The original schema had no expiry or local library. Give both players
     // a chance to retrieve a dormant game before the first cleanup. Never
     // reopen play, award a win, or extend lifetimes on later restarts.
@@ -172,7 +179,7 @@ function store(db) {
   const exists=db.prepare('SELECT 1 FROM rooms WHERE code=?')
   // SQLite can hold integers larger than Number.MAX_SAFE_INTEGER. Return
   // those as doubles for per-row rejection instead of aborting list.all().
-  const fields=`code,white,black,state,moves,result,reason,offer,checkpoint,checkpointHash,
+  const fields=`code,white,black,state,moves,result,reason,offer,checkpoint,checkpointHash,clock,
     CAST(lastOfferPly AS REAL) AS lastOfferPly,
     CAST(revision AS REAL) AS revision,CAST(updatedAt AS REAL) AS updatedAt,
     CAST(createdAt AS REAL) AS createdAt,CAST(whiteAckAt AS REAL) AS whiteAckAt,
@@ -186,9 +193,9 @@ function store(db) {
      (black=? AND (state<>'finished' OR blackAckAt IS NULL)))
     ORDER BY updatedAt DESC,code`)
   const insert=db.prepare(`INSERT INTO rooms(code,white,black,state,revision,moves,result,reason,
-    updatedAt,createdAt,checkpoint,checkpointHash) VALUES(?,?,?,'waiting',1,'[]','*',NULL,?,?,?,?)`)
-  const update=db.prepare(`UPDATE rooms SET white=?,black=?,state=?,revision=revision+1,
-    moves=?,result=?,reason=?,updatedAt=?,offer=?,lastOfferPly=?,checkpoint=?,checkpointHash=?
+    updatedAt,createdAt,checkpoint,checkpointHash,clock) VALUES(?,?,?,'waiting',1,'[]','*',NULL,?,?,?,?,?)`)
+  const update=db.prepare(`UPDATE rooms SET white=?,black=?,state=?,revision=?,
+    moves=?,result=?,reason=?,updatedAt=?,offer=?,lastOfferPly=?,checkpoint=?,checkpointHash=?,clock=?
     WHERE code=? AND revision=?`)
   const repair=db.prepare(`UPDATE rooms SET checkpoint=?,checkpointHash=?
     WHERE code=? AND revision=? AND moves=? AND state=? AND reason IS ? AND result=?`)
@@ -230,7 +237,24 @@ function store(db) {
     }
     if(total>=20 || (inviting && waiting>=5)) throw new RequestError(409,'room_limit')
   }
-  function write(player,action,code,body) {
+  const clockText=room=>room.clock?JSON.stringify(room.clock):null
+  // Call inside a transaction. Room and position already carry any change.
+  function save(room,position,previous) {
+    const history=JSON.stringify(room.moves),encoded=JSON.stringify(position)
+    const saved=update.run(room.white,room.black,room.state,room.revision,history,room.result,room.reason,
+      room.updatedAt,room.offer,room.lastOfferPly,encoded,seal(room,history,encoded),clockText(room),
+      room.code,previous)
+    if(!saved.changes) throw new RequestError(409,'stale')
+  }
+  // Reading is how this server learns that a flag fell or a move arrived.
+  function settle(room,position,player,now,listing) {
+    const previous=room.revision
+    const event=listing?flag(room,position,now,flagMargin)&&'flag':observe(room,position,player,now)
+    if(!event) return
+    if(event!=='early') room.revision++
+    save(room,position,previous)
+  }
+  function write(player,action,code,body,clocks) {
     const now=Date.now()
     if(action==='create') {
       capacity(player,now,true)
@@ -238,14 +262,20 @@ function store(db) {
       const white=body.color==='random'?randomInt(2)===0:body.color==='w'
       const row={code,revision:1,state:'waiting',result:'*',reason:null}
       const encoded=JSON.stringify(initial)
-      insert.run(code,white?player:null,white?null:player,now,now,encoded,seal(row,'[]',encoded))
-      return view({...read(code,now),moves:[]},player)
+      const clock=body.clock?newClock(body.clock):undefined
+      insert.run(code,white?player:null,white?null:player,now,now,encoded,seal(row,'[]',encoded),clockText({clock}))
+      return view({...read(code,now),moves:[],clock},player,now)
     }
     const room=read(code,now)
     if(action!=='join' && !colorOf(room,player)) throw new RequestError(403,'forbidden')
     let position=decode(room)
+    if(action!=='join' && action!=='ack' && flag(room,position,now)) {
+      const previous=room.revision++
+      save(room,position,previous)
+      return view(room,player,now)
+    }
     if(action==='ack') {
-      const current=view(room,player)
+      const current=view(room,player,now)
       if(body.revision!==room.revision) throw new RequestError(409,'stale')
       if(room.state!=='finished') throw new RequestError(409,'state')
       // A repeated ACK, including after a lost response, never extends expiry.
@@ -254,29 +284,38 @@ function store(db) {
     }
     if(action==='join') {
       // Reopening one's own link never claims the second seat or advances play.
-      if(colorOf(room,player)) return view(room,player)
+      if(colorOf(room,player)) return view(room,player,now)
       if(room.state!=='waiting') throw new RequestError(409,room.state==='active'?'full':room.state)
+      if(room.clock && !clocks) throw new RequestError(409,'clock')
       capacity(player,now,false)
       room[room.white?'black':'white']=player
       room.state='active'
     } else position=play(room,player,action,body,position,now)
     if(action!=='offer' && action!=='decline') room.updatedAt=Math.max(now,room.updatedAt+1)
     const previous=room.revision++
-    const history=JSON.stringify(room.moves),encoded=JSON.stringify(position)
-    const saved=update.run(room.white,room.black,room.state,history,room.result,room.reason,
-      room.updatedAt,room.offer,room.lastOfferPly,encoded,seal(room,history,encoded),code,previous)
-    if(!saved.changes) throw new RequestError(409,'stale')
-    return view(room,player)
+    save(room,position,previous)
+    return view(room,player,now)
   }
 
-  function request(player,action,code,body) {
+  function request(player,action,code,body,{clocks}={}) {
     if(typeof player!=='string' || !player) throw new RequestError(403,'forbidden')
     if(action==='list') {
       const rooms=[],pending=[],repairs=[]
       let skipped=0
       for(const row of list.all(Date.now(),player,player)) {
         try {
-          decode(row,repairs)
+          const position=decode(row,repairs)
+          if(row.clock && row.state==='active') {
+            // Re-read under the write lock. Listing never delivers a position.
+            const fresh=transaction(db,()=>{
+              const current=read(row.code,Date.now())
+              settle(current,decode(current),player,Date.now(),true)
+              return current
+            })
+            rooms.push(...fresh.state==='active'?[view(fresh,player)]:[])
+            pending.push(...fresh.state==='finished'?[view(fresh,player)]:[])
+            continue
+          }
         } catch(error) {
           if(!(error instanceof RequestError) || error.message!=='corrupt_room') throw error
           skipped++
@@ -294,10 +333,15 @@ function store(db) {
       const repairs=[]
       decode(room,repairs)
       persist(repairs)
-      return view(room,player)
+      if(!room.clock || room.state!=='active') return view(room,player)
+      return transaction(db,()=>{
+        const now=Date.now(),current=read(code,now)
+        settle(current,decode(current),player,now)
+        return view(current,player,now)
+      })
     }
     validate(action,body)
-    return transaction(db,()=>write(player,action,code,body))
+    return transaction(db,()=>write(player,action,code,body,clocks))
   }
 
   return {
@@ -310,8 +354,8 @@ function store(db) {
       stopCleanup()
       db.close()
     },
-    request(player,action,code,body) {
-      try {return request(player,action,code,body)}
+    request(player,action,code,body,options) {
+      try {return request(player,action,code,body,options)}
       catch(error) {throw databaseError(error)}
     }
   }

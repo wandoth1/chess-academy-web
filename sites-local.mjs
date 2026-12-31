@@ -22,7 +22,8 @@ export async function previewSites({port=0,artifacts,directory}={}) {
     const url=await mf.ready
     const db=await mf.getD1Database('DB')
     for(const [table,file] of [['chess_rooms','0000_chess.sql'],['chess_review','0001_review.sql'],
-      ['chess_invites','0002_invites.sql'],['chess_review','0003_review_session.sql']]) {
+      ['chess_invites','0002_invites.sql'],['chess_review','0003_review_session.sql'],
+      ['chess_spectators','0004_spectators.sql'],['chess_spectator_daily','0005_spectator_daily.sql']]) {
       if(file==='0003_review_session.sql') {
         if(await db.prepare("SELECT 1 FROM pragma_table_info('chess_review') WHERE name='session_id'").first()) continue
       } else if(await db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").bind(table).first()) continue

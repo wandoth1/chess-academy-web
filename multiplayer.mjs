@@ -103,8 +103,9 @@ async function api(req,res,pathName,host,rooms,limit,notify) {
   } else throw new RequestError(405,'invalid')
   limit(player,action)
   const body=req.method==='POST'?await jsonBody(req):undefined
-  const reply=rooms.request(player,action,code,body)
-  if(req.method==='POST' && code && action!=='ack') notify(reply)
+  const reply=rooms.request(player,action,code,body,{clocks:req.headers['x-chess-clock']==='1'})
+  // A timed read can close the game or start a clock the other tab must see.
+  if(code && action!=='ack' && (req.method==='POST' || reply.clock)) notify(reply)
   send(res,200,reply)
 }
 

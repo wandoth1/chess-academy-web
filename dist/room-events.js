@@ -49,11 +49,12 @@ export function subscribe({code,revision,player,onRoom,onStatus,onPresence}) {
   // A Sites connection can be on another Worker than the opponent. At
   // most one read can be outstanding, with its own deadline. Never send
   // credentials again or attempt to replay a write on timeout.
-  if(host==='sites') unsubscribe.watch=mode=>{
+  if(host==='sites') unsubscribe.watch=(mode,timed)=>{
     if(stopped || !open || !version2 || socket.readyState!==1) return lost()
     if(inflight || watchTimer!==undefined) return
     const listen=batch && (mode==='listen'||mode==='offers')
-    watchTimer=setTimeout(lost,listen?31000:8000)
+    // With a clock the server answers sooner, so a mute channel shows sooner.
+    watchTimer=setTimeout(lost,!listen?8000:timed && mode==='listen'?11000:31000)
     try {socket.send(JSON.stringify(listen?mode:{type:'watch'}))}
     catch {lost()}
   }

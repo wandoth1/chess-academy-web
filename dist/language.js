@@ -39,7 +39,7 @@ export function translatePage() {
   attr('meta[name=description]','content','Learn chess on the board through lessons, tactics and games. Your progress stays in this browser.')
   for(const [selector,label] of Object.entries({
     '#nav':'Sections','#board':'Chessboard','#panel':'Activity','#progress':'My progress',
-    '#reset-camera':'Reset camera','#language':'Cambiar a español'
+    '#reset-camera':'Reset camera','#language':'Cambiar a español','[data-home-open]':'Chess Academy · Home'
   })) attr(selector,'aria-label',label)
   attr('#language','lang','es')
   attr('#language','title','Cambiar a español')

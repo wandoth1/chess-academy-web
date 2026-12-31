@@ -1,3 +1,4 @@
+import {atStake} from './rooms-view.js'
 import {render,preferences,applyPreferences,revealActivity} from './view.js'
 import {lessons} from './lessons.js'
 import {academy,watchVisibility} from './academy.js'
@@ -136,15 +137,21 @@ async function start() {
   }
   const engine=new Engine()
   let reviewTimer,current,homeOpen=!invite && !/^#resume-(play|puzzles|learn|progress)$/.test(location.hash) && location.hash!=='#welcome'
-  const savedMatch=!!profile.match?.moves?.length&&!newMatch(profile.match).over
+  const savedMatch=()=>!!profile.match?.moves?.length&&!newMatch(profile.match).over
+  const canContinue=()=>!!current?.rooms?.resume || ['active','waiting'].includes(current?.rooms?.current?.state) ||
+    (current?.mode==='play'&&!current.rooms?.current&&current.play?.history?.length&&!current.play.over) || savedMatch()
+  // Once per load: a clock keeps running while the home page covers it.
+  let openClocked=true
   function display(state,dispatch) {
     current=state
+    const restored=state.rooms?.current
+    if(openClocked && homeOpen && restored?.clock && ['waiting','active'].includes(restored.state) &&
+       !state.rooms.archived && !state.rooms.open) leaveHome()
     const visibleState=homeOpen&&state.rooms?.open?{...state,rooms:{...state.rooms,open:false}}:state
     render(visibleState,dispatch)
     if(homeOpen) {
-      const active=state.rooms?.current?.state
       const resumeButton=document.querySelector('[data-home="continue"]')
-      if(resumeButton)resumeButton.hidden=!(savedMatch||active==='waiting'||active==='active')
+      if(resumeButton)resumeButton.hidden=!canContinue()
       document.querySelectorAll?.('#nav [aria-current]').forEach(button=>button.removeAttribute('aria-current'))
     }
     clearTimeout(reviewTimer)
@@ -164,13 +171,14 @@ async function start() {
   if(resume || welcome || homeResume) history.replaceState(null,'',location.pathname+location.search)
   homeOpen=(!resume&&!welcome&&!invite)||homeResume||welcomeHome
   const home=document.getElementById('home')
+  const canWatch=document.querySelector('meta[name="chess-rooms"]')?.content==='sites'
   function showHome() {
     if(!home)return
     home.innerHTML=`<div class="home-hero">
       <div class="home-copy"><p class="home-kicker">Chess Academy</p>
-        <h1 id="home-title">${tr('Tu próxima jugada empieza aquí','Your next move starts here')}</h1>
+        <h1 id="home-title" tabindex="-1">${tr('Tu próxima jugada empieza aquí','Your next move starts here')}</h1>
         <p>${tr('Descubre el juego, mejora con cada partida y comparte el tablero con tus amigos.','Discover the game, improve with every match and share the board with friends.')}</p>
-        <button class="primary home-continue" data-home="continue" ${savedMatch||['active','waiting'].includes(current.rooms?.current?.state)?'':'hidden'}>${tr('Continuar partida','Continue game')}</button>
+        <button class="primary home-continue" data-home="continue" ${canContinue()?'':'hidden'}>${tr('Continuar partida','Continue game')}</button>
       </div>
       <div class="home-art" role="img" aria-label="${tr('Tablero de ajedrez en un castillo medieval','Chessboard in a medieval castle')}"></div>
     </div>
@@ -179,6 +187,7 @@ async function start() {
         <button data-home="play"><span class="home-card-icon" aria-hidden="true">♞</span><strong>${tr('Contra la máquina','Play the computer')}</strong><span>${tr('Elige tu rival y juega a tu ritmo.','Choose an opponent and play at your own pace.')}</span><span class="home-card-action" aria-hidden="true">${tr('Elegir rival','Choose opponent')}</span></button>
         <button data-home="friend" ${createRooms?'':'disabled'}><span class="home-card-icon" aria-hidden="true">♚</span><strong>${tr('Con un amigo','Play a friend')}</strong><span>${createRooms?tr('Crea una invitación o entra con un código.','Create an invitation or join with a code.'):tr('Disponible con conexión.','Available online.')}</span><span class="home-card-action" aria-hidden="true">${tr('Jugar juntos','Play together')}</span></button>
         <button data-home="learn"><span class="home-card-icon" aria-hidden="true">♙</span><strong>${tr('Aprender','Learn')}</strong><span>${tr('Lecciones y ejercicios para mejorar tu juego.','Lessons and puzzles to improve your game.')}</span><span class="home-card-action" aria-hidden="true">${tr('Explorar lecciones','Explore lessons')}</span></button>
+        <button data-home="spectate" ${canWatch?'':'disabled'}><span class="home-card-icon" aria-hidden="true">♜</span><strong>${tr('Ver una partida','Watch a game')}</strong><span>${canWatch?tr('Abre el enlace de espectador que te han compartido.','Open the spectator link someone shared with you.'):tr('Disponible en la academia en línea.','Available in the online academy.')}</span><span class="home-card-action" aria-hidden="true">${tr('Entrar como espectador','Watch as a spectator')}</span></button>
       </div>
     </div>`
     home.hidden=false
@@ -188,6 +197,7 @@ async function start() {
   function leaveHome() {
     if(!homeOpen)return
     homeOpen=false
+    openClocked=false
     if(home)home.hidden=true
     document.body?.classList?.remove('home-active')
     document.querySelector?.('#nav [data-mode="'+current.mode+'"]')?.setAttribute('aria-current','page')
@@ -210,16 +220,50 @@ async function start() {
     observer.observe(tourDialog,{attributes:true,attributeFilter:['open']})
     window.addEventListener('pagehide',event=>{if(!event.persisted)observer.disconnect()})
   }
-  document.addEventListener('click',event=>{
+  document.addEventListener('click',async event=>{
+    if(event.target.closest?.('[data-home-open]')) {
+      if(!homeOpen) {
+        homeOpen=true
+        showHome()
+        window.scrollTo({top:0,behavior:'instant'})
+        document.getElementById('home-title')?.focus?.({preventScroll:true})
+      }
+      return
+    }
     const choice=event.target.closest?.('[data-home]')?.dataset.home
     if(choice) {
+      // These two leave a friend game whose clock may be running.
+      const room=current.rooms?.current
+      if((choice==='learn'||choice==='spectate') && room?.clock && room.state==='active' &&
+        atStake(room) && !current.rooms.archived && !await io.confirm(tr(
+          'El reloj de tu partida no se detiene aunque salgas y puedes perderla. ¿Salir?',
+          'The clock in your game does not stop while you are away and you can lose it. Leave?'))) return
+      if(!homeOpen) return
+      if(choice==='spectate') {
+        const button=event.target.closest('[data-home]')
+        button.disabled=true
+        try {
+          const saved=await app.flush()
+          if(!homeOpen||!button.isConnected)return
+          if(!saved && !await io.confirm(tr(
+            'El progreso no se ha guardado. Al salir podrías perder los cambios sin guardar. ¿Continuar?',
+            'Progress was not saved. Leaving may discard unsaved changes. Continue?'))) return
+          if(!homeOpen||!button.isConnected)return
+          const target=new URL('./spectator.html',location.href)
+          target.searchParams.set('lang',language)
+          location.assign(target.href)
+        } finally {button.disabled=false}
+        return
+      }
       leaveHome()
       if(choice==='learn')app.dispatch('mode','learn')
-      else if(choice==='friend')app.dispatch('roomsOpen')
+      else if(choice==='friend') {app.dispatch('mode','play');app.dispatch('roomsOpen')}
       else {
-        if(choice==='play'&&current.rooms)app.dispatch('roomsLeave')
+        // A friend game with a running clock is shown, never left silently.
+        const clocked=!!room?.clock && room.state==='active' && !current.rooms.archived
+        if(choice==='play'&&current.rooms&&!clocked)app.dispatch('roomsLeave')
         app.dispatch('mode','play')
-        if(choice==='play')document.querySelector('[data-ui="game"]')?.click()
+        if(choice==='play'&&!clocked)document.querySelector('[data-ui="game"]')?.click()
       }
       window.scrollTo({top:0,behavior:'instant'})
       document.getElementById('main')?.focus({preventScroll:true})

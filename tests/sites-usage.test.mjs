@@ -26,17 +26,27 @@ test('El coste separa aperturas, mensajes sin tarifa confirmada y consumo compar
 test('Biblioteca, revalidación del motor, modo sin conexión y acceso a una plaza antigua',()=>{
   const cost=estimate({visits:3,games:0,databaseGiB:0,cachedVisits:1,offlineReloads:1,
     libraryLoads:1,cachedEngineLoads:1,offlineDownloads:1,roomChecks:1,mcpExtras:1})
-  assert.equal(cost.requests,17+1+2+4+2+63+1+1)
+  assert.equal(cost.requests,17+1+2+4+2+71+1+1)
   assert.equal(cost.webSocket.estimatedMessages,0)
   assert.equal(cost.webSocket.creditsIfAllMessagesCount,cost.credits)
 })
 
+test('El cálculo incluye espectadores, carga inicial y enlaces en el caso activo',()=>{
+  const cost=estimate({visits:0,games:0,databaseGiB:0,spectatorVisits:5,spectatorLinks:1})
+  assert.equal(cost.breakdown.spectators,5*(81+10)+1)
+  assert.equal(cost.requests,456)
+  assert.equal(cost.spectators.estimatedPolls,405)
+  assert.equal(cost.spectators.dailySuccessfulPollLimit,5000)
+  assert.equal(cost.spectators.hardSpendingCap,false)
+  assert.throws(()=>estimate({visits:0,games:0,databaseGiB:0,spectatorVisits:-1}))
+})
+
 test('Mil jugadores con caché o con mayor actividad y límites compartidos',()=>{
   const {central,busy}=scenarios(1000)
-  assert.equal(central.requests,37750)
-  assert.equal(central.credits,30.70)
-  assert.equal(central.webSocket.creditsIfInboundMessagesCount,61.55)
-  assert.equal(central.webSocket.creditsIfAllMessagesCount,82.46)
+  assert.equal(central.requests,38150)
+  assert.equal(central.credits,30.76)
+  assert.equal(central.webSocket.creditsIfInboundMessagesCount,61.61)
+  assert.equal(central.webSocket.creditsIfAllMessagesCount,82.52)
   assert.equal(central.plans.Plus.reviewIfAllMessagesCount,false)
   assert.equal(busy.plans.Plus.exceedsIfInboundMessagesCount,true)
   assert.equal(busy.plans.Pro.exceedsIfAllMessagesCount,false)

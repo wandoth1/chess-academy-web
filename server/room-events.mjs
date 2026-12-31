@@ -77,8 +77,16 @@ export function roomEvents(server,{rooms,directory,localHost,playerDigest,limit}
     }
   }
   function notify({code,revision}) {
-    for(const [ws,seat] of seats)
-      if(code===seat.code && revision>seat.last) refresh(ws,seat)
+    // Delivering a timed position can itself advance the revision, which
+    // the sockets served earlier in this loop have not seen yet.
+    for(let target=revision,again=true;again;) {
+      again=false
+      for(const [ws,seat] of seats)
+        if(code===seat.code && target>seat.last) {
+          refresh(ws,seat)
+          if(seat.last>target) {target=seat.last;again=true}
+        }
+    }
   }
   function act(ws,seat,frame) {
     if(!seat.v2 || frame?.type!=='action' || Object.keys(frame).length!==4 ||

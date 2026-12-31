@@ -21,7 +21,7 @@ export async function buildSites() {
   }
   // Only immutable assets get a cacheable URL. HTML, service worker,
   // offline list and all the room endpoints stay outside this set.
-  for(const name of ['fonts/dm-sans.woff2','fonts/fraunces.woff2','knight.svg','landscape.svg','puzzles.json','bundle.css']) {
+  for(const name of ['fonts/dm-sans.woff2','fonts/fraunces.woff2','knight.svg','landscape.svg','puzzles.json','bundle.css','spectator.css']) {
     const raw=await readFile(path.join(source,name))
     const content=name.endsWith('.css')?resolveFiles(raw.toString('utf8')):raw
     const target='asset-'+createHash('sha256').update(content).digest('hex').slice(0,20)+path.extname(name)
@@ -33,7 +33,7 @@ export async function buildSites() {
   await build({...options,entryPoints:['server/sites-worker.mjs'],outfile:worker})
   // Flat names preserve the engine's URL relative to import.meta.url. Keep
   // Stockfish, Three, the guided tour and music off the critical JS path.
-  const {metafile}=await build({...options,entryPoints:['dist/app.js','dist/credits.js'],outdir:client,
+  const {metafile}=await build({...options,entryPoints:['dist/app.js','dist/credits.js','dist/spectator.js'],outdir:client,
     splitting:true,metafile:true,entryNames:'module-[hash]',chunkNames:'module-[hash]',
     plugins:[{name:'version-assets',setup(b){
       b.onLoad({filter:/[\\/](app|trainer-panel|view)\.js$/},async({path:file})=>({
@@ -47,6 +47,7 @@ export async function buildSites() {
   for(const name of files) await cp(path.join(source,name),path.join(client,name),{recursive:true})
   const page=resolveFiles(await readFile(path.join(source,'index.html'),'utf8'))
   await writeFile(path.join(client,'credits.html'),resolveFiles(await readFile(path.join(source,'credits.html'),'utf8')))
+  await writeFile(path.join(client,'spectator.html'),resolveFiles(await readFile(path.join(source,'spectator.html'),'utf8')))
   await writeFile(path.join(client,'index.html'),page.replace('<head>',
     '<head>\n  <meta name="chess-rooms" content="sites">\n  <meta name="referrer" content="no-referrer">'))
   // One coherent offline edition, including the chunks of optional features.

@@ -67,7 +67,27 @@ El servidor guarda las jugadas, el resultado, los tiempos y un identificador der
 
 El WebSocket de cada pestaña visible envía acciones con su revisión. Un cambio se confirma en D1 solo si la revisión y la partida coinciden. El rival puede estar en otro servidor. Por eso se consulta la revisión por el mismo canal, primero a los tres segundos y después con intervalos más largos. La comprobación se pausa a los cinco minutos sin cambios. Al ocultar la pestaña se cierra el canal. Si se agotan los intentos de conexión, usa **Actualizar** en modo manual. Una jugada sin confirmar exige recargar el estado antes de continuar. Si el abandono queda sin confirmar, el aviso se mantiene al actualizar. Comprueba la posición antes de volver a intentarlo.
 
-Para probar la versión compilada de Sites con D1 local, usa `npm ci --ignore-scripts` y `npm run rooms:sites -- 4476`. Abre [el servidor de prueba](http://127.0.0.1:4476/) en dos perfiles de navegador. Escribe `stop` para salir. Sus datos se guardan por puerto bajo `outputs/`. El comando `npm run build:sites` genera las carpetas independientes `client` y `server` en un directorio nuevo. El paquete necesita el enlace D1 `DB` y las migraciones de `drizzle/` en orden, de `0000_chess.sql` a `0003_review_session.sql`. En una base existente aplica solo las pendientes. El simulador lo hace al arrancar. Las dos últimas incorporan los cupos y el identificador de sesión. El ajedrez y WebMCP funcionan sin un servidor MCP externo.
+Para probar la versión compilada de Sites con D1 local, usa `npm ci --ignore-scripts` y `npm run rooms:sites -- 4476`. Abre [el servidor de prueba](http://127.0.0.1:4476/) en dos perfiles de navegador. Escribe `stop` para salir. Sus datos se guardan por puerto bajo `outputs/`. El comando `npm run build:sites` genera las carpetas independientes `client` y `server` en un directorio nuevo. El paquete necesita el enlace D1 `DB` y las migraciones de `drizzle/` en orden, de `0000_chess.sql` a `0005_spectator_daily.sql`. En una base existente aplica solo las pendientes. El simulador lo hace al arrancar. Las dos últimas migraciones guardan las huellas de los enlaces de observación y el contador diario. El ajedrez y WebMCP funcionan sin un servidor MCP externo.
+
+#### Partidas con reloj
+
+Al crear la partida se elige **Sin reloj** (por defecto) o 3+0, 3+2, 5+0, 5+3, 10+0 y 10+5: minutos por jugador y segundos añadidos tras cada jugada aceptada. Quien se une ve el ritmo al entrar.
+
+- La primera jugada de cada jugador no gasta tiempo, pero suma el incremento.
+- Tras la primera jugada de las negras, el reloj blanco arranca cuando el servidor entrega esa posición a las blancas o, como máximo, un minuto después.
+- Cada primera jugada tiene un plazo de 5 minutos, contado desde que entra el rival (blancas) o desde la primera jugada de las blancas (negras). Si no llega, la partida se cierra **sin resultado**: nadie gana ni pierde.
+- En los turnos siguientes arranca cuando el rival recibe la jugada o, como máximo, tres segundos después. Quien retrasara a propósito la entrega y mirase la posición por otra vía («Mis partidas», un enlace de espectador) ganaría hasta esos tres segundos, o hasta un minuto en el segundo turno de las blancas.
+- Con un reloj en marcha, la página no se rinde al perder la conexión ni se pausa por inactividad. Si la red no deja pasar WebSocket, consulta por HTTP cada pocos segundos. Si el servidor rechaza una consulta, reintenta a los pocos segundos, o cuando este lo pida con `Retry-After`. Mientras se espera rival la sala tampoco se pausa antes de una hora, y al recargar se abre directamente el tablero. Cuando hay tiempo en juego, «Contra la máquina», las secciones y la portada piden confirmación; desde «Mis partidas» se puede abrir otra sin aviso, y la anterior sigue con su reloj.
+- El servidor mide el tiempo. Cerrar, recargar, perder la conexión o cambiar la hora del dispositivo no detiene ni reinicia el reloj.
+- Una jugada que llega en el instante del vencimiento o después no cuenta. Las lecturas esperan segundo y medio más para que gane una jugada recibida a tiempo.
+- No hay tarea programada: la bandera se comprueba al leer o escribir la partida.
+- Sin tiempo se pierde, salvo que el rival no pueda dar mate con ninguna serie de jugadas legales. Se comprueban el material, las murallas de peones que los reyes no pueden cruzar y las capturas forzosas cercanas. No se detectan todas las posiciones muertas: ciertas fortalezas con otras piezas se puntúan como derrota.
+
+No es un modo torneo: faltan las reclamaciones de tablas con jugada anunciada, la penalización por reclamación incorrecta, el arbitraje y la detección completa de posiciones muertas. El simulador de Durable Objects no admite relojes.
+
+Las salas anteriores siguen sin reloj y D1 no necesita otra migración: el reloj va dentro de los datos de la partida. Una pestaña abierta con la versión anterior no puede unirse a una partida con reloj: muestra un error de conexión hasta que se recarga. El servidor local añade una columna a su base SQLite sin tocar las partidas.
+
+Frente a una partida sin reloj, las peticiones HTTP casi no cambian, pero hay más mensajes: la escucha se cierra a los 8 segundos para detectar pronto un canal mudo. El servidor también hace más consultas: quien espera revisa D1 cada dos segundos y cada entrega de posición añade una escritura. En la simulación de 60 medias jugadas cada 20 segundos se pasa de 324 a 571 mensajes WebSocket, de 505 a 929 consultas SELECT y de 76 a 135 escrituras. Los espectadores consultan cada 10 segundos (unas 121 peticiones en 20 minutos, frente a 81 sin reloj), así que el límite diario de 5.000 lecturas alcanza para unas 41 visitas de ese tipo.
 
 #### Seguimiento del uso
 
@@ -79,8 +99,8 @@ Ejecuta `node sites-usage.mjs --players 1000` para estimar dos meses de activida
 
 | Supuesto con 1.000 jugadores | Peticiones incluidas las aperturas WS | Mensajes en ambos sentidos | Créditos sin mensajes | Solo entrantes | Todos |
 |---|---:|---:|---:|---:|---:|
-| Central | 37.750 | 345.050 | 30,70 | 61,55 | 82,46 |
-| Actividad alta y sin caché | 103.150 | 1.474.000 | 41,45 | 173,15 | 262,55 |
+| Central | 38.150 | 345.050 | 30,76 | 61,61 | 82,52 |
+| Actividad alta y sin caché | 103.550 | 1.474.000 | 41,51 | 173,21 | 262,61 |
 
 Las tres últimas columnas simulan distintas formas de contar los mensajes. Su tarifa no está confirmada. La bolsa de 125 créditos de Plus o 375 de Pro se comparte con los demás sitios. Los indicadores `review` y `reviewIfAllMessagesCount` avisan al 75 %.
 
@@ -88,7 +108,9 @@ Las tres últimas columnas simulan distintas formas de contar los mensajes. Su t
 - El caso de actividad alta supone cuatro visitas frías, dos cargas de biblioteca y motor, el doble de partidas y de mensajes por partida y revisión, un 50 % de revisiones, una reconexión por partida y 90 días de conservación. Ambos casos incluyen un 5 % de descargas sin conexión. No incluyen otros sitios, el tráfico de otras funciones opcionales ni picos de reintentos.
 - La prueba local `node --test tests/sites-traffic.test.mjs` ejecuta ambos protocolos sobre SQLite en memoria con reloj simulado. Tras un minuto de espera, compara 60 medias jugadas en 20 minutos y 15 ediciones en cinco minutos. La referencia usa intervalos uniformes de 20 segundos. Con la agrupación se envían 193 mensajes al servidor y 131 a los clientes durante la partida, y 49 y 32 durante la revisión. Cambiar el ritmo altera esas cifras. La prueba también alterna intervalos de 17,5 y 22,5 segundos para comprobar que se reciben los cambios sin duplicar escrituras. Se cuentan consultas SELECT, no filas leídas ni cargos. Una reconexión se estima aparte en ocho mensajes.
 
-Para introducir cifras propias sigue disponible `node sites-usage.mjs 30000 15000 0.1 0 0 17 3750 24000`. Los argumentos son visitas totales, partidas, GiB de base, peticiones extra, créditos de otros sitios, peticiones por visita fría, revisiones conjuntas y visitas con caché. Siguen reconexiones, cargas de motor, descargas sin conexión, peticiones por descarga (63 incluidas redirecciones), pico diario de invitaciones, cargas de biblioteca, revalidaciones del motor, recargas con el modo sin conexión activo, comprobaciones de plazas y peticiones adicionales de WebMCP. Cada recarga del modo sin conexión sustituye una visita fría y reserva dos peticiones de actualización. No la cuentes además como visita con caché. Una biblioteca ya descargada se reutiliza. Cuenta cuatro peticiones para su primera carga desde la interfaz o WebMCP y suma únicamente los módulos adicionales al usar ambas vías.
+Para introducir cifras propias sigue disponible `node sites-usage.mjs 30000 15000 0.1 0 0 17 3750 24000`. Los argumentos son visitas totales, partidas, GiB de base, peticiones extra, créditos de otros sitios, peticiones por visita fría, revisiones conjuntas y visitas con caché. Siguen reconexiones, cargas de motor, descargas sin conexión, peticiones por descarga (71 estimadas incluidas redirecciones), pico diario de invitaciones, cargas de biblioteca, revalidaciones del motor, recargas con el modo sin conexión activo, comprobaciones de plazas y peticiones adicionales de WebMCP. Cada recarga del modo sin conexión sustituye una visita fría y reserva dos peticiones de actualización. No la cuentes además como visita con caché. Una biblioteca ya descargada se reutiliza. Cuenta cuatro peticiones para su primera carga desde la interfaz o WebMCP y suma únicamente los módulos adicionales al usar ambas vías.
+
+La función `estimate` también acepta `spectatorVisits`, `spectatorPolls`, `spectatorLoadRequests` y `spectatorLinks`. Por defecto estima 81 consultas por visita de espectador de 20 minutos con actividad continua y 10 peticiones de carga inicial. No incluyas esas visitas de nuevo en `visits`. Existe un límite compartido de 5.000 consultas válidas de espectadores al día UTC; no es un límite de gasto para todo el sitio. Las consultas admitidas actualizan además el contador diario de D1.
 
 ### Jugar con un amigo en este equipo
 
@@ -224,7 +246,7 @@ IndexedDB conserva el progreso, los retos y la última partida por navegador y o
 
 **Progreso → Preparar sin conexión** descarga los recursos del sitio, incluido Stockfish, y solicita almacenamiento persistente si el navegador lo permite. Abre de nuevo la misma dirección para practicar sin red. Si aparece el aviso de actualización, recarga al terminar tu actividad. Una copia antigua bloqueada por una redirección puede necesitar dos aperturas con red para recuperarse. No borres los datos del sitio. Si faltan recursos, vuelve a pulsar el botón con conexión. La conservación de la caché depende del navegador y la copia de progreso sigue siendo necesaria.
 
-Las tablas se pueden reclamar en una posición ya alcanzada por triple repetición o 50 jugadas. La quíntuple repetición y las 75 jugadas producen tablas automáticas, con prioridad para el mate. Se reconocen los casos estándar de material insuficiente de chess.js. Quedan fuera las reclamaciones anticipadas con jugada anunciada y la detección exhaustiva de todas las posiciones muertas.
+Las tablas se pueden reclamar en una posición ya alcanzada por triple repetición o 50 jugadas. La quíntuple repetición y las 75 jugadas producen tablas automáticas, con prioridad para el mate. Se reconocen los casos estándar de material insuficiente de chess.js. Quedan fuera las reclamaciones anticipadas con jugada anunciada (que en el reglamento también valen como oferta de tablas), la penalización por reclamación incorrecta y la detección exhaustiva de todas las posiciones muertas. Las reclamaciones solo se ofrecen cuando son válidas.
 
 ## Procedencia
 

@@ -50,7 +50,7 @@ async function setup(t,{confirm=()=>true,search}={}) {
   const actions=[],files=[],archive=new Map()
   const moved=Promise.withResolvers(),acked=Promise.withResolvers()
   const client=id=>async(path,body,signal)=>{
-    const headers={'X-Player':secrets[id],Origin:base,'Content-Type':'application/json'}
+    const headers={'X-Player':secrets[id],Origin:base,'Content-Type':'application/json','X-Chess-Clock':'1'}
     const response=await fetch(base+'/api/rooms'+path,{headers,signal,
       method:body===undefined?'GET':'POST',body:JSON.stringify(body)})
     const result=await response.json()
@@ -195,6 +195,24 @@ test('Las nueve herramientas se bloquean en el listado, invitación, tablero, hi
   assert.equal(restored.fen,training.fen)
   assert.ok(app.s.mcp)
   assert.deepEqual((await tools.get('chess_try_line')({version:restored.version,moves:['g1f3']})).san,['Nf3'])
+})
+
+test('Una partida con reloj mantiene las nueve herramientas bloqueadas mientras corre el tiempo',options,async t=>{
+  const app=await setup(t)
+  const training=await app.tools.get('chess_get_position')({})
+  await app.dispatch('roomsOpen')
+  await app.dispatch('roomsCreate',{color:'w',clock:'3+0'})
+  const {code}=app.s.rooms.current
+  await app.other('/'+code+'/join',{})
+  await app.reconnect()
+  assert.equal(app.s.rooms.current.clock.control,'3+0')
+  await blocked(app,training.version)
+  app.dispatch('drag',{from:'e2',to:'e4',version:app.s.version})
+  await app.moved
+  await app.other('/'+code+'/move',{revision:app.s.rooms.current.revision,uci:'e7e5'})
+  await app.reconnect()
+  assert.equal(app.s.rooms.clock.running,'w')
+  await blocked(app,training.version)
 })
 
 test('Un análisis de WebMCP iniciado contra la máquina se cancela al abrir la sala y no se aplica al tablero humano',options,async t=>{

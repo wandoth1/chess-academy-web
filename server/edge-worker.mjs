@@ -71,6 +71,8 @@ async function rooms(req,url,env) {
     action=match[2]??'create'
     body=await readBody(req)
     validate(action,body)
+    // Clocks are implemented for the Sites and local Node servers only.
+    if(action==='create' && body.clock!==undefined) throw new RequestError(400,'invalid')
   } else invalid()
   if(action==='create'||action==='join'||action==='list') {
     await limit(env.CLASSROOM,action+':'+peer)

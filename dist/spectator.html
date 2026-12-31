@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Chess Academy · Espectador</title>
+  <link rel="icon" href="./knight.svg">
+  <link rel="stylesheet" href="./spectator.css">
+  <script type="module" src="./spectator.js"></script>
+</head>
+<body>
+  <header><a href="./">Chess Academy</a><span id="label">Espectador</span></header>
+  <main>
+    <h1 id="title">Observa la partida</h1>
+    <form id="open-spectator">
+      <label id="link-label" for="spectator-link">Enlace de espectador</label>
+      <div><input id="spectator-link" type="text" autocomplete="off" spellcheck="false" required aria-describedby="link-help">
+        <button id="open-link" type="submit">Ver partida</button></div>
+      <p id="link-help">Pega el enlace de espectador que te han compartido.</p>
+    </form>
+    <p id="status" role="status">Conectando…</p>
+    <button id="resume" type="button" hidden>Reanudar observación</button>
+    <div id="clocks" role="group" aria-label="Relojes" hidden>
+      <div class="clock" data-side="b"><span></span><b role="timer" aria-live="off"></b><small></small></div>
+      <div class="clock" data-side="w"><span></span><b role="timer" aria-live="off"></b><small></small></div>
+    </div>
+    <p id="clock-note" hidden></p>
+    <div id="board" aria-label="Tablero de ajedrez" hidden></div>
+    <nav aria-label="Recorrer jugadas" hidden>
+      <button id="back" type="button">Anterior</button>
+      <span id="move" aria-live="polite"></span>
+      <button id="next" type="button">Siguiente</button>
+      <button id="live" type="button">En directo</button>
+    </nav>
+    <p id="help">La posición se actualiza mientras la pestaña está visible.</p>
+  </main>
+</body>
+</html>

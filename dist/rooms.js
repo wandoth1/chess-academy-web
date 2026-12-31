@@ -6,6 +6,7 @@ import {roomSync} from './room-sync.js'
 import {subscribe} from './room-events.js'
 import {connectReview} from './review-sync.js'
 import {activityKey,roomActivity} from './room-activity.js'
+import {flagMargin,timeLeft,untilFlag} from './clock.js'
 
 const storageKey='chess-academy.room-player.v1'
 const validCode=/^[A-HJ-NP-Z2-9]{6}$/
@@ -48,6 +49,18 @@ async function player(signal,read=identity) {
     const locks=globalThis.navigator?.locks
     return locks?await locks.request(storageKey,{signal},read):read()
   } catch {throw problem('storage')}
+}
+
+export async function spectatorInvitation(code,signal) {
+  if(!validCode.test(code)) throw problem('invalid')
+  const secret=await player(signal)
+  const response=await fetch('/api/spectators/'+code,{method:'POST',signal,cache:'no-store',
+    credentials:'same-origin',redirect:'error',headers:{'X-Player':secret,'Content-Type':'application/json'},
+    body:'{}'})
+  if(!response.ok) throw problem('spectator')
+  const data=await response.json()
+  if(!/^[a-f0-9]{48}$/.test(data.token)) throw problem('spectator')
+  return location.origin+'/spectator#'+data.token
 }
 
 export function browserSession(changed,{invite,download,beforeReload}={}) {
@@ -149,8 +162,8 @@ export function browserSession(changed,{invite,download,beforeReload}={}) {
   return session
 }
 export async function browserRooms(path,body,signal,seat=player) {
-  const headers={'X-Player':await seat(signal)}
-  const options={signal,headers,cache:'no-store',mode:'same-origin',redirect:'error',credentials:'omit'}
+  const headers={'X-Player':await seat(signal),'X-Chess-Clock':'1'}
+  const options={signal,headers,cache:'no-store',mode:'same-origin',redirect:'error',credentials:'same-origin'}
   if(body!==undefined) {
     headers['Content-Type']='application/json'
     options.method='POST'
@@ -161,9 +174,11 @@ export async function browserRooms(path,body,signal,seat=player) {
     // The hosting platform may return HTML rather than the API's JSON.
     // Only an explicit pre-commit busy error is safe to retry.
     const data=await response.json().catch(()=>null)
-    if(response.status===429) throw problem(['quota','create_limit'].includes(data?.error)?data.error:'rate_limit')
+    const after=Number(response.headers?.get?.('Retry-After'))
+    const refused=code=>Object.assign(problem(code),after>0?{retryAfter:Math.min(60,after)}:{})
+    if(response.status===429) throw refused(['quota','create_limit'].includes(data?.error)?data.error:'rate_limit')
     if(response.status===503 && data?.error!=='busy')
-      throw problem(data?.error==='quota'?'quota':'unavailable')
+      throw refused(data?.error==='quota'?'quota':'unavailable')
     if(!data) throw problem('response')
     if(response.ok) return data
     if(response.status!==503 || data.error!=='busy' || i>=2) throw problem(data.error)
@@ -187,6 +202,7 @@ function message(code) {
     case 'cancelled': return tr('La invitación se ha cancelado.','This invitation has been cancelled.')
     case 'not_found': return tr('No encontramos esa partida. Comprueba el código o pide un nuevo enlace si ya caducó.',
       'Game not found. Check the code or ask for a new link if this one expired.')
+    case 'clock': return tr('Esta partida usa reloj. Recarga la página para unirte.','This game uses a clock. Reload the page to join.')
     case 'full': return tr('La partida ya tiene dos jugadores.','This game already has two players.')
     case 'corrupt_room': return tr('Esta partida está dañada. Puedes abrir las demás.','This game is damaged. You can open the others.')
     case 'room_limit': return tr('Límite alcanzado. Cancela una invitación, termina una partida o abre tus resultados pendientes para guardarlos.',
@@ -227,7 +243,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
   activity=roomActivity()}={}) {
   const state={open:false,list:[],current:null,busy:false,offline:false,error:null,loaded:false,
     paused:false,pending:[],archive:[],archived:false,storageError:false,skipped:0,
-    presence:null,invite:null,notice:null,reconnecting:false,manual:false,resignWarning:null,
+    presence:null,invite:null,notice:null,reconnecting:false,manual:false,resignWarning:null,moveWarning:null,clock:null,
     get ownInvite(){return ownSeat(state.invite)}}
   // Only an authenticated listing identifies this browser as a participant.
   // A local history entry alone can refer to an expired or reused code.
@@ -236,8 +252,81 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     return state.list.find(room=>room.code===code)??state.pending.find(room=>room.code===code)??null
   }
   let board=null,pending,queued,deferred,failures=0,suspended=false,pauseReason,reviewing
+  let limitCode,notBefore=0,unsent
   let checking
   const copies=roomLibrary({library,state,request,valid,redraw:()=>changed(true)})
+  const tick=now??(()=>performance.now())
+  // Ask the server once when a running clock reaches zero, then back off.
+  const flagRetries=[0,1500,4000,10000]
+  let flagTimer,flagKey,flagTries=0
+  let limitTimer,channelTimer,limitTries=0
+  function keepClock(room) {
+    if(!room.clock) return state.clock=null
+    const at=tick(),key=room.code+'.'+room.createdAt,old=state.clock
+    const next={...room.clock,at,key,revision:room.revision}
+    // A delayed answer for the same position must not give time back.
+    if(old?.key===key && old.revision===room.revision && old.running && old.wait!==null &&
+       timeLeft(old,old.running,at)<timeLeft(next,old.running,at)) return
+    state.clock=next
+  }
+  // A refusal must not leave a running clock waiting for a button press.
+  // Returns how long until the next unattended attempt, or zero if none.
+  function probeChannel(delay=3000) {
+    clearTimeout(channelTimer)
+    if(limitCode!=='rate_limit' || !subscribe || !state.current?.clock || !state.paused || pauseReason!=='limit') return
+    channelTimer=setTimeout(()=>{
+      if(!state.paused || pauseReason!=='limit') return
+      if(!suspended && !pending && observing()) {sync.retry();sync.follow()}
+      probeChannel(30000)
+    },delay)
+    channelTimer.unref?.()
+  }
+  function retryLater(code,after) {
+    clearTimeout(limitTimer)
+    limitCode=code
+    notBefore=after?tick()+after*1000:0
+    // Only a game with a clock, or a seat being reopened, is retried.
+    const restoring=()=>!!state.resume && !state.current && state.open
+    const stuck=()=>!!state.current?.clock && live(state.current) && !state.open && !state.archived &&
+      state.paused && pauseReason==='limit'
+    if(!restoring() && !stuck()) return 0
+    // Ten minutes of failures outlast the thinking time of any game.
+    const wait=after?after*1000:limitTries>=120?30000:
+      code==='quota'?10000:Math.min(5000,code==='rate_limit'?5000:2000*2**limitTries)
+    limitTimer=setTimeout(function again() {
+      if(!restoring() && !stuck()) return
+      // A hidden tab waits its turn without spending requests.
+      if(suspended || pending) return void (limitTimer=setTimeout(again,2000))
+      // Only unattended attempts count, never the player's own presses.
+      limitTries++
+      if(restoring()) void send('select','/'+state.resume)
+      else void action('roomsRefresh')
+    },wait)
+    limitTimer.unref?.()
+    // The HTTP retry deadline does not apply to a separate live channel.
+    // Probe it sparingly; a verified snapshot can reconcile the position.
+    probeChannel()
+    return wait
+  }
+  function watchFlag() {
+    clearTimeout(flagTimer)
+    const clock=state.clock
+    if(!clock || state.current?.state!=='active' || state.archived) return
+    const left=untilFlag(clock,tick())
+    if(left===null) return
+    const key=clock.key+'.'+clock.revision
+    if(key!==flagKey) {flagKey=key;flagTries=0}
+    if(flagTries>=flagRetries.length) return
+    flagTimer=setTimeout(()=>{
+      // A hidden or busy tab does not use up an attempt.
+      if(pending) return void (flagTimer=setTimeout(watchFlag,1000))
+      // A refusal for too many requests is not retried here either.
+      if(!observing() || state.paused && pauseReason==='limit') return
+      flagTries++
+      void Promise.resolve(refresh(true)).then(watchFlag)
+    },left+flagMargin+100+flagRetries[flagTries])
+    flagTimer.unref?.()
+  }
   function checkHelp() {
     if(checking) return checking.promise
     if(!activity.needsCheck() || !valid()) return
@@ -265,14 +354,17 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     return ticket.promise
   }
   const observing=()=>!suspended && !state.open && !state.archived && live(state.current)
-  const sync=roomSync({subscribe,player,now,receive,current:()=>observing()?state.current:null,
+  const sync=roomSync({subscribe,player,now:tick,receive,current:()=>observing()?state.current:null,
     onWaiting:()=>{
       if(observing() && (!state.reconnecting || !state.offline)) {
         state.reconnecting=state.offline=true
         changed()
       }
     },
-    poll:()=>{if(observing() && !pending) return refresh(true)},
+    poll:()=>{
+      if(state.paused && pauseReason==='limit') return
+      if(observing() && !pending) return refresh(true)
+    },
     onPresence:value=>{
       if(state.presence===value) return
       state.presence=value
@@ -311,6 +403,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     return reviewing
   }
   function detach() {
+    clearTimeout(limitTimer)
+    clearTimeout(channelTimer)
     checking?.controller.abort()
     checking=null
     activity.detached()
@@ -318,10 +412,12 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     stop()
     sync.stop()
     copies.detach()
+    clearTimeout(flagTimer)
     board=null
     failures=0
     Object.assign(state,{open:false,current:null,offline:false,error:null,paused:false,archived:false,
-      presence:null,invite:null,notice:null,reconnecting:false,manual:false,resignWarning:null})
+      presence:null,invite:null,notice:null,reconnecting:false,manual:false,resignWarning:null,moveWarning:null,clock:null,resume:null})
+    unsent=null
   }
   function revoke() {
     const showing=!!state.current || state.open
@@ -336,10 +432,19 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     let room
     if(select || input.code===state.current?.code) {
       const next=updateRoomGame(state.archived?null:board,input)
-      if(next.room.revision!==input.revision || next===board && !select) return false
+      if(next.room.revision!==input.revision) return false
+      // Still the same number of moves: the move that failed is not there.
+      if(unsent && next.room.code===unsent.code) {
+        state.moveWarning=next.room.moves.length===unsent.plies && next.room.state==='active'?
+          tr('Tu jugada no se registró. Vuelve a mover.','Your move was not registered. Move again.'):null
+        if(!state.moveWarning) unsent=null
+      }
+      keepClock(publicRoom(input))
+      if(next===board && !select) {watchFlag();return false}
       board=next
       room=state.current=next.room
       if(select || room.state!=='active') state.resignWarning=null
+      if(select && unsent && room.code!==unsent.code) {unsent=null;state.moveWarning=null}
       if(!live(room)) state.manual=false
       if(select || !live(room)) bookmark?.write(live(room)?room.code:null)
       state.archived=state.paused=false
@@ -348,6 +453,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
         board=state.current=null
         state.open=true
       }
+      // Armed only once the room on screen is the one just received.
+      watchFlag()
     } else {
       if(input.state!=='cancelled') throw problem('response')
       room=publicRoom(input)
@@ -365,6 +472,13 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       return
     }
     const redraw=accept(room,false) || state.offline || state.error
+    // A fresh authenticated channel snapshot confirms the current position.
+    // It does not retry the refused HTTP request or replay an uncertain move.
+    if(state.paused && pauseReason==='limit') {
+      state.paused=false
+      clearTimeout(limitTimer)
+      clearTimeout(channelTimer)
+    }
     state.error=null
     state.reconnecting=state.offline=false
     failures=0
@@ -379,6 +493,9 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
     stop()
     state.paused=false
+    const moving=kind==='change' && path.endsWith('/move')
+    const plies=moving?state.current.moves.length:0
+    if(moving) {unsent=null;state.moveWarning=null}
     const ticket=pending=new AbortController()
     const timeout=setTimeout(()=>ticket.abort(),8000)
     if(!quiet) {
@@ -414,9 +531,15 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       state.error=null
       state.reconnecting=state.offline=false
       failures=0
+      limitTries=0
+      if(kind==='select') state.resume=null
     } catch(error) {
       if(ticket!==pending) return
       const code=error?.code
+      // The live channel still delivers, so a failed extra read blocks nothing.
+      if(kind==='poll' && state.current?.clock && sync.live() &&
+         !['not_found','forbidden','expired','corrupt_room','changed','storage'].includes(code)) return
+      const restoring=kind==='select' && !!state.resume && path==='/'+state.resume
       if(['not_found','forbidden','expired','finished','cancelled'].includes(code))
         activity.removed(path.split('/')[1],before)
       // The daily cap applies to creating invitations only. Existing seats
@@ -425,9 +548,13 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       // A stale resignation must not disappear on the GET or a queued
       // socket update. Only another explicit action or the result clears it.
       if(resign) state.resignWarning=message(code==='stale'?'resign_stale':'resign_pending')
+      // Only a later reading can tell whether the move got through.
+      if(moving && code!=='illegal') unsent={code:path.split('/')[1],plies}
       const limited=!dailyCap && ['rate_limit','quota','busy','unavailable','server'].includes(code)
       const offline=!dailyCap && !['invalid','full','state','turn','stale','illegal','not_found','forbidden','room_limit','corrupt_room','finished','cancelled','expired'].includes(code)
-      soon=['stale','turn','state'].includes(code) && !quiet
+      // Over a failed channel, only reading tells whether an action arrived.
+      soon=['stale','turn','state'].includes(code) && !quiet ||
+        kind==='change' && offline && !limited && !!state.current?.clock
       if(offline) {
         failures++
         if(limited || kind!=='poll') sync.suspend()
@@ -438,9 +565,17 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
         state.reconnecting=false
         queued=null
       }
+      // A saved seat is forgotten only when the server says it is gone.
+      if(restoring && !offline) {
+        bookmark?.write(null)
+        state.resume=null
+      }
+      const wait=limited || restoring && offline?retryLater(code,error.retryAfter):0
       const prior=state.current??state.list.find(r=>r.code===path.split('/')[1])
       const expired=code==='not_found' && prior && Date.now()-prior.updatedAt>=(prior.state==='waiting'?1:90)*86400000
-      const text=message(expired?'expired':code)
+      const text=code==='rate_limit' && wait && wait<60000?
+        tr('Demasiados intentos. Reintentamos en '+Math.ceil(wait/1000)+' s.',
+          'Too many attempts. Retrying in '+Math.ceil(wait/1000)+' s.'):message(expired?'expired':code)
       redraw ||= state.error!==text || state.offline!==offline
       state.error=text
       state.offline=offline
@@ -496,9 +631,27 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
   }
   function reconnect(playing=false,reason) {
+    const wasSuspended=suspended
     const resume=suspended||state.paused||state.offline
-    if(reason==='focus' && !suspended && !state.paused && !state.offline) return
+    if(reason==='focus' && !suspended && !state.paused && !state.offline) {
+      // The rival may have joined while this tab sat waiting.
+      if(observing() && state.current.clock && state.current.state==='waiting' && !pending) return refresh(true)
+      return
+    }
     suspended=false
+    if(wasSuspended && state.paused && pauseReason==='limit') probeChannel(0)
+    watchFlag()
+    // Returning may retry at once, unless the server named a time.
+    if(limitCode!=='quota' && tick()>=notBefore) {
+      if(state.resume && !state.current && state.open && !state.busy) return send('select','/'+state.resume)
+      if(observing() && state.current.clock && state.paused && pauseReason==='limit') return action('roomsRefresh')
+    }
+    // Returning to a game with a clock is reason enough to sync again.
+    if(observing() && state.current.clock && pauseReason!=='limit' && (state.manual||state.paused)) {
+      sync.stop()
+      state.manual=state.paused=false
+      state.offline=true
+    }
     // Neither tab focus nor a BFCache restore is permission to retry a
     // quota refusal or to restart five minutes of unattended reads.
     if(state.manual || state.paused && pauseReason!=='socket') return
@@ -507,7 +660,6 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       state.paused=false
     }
     if(deferred) {
-      bookmark.write(null)
       return send('select','/'+deferred)
     }
     if(state.busy) return
@@ -515,6 +667,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     if(observing() && subscribe) {
       if(!resume) return
       state.offline=true
+      // With a clock running, do not wait out the retry delay.
+      if(state.current.clock) sync.retry()
       sync.follow()
       return
     }
@@ -537,6 +691,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     // GET only. A stale bookmark can never claim or create a seat. Keep the
     // training board locked and its engine idle while the reply is pending.
     state.open=true
+    state.resume=code
     if(suspended) {
       // The hidden tab must already count as a human game. Starting the
       // solo engine here could change a saved match before the tab is shown.
@@ -545,7 +700,6 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       changed()
       return true
     }
-    bookmark.write(null)
     return send('select','/'+code)
   }
   async function transferFile(file) {
@@ -569,6 +723,14 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
   }
   function action(name,value) {
+    if(name==='roomsRefresh' && state.paused && pauseReason==='limit' && tick()<notBefore) return
+    if(state.resume && !state.current) {
+      if(name==='roomsRefresh') return state.busy?undefined:send('select','/'+state.resume)
+      // Reopening the same lobby must not cancel recovery of a saved seat.
+      if(name==='roomsOpen') return
+      // Anything else means the player chose to do something different.
+      state.resume=null
+    }
     if(name==='roomsLeave') {
       bookmark?.write(null)
       detach()
@@ -576,8 +738,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
     }
     if(name==='roomsClose') {
       if(!state.open) return
-      if(!state.current) activity.detached()
-      if(deferred) bookmark.write(null)
+      if(!state.current) {activity.detached();bookmark?.write?.(null)}
       stop()
       state.open=false
       state.invite=null
@@ -602,6 +763,10 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       return refresh()
     }
     if(name==='roomsRefresh') {
+      if(state.manual && state.current?.clock) {
+        sync.stop()
+        state.manual=false
+      }
       if(state.paused && !state.manual) sync.stop()
       state.paused=false
       if(!state.open && state.storageError && state.current?.state==='finished' && !state.archived)
@@ -615,6 +780,8 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
         board=updateRoomGame(null,room)
         bookmark?.write(null)
         Object.assign(state,{open:false,current:board.room,archived:true,error:null,offline:false,paused:false,resignWarning:null})
+        // A saved copy never counts down.
+        state.clock=board.room.clock?{...board.room.clock,running:null,wait:null,at:0,key:localKey(room)}:null
       } catch {state.error=message('corrupt')}
       return changed()
     }
@@ -625,7 +792,7 @@ export function roomSession(request,changed,{player,subscribe,library,bookmark,n
       return
     }
     if(state.open) {
-      if(name==='roomsCreate') return send('select','',{color:value})
+      if(name==='roomsCreate') return send('select','',typeof value==='string'?{color:value}:value)
       if(name!=='roomsJoin' && name!=='roomsResume') return
       const code=String(value).replace(/[ -]/g,'').toUpperCase()
       if(!validCode.test(code)) {

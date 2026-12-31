@@ -7,7 +7,7 @@ import {enableAudio,moveSound} from './sound.js'
 import {dialogPointerGuard,dragPieces} from './drag.js'
 import {offlineButton} from './offline.js'
 import {trainerPanel,libraryWarning} from './trainer-panel.js'
-import {roomButton,roomPanel,roomBrief,roomControls} from './rooms-view.js'
+import {roomButton,roomPanel,roomBrief,roomClocks,roomControls} from './rooms-view.js'
 import {mountReview} from './review-view.js'
 import {courseView} from './course-view.js'
 import {advancedAnalysis,advancedComparison,analysisKey,comparisonKey,lessonPractice,
@@ -536,7 +536,9 @@ function renderGame(s) {
   const first=s.rooms?roomButton(s.rooms,icon):section('play',tr('Partida','Game'))
   const second=human?linkButton('roomsLeave',tr('Contra la máquina','Play computer'),'play','plain',s.rooms.busy):
     uiButton('game',tr('Nueva partida','New game'),'new','plain')
-  update('meta',first+second)
+  const clocks=human?roomClocks(s.rooms):''
+  update('meta',first+second+clocks)
+  update('clock-float',clocks)
   if(s.trainer.open&&!human) return
   const rows=[]
   const jump=(n,label,disabled=false)=>`<button data-ply="${n}" ${n===p.ply?'aria-current="step"':''}
@@ -910,9 +912,13 @@ function initialize() {
       chooseView(data.view)
     } else if(data.mode) {
       const fromProgress=state.mode==='progress'
-      send('mode',data.mode)
-      if(fromProgress) revealActivity()
-      else window.scrollTo({top:0,behavior:'instant'})
+      const go=()=>{
+        send('mode',data.mode)
+        if(fromProgress) revealActivity()
+        else window.scrollTo({top:0,behavior:'instant'})
+      }
+      if(state.mode==='play'&&data.mode!=='play') roomUI.guardLeave(go)
+      else go()
     } else if(data.square){
       if(state.board.locked) return
       cursor=data.square
@@ -968,6 +974,8 @@ function initialize() {
   })
 }
 export function render(s,dispatch) {
+  // Only the game screen writes the floating clocks. Clear them elsewhere.
+  if(s.mode!=='play') update('clock-float','')
   if(audioOn && !s.play.browsing && state?.board.positionId===s.board.positionId && s.board.ply>state.board.ply){
     moveSound(Object.keys(s.board.pieces).length<Object.keys(state.board.pieces).length,s.board.check)
   }

@@ -39,7 +39,7 @@ export function simulate({port=0,directory=path.join(root,'outputs','edge-local-
     name:'academy',host:'127.0.0.1',port,inspectorPort:undefined,cf:false,verbose:false,
     modulesRoot:root,modules:['server/edge-worker.mjs','server/room-rules.mjs','dist/game.js',
       'server/review-protocol.mjs','dist/review-board.js',
-      'dist/language.js','dist/room-game.js','dist/vendor/chess.js'].map(file=>({type:'ESModule',path:path.join(root,file)})),
+      'dist/language.js','dist/room-game.js','dist/clock.js','dist/vendor/chess.js'].map(file=>({type:'ESModule',path:path.join(root,file)})),
     compatibilityDate:'2026-09-01',bindings:{LOCAL_ONLY:'1'},
     serviceBindings:{ASSETS:assets},outboundService:()=>new Response(null,{status:403}),
     durableObjects:{GAMES:{className:'ChessRoom',useSQLite:true},PLAYERS:{className:'PlayerIndex',useSQLite:true}},

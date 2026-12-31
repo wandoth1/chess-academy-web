@@ -6,7 +6,8 @@ const cacheName=prefix+'v2-'+self.edition
 const urls=new Set(self.resources.map(file=>new URL(file,scope).href))
 // These routes are final URLs on Sites. A plain file server may only know
 // the .html names, so keep one cache key for both forms of each document.
-const aliases=new Map([[scope,scope+'index.html'],[scope+'credits',scope+'credits.html']])
+const aliases=new Map([[scope,scope+'index.html'],[scope+'credits',scope+'credits.html'],
+  [scope+'spectator',scope+'spectator.html']])
 const documents=new Set(aliases.values())
 
 function cleanDocument(response) {

@@ -1,14 +1,16 @@
-import {apply,admission} from './sites-store.mjs'
+import {apply,admission,spectatorLink,spectatorRead} from './sites-store.mjs'
 import {reviewHello,rejectReview} from './review-protocol.mjs'
 import {sitesReview} from './sites-review.mjs'
 import {normalizeCode,RequestError,validate} from './room-rules.mjs'
 
 const deny=()=>{throw new RequestError(403,'forbidden')}
 const invalid=()=>{throw new RequestError(400,'invalid')}
-const rate=()=>{throw new RequestError(429,'rate_limit')}
+// Both limits count whole minutes, so the next one is the time to retry.
+const rateLimit=now=>Object.assign(new RequestError(429,'rate_limit'),{retryAfter:60-Math.floor(now/1000)%60})
+const rate=now=>{throw rateLimit(now)}
 const failure=error=>error instanceof RequestError?error:new RequestError(503,'server')
-const json=(data,status=200)=>Response.json(data,{status,headers:{
-  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'
+const json=(data,status=200,extra)=>Response.json(data,{status,headers:{
+  'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',...extra
 }})
 const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),
   byte=>byte.toString(16).padStart(2,'0')).join('')
@@ -42,7 +44,7 @@ function limit(key,cap,now) {
   const minute=Math.floor(now/60000)
   const counter=bursts.get(key)
   if(counter?.minute===minute) {
-    if(++counter.n>cap) rate()
+    if(++counter.n>cap) rate(now)
   } else {
     if(bursts.size>=4096) bursts.delete(bursts.keys().next().value)
     bursts.set(key,{minute,n:1})
@@ -71,7 +73,7 @@ function subscribe(db,study=false) {
   let review
   const [client,socket]=Object.values(new WebSocketPair())
   let player,code,createdAt,last,seat,closed=false,queued=0,recent=0,frames=0,sequence=Promise.resolve()
-  let listening,tick,hello=true
+  let listening,tick,hello=true,timed=false
   const send=message=>{
     if(closed) return
     // Only the greeting advertises the optional protocol. Older tabs still
@@ -150,6 +152,7 @@ function subscribe(db,study=false) {
       active.set(key,count+1)
       createdAt=room.createdAt
       last=room.revision
+      timed=!!room.clock
       if(study) {
         review=sitesReview(db,room,{...info,player},send)
         await review.snapshot(true)
@@ -157,7 +160,10 @@ function subscribe(db,study=false) {
     } else if(msg==='listen' || !study && msg==='offers') {
       if(study) limit('review/'+player,120,now)
       const offers=msg==='offers'
-      listening={interval:offers?16500:4500,remaining:offers?1:4,until:now+22500}
+      // A timed opponent waits: check for the move within the delivery grace.
+      listening=offers?{interval:16500,remaining:1}:timed?{interval:2000,remaining:3}:{interval:4500,remaining:4}
+      // Short answers with a clock: silence then means a dead channel.
+      listening.until=now+(timed&&!offers?8000:22500)
       await check(listening)
     } else if(study) {
       limit('review/'+player,120,now)
@@ -208,6 +214,28 @@ async function api(req,url,db) {
   const now=Date.now()
   const address=req.headers.get('cf-connecting-ip')
   const peer=await digest(Math.floor(now/60000)+'/'+network(address))
+  const spectator=/^\/api\/spectators(?:\/([A-HJ-NP-Z2-9]{6}))?$/.exec(url.pathname)
+  if(spectator && !upgrade) {
+    limit('spectator-peer/'+peer,600,now)
+    if(req.method==='POST' && spectator[1]) {
+      const code=normalizeCode(spectator[1])
+      const player=await identify(req.headers.get('x-player'))
+      const body=await bodyOf(req)
+      if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).length) invalid()
+      limit('spectator-link/'+player,12,now)
+      const bytes=crypto.getRandomValues(new Uint8Array(24))
+      const token=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
+      await spectatorLink(db,player,code,await digest('chess-spectator-v1/'+token),now)
+      return json({token})
+    }
+    if(req.method==='GET' && !spectator[1]) {
+      const token=req.headers.get('x-spectator')
+      if(typeof token!=='string'||!/^[a-f0-9]{48}$/.test(token)) deny()
+      limit('spectator-read/'+peer,120,now)
+      return json(await spectatorRead(db,await digest('chess-spectator-v1/'+token),now))
+    }
+    invalid()
+  }
   limit('peer/'+peer,600,now)
   if(upgrade) {
     if(!['/api/rooms/events','/api/rooms/review'].includes(url.pathname)||req.method!=='GET'||req.headers.has('sec-websocket-protocol')||
@@ -229,10 +257,12 @@ async function api(req,url,db) {
   limit('seat/'+player,100,now)
   if(action==='create' || action==='join') {
     limit('entry/'+player,36,now)
-    await admission(db,peer,now)
+    try {await admission(db,peer,now)}
+    catch(error) {throw error.status===429?rateLimit(now):error}
   }
   const allowance=action==='create'?await invitationBuckets(address,player,now):undefined
-  return json(await apply(db,{player,code,action,body,allowance},now))
+  const clocks=req.headers.get('x-chess-clock')==='1'
+  return json(await apply(db,{player,code,action,body,allowance,clocks},now))
 }
 
 export default {
@@ -252,7 +282,8 @@ export default {
       return await api(req,url,env.DB)
     } catch(error) {
       const problem=failure(error)
-      return json({error:problem.message},problem.status)
+      return json({error:problem.message},problem.status,
+        problem.retryAfter?{'Retry-After':String(problem.retryAfter)}:undefined)
     }
   }
 }

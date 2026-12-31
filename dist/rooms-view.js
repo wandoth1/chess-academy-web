@@ -4,6 +4,8 @@ import {Chess} from './vendor/chess.js'
 import {sanEs} from './game.js'
 import {reviewOutcome} from './study-view.js'
 import {inviteLink as invitationURL,secondPlayerURL,shareInvite,copyInvite,showInviteQR,closeInviteQR} from './room-invite.js'
+import {spectatorInvitation} from './rooms.js'
+import {formatClock,increment,initialTime,lowTime,timeControls,timeLeft,openingLeft} from './clock.js'
 
 export {invitationURL,secondPlayerURL}
 
@@ -210,7 +212,85 @@ function accessBackup(icon) {
   </details>`
 }
 
-function lobby(icon,opposite,invited) {
+const paceText=control=>tr(
+  initialTime(control)/60000+' min por jugador, +'+increment(control)/1000+' s por jugada',
+  initialTime(control)/60000+' min per player, +'+increment(control)/1000+' s per move')
+function timeChoice(selected) {
+  if(roomMode()==='edge') return ''
+  const option=(value,label,hint)=>`<label class="choice"><input type="radio" name="clock" value="${value}" ${value===selected?'checked':''}
+    ${hint?`aria-label="${label} · ${hint}"`:''}><span>${label}</span></label>`
+  return `<fieldset class="room-time" aria-describedby="room-time-help"><legend>${tr('Reloj','Clock')}</legend>
+    <div class="room-times">${option('',tr('Sin reloj','No clock'))}${timeControls.map(c=>option(c,c,paceText(c))).join('')}</div>
+    <small id="room-time-help">${tr('Minutos por jugador + segundos añadidos tras cada jugada. La primera jugada de cada uno no gasta tiempo, pero tiene 5 minutos.',
+      'Minutes per player + seconds added after each move. Each side’s first move uses no time, but must be made within 5 minutes.')}</small>
+  </fieldset>`
+}
+
+// Both clocks, the opponent's first. Times are painted separately so that the
+// countdown never rebuilds the surrounding controls.
+export function roomClocks(rooms) {
+  const room=rooms?.current
+  if(!room?.clock || rooms.open || !rooms.clock) return ''
+  const own=room.color,other=own==='w'?'b':'w'
+  const turn=room.state==='active'?(room.moves.length%2?'b':'w'):null
+  const box=side=>`<div class="room-clock${turn===side?' room-clock-turn':''}" data-clock="${side}" ${turn===side?'aria-current="true"':''}>
+    <span class="room-clock-name">${disk(side)}<span>${side===own?tr('Tú','You'):tr('Rival','Opponent')}<span class="sr"> · ${player(side)}</span></span></span>
+    <b role="timer" aria-live="off"></b>
+    <small>${turn!==side?'':side===own?tr('Tu turno','Your turn'):tr('Su turno','To move')}</small></div>`
+  return `<div class="room-clocks" role="group" aria-label="${tr('Relojes','Clocks')} · ${room.clock.control}">
+    ${box(other)}${box(own)}
+    <p class="room-clock-note" data-clock-note></p>
+  </div>`
+}
+function clockNote(rooms,now) {
+  const room=rooms.current,clock=rooms.clock
+  if(room.state==='waiting') return paceText(clock.control)+'. '+tr('El reloj aún no corre. Cada primera jugada tendrá 5 minutos.',
+    'The clock is not running yet. Each first move will have 5 minutes.')
+  if(room.state!=='active' || rooms.archived) return clock.control
+  if(rooms.reconnecting) return tr('Reconectando… Los relojes se cuentan en el servidor.',
+    'Reconnecting… The server keeps the clocks.')
+  if(rooms.offline||rooms.paused||rooms.manual) return tr('Sin sincronizar: pulsa Actualizar. Los relojes se cuentan en el servidor.',
+    'Not synced: press Refresh. The server keeps the clocks.')
+  if(room.moves.length<2) {
+    if(clock.opening===undefined) return ''
+    const left=formatClock(openingLeft(clock,now)),mine=(room.moves.length?'b':'w')===room.color
+    return mine?tr('Tienes '+left+' para tu primera jugada. Si no llega, la partida se cierra sin resultado.',
+        'You have '+left+' for your first move. Otherwise the game closes with no result.'):
+      tr('Tu rival tiene '+left+' para su primera jugada. Si no llega, la partida se cierra sin resultado.',
+        'Your opponent has '+left+' for the first move. Otherwise the game closes with no result.')
+  }
+  if(room.moves.length===2 && clock.wait-(now-clock.at)>0) return tr('El reloj de las blancas arranca al recibir la respuesta o, como máximo, en un minuto.',
+    'White’s clock starts when the reply arrives, or within a minute.')
+  return ''
+}
+const warned=new Set()
+export function paintClocks(rooms,root=globalThis.document,now=performance.now()) {
+  const clock=rooms?.clock
+  if(!clock || !rooms.current || !root?.querySelectorAll) return
+  let urgent=false
+  for(const box of root.querySelectorAll('.room-clock')) {
+    const side=box.dataset.clock,left=timeLeft(clock,side,now),field=box.querySelector('b')
+    const text=formatClock(left)
+    if(field.textContent!==text) field.textContent=text
+    const low=rooms.current.state!=='waiting' && left<=lowTime(clock.control)
+    box.classList.toggle('room-clock-low',low)
+    box.classList.toggle('room-clock-running',clock.running===side && clock.wait!==null)
+    if(side===rooms.current.color && low && clock.running===side && left>0) urgent=left
+  }
+  const note=clockNote(rooms,now)
+  for(const field of root.querySelectorAll('[data-clock-note]')) if(field.textContent!==note) field.textContent=note
+  // One spoken warning per game at the low threshold and one at ten seconds.
+  const level=urgent===false?'':clock.key+(urgent<=10000?'.10':'.low')
+  const alert=root.querySelector?.('#clock-alert')
+  if(alert && level && !warned.has(level)) {
+    if(warned.size>32) warned.clear()
+    warned.add(level)
+    if(urgent<=10000) warned.add(clock.key+'.low')
+    alert.textContent=tr('Poco tiempo: te quedan '+Math.ceil(urgent/1000)+' segundos.','Low time: '+Math.ceil(urgent/1000)+' seconds left.')
+  } else if(alert && !level && alert.textContent) alert.textContent=''
+}
+
+function lobby(icon,opposite,invited,pace='') {
   const colors=['w','b','random'].map(c=>
     `<label class="choice"><input type="radio" name="seat" value="${c}" ${c===(opposite||'random')?'checked':''}>
       <span>${c==='random'?'<i class="disk room-random" aria-hidden="true"></i>'+tr('Azar','Random'):disk(c)+player(c)}</span></label>`)
@@ -219,6 +299,7 @@ function lobby(icon,opposite,invited) {
       <fieldset><legend>${tr('Elige tu color','Choose your colour')}</legend>
         <div class="colors">${colors.join('')}</div>
       </fieldset>
+      ${timeChoice(pace)}
       <button class="primary" type="submit">${icon('link')}${tr('Crear enlace de invitación','Create invitation link')}</button>
     </form>`
   const join=`<form id="room-join" novalidate>
@@ -332,7 +413,8 @@ export function roomBrief(s) {
   const room=rooms.current
   if(play.reviewing)return reviewing(play)
   if(rooms.archived) return expired(room)?expiredCopy+' · '+readOnly:readOnly
-  if(room.state==='active'&&!play.over&&rooms.resignWarning)return rooms.resignWarning
+  const warning=rooms.resignWarning||rooms.moveWarning
+  if(room.state==='active'&&!play.over&&warning)return warning
   if(rooms.paused&&!rooms.error)return tr('Pausa por inactividad. Pulsa «Reintentar» en el panel para continuar.','Paused due to inactivity. Select “Retry” in the panel to resume.')
   if(errorText(rooms)) return errorText(rooms)
   if(s.notice?.text) return s.notice.text
@@ -387,9 +469,15 @@ function presence(rooms) {
     tr('Rival en la sala','Opponent in the room'):tr('Rival ausente','Opponent away')}</small>`
 }
 
+export const atStake=room=>room.moves?.length>=2 || room.moves?.length===1 && room.color==='w'
+
 function returnNote(room) {
   const waiting=room.state==='waiting'
   const until=stamp(room.updatedAt+(waiting?1:90)*day)
+  if(!waiting && room.clock && room.moves.length<2) return tr('El reloj aún no corre. Si falta una primera jugada a los 5 minutos, la partida se cierra sin resultado.',
+    'The clock is not running yet. If a first move is missing after 5 minutes, the game closes with no result.')
+  if(!waiting && room.clock) return tr('El reloj sigue corriendo aunque salgas. Si se te agota el tiempo, pierdes, salvo que tu rival no pueda dar mate.',
+    'The clock keeps running if you leave. If your time runs out you lose, unless your opponent cannot checkmate.')
   const message=waiting?
     tr('La invitación caduca el '+until+' (24 h). Puedes volver desde «Mis partidas».',
       'This invitation expires on '+until+' (24 hours). Return via “My games”.'):
@@ -434,6 +522,8 @@ export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice,preparing
   const guest=invite&&secondPlayerURL()
   const active=room.state==='active'&&!play.over&&!rooms.archived
   const warning=active?rooms.resignWarning:''
+  // Said next to the turn, where a phone shows it without scrolling.
+  const lost=active?rooms.moveWarning:''
   const stale=rooms.archived&&expired(room)
   const fault=errorText(rooms)
   const sync=(waiting||active)&&!play.browsing&&!fault&&(roomMode()==='sites'||rooms.manual)
@@ -471,8 +561,9 @@ export function roomPanel(s,score,jump,{icon,esc,linkButton,liveNotice,preparing
     <h1>${heading}</h1>
     ${waiting?`<p class="description">${inviteHint(room.color)}</p>
       ${share}${guest?`<a class="room-guest" target="_blank" rel="noopener noreferrer" href="${esc(invite)}">${tr('Abrir para el segundo jugador','Open for the second player')}</a>`:''}`:
-      `<div class="room-status"><p class="description">${rooms.busy||play.reviewing||rooms.reconnecting?'<i class="spinner"></i>':''}${esc(play.reviewing?preparing||reviewing(play):description)}</p>${active&&!play.browsing?presence(rooms):''}</div>`}
-    ${sync?`<div class="room-sync">${rooms.manual?`<small role="status">${manual}</small>`:''}${linkButton('roomsRefresh',refresh,'reset','plain',rooms.busy||rooms.reconnecting)}</div>`:''}
+      `<div class="room-status"><p class="description${lost?' room-alert':''}"${lost?' role="alert"':''}>${rooms.busy||play.reviewing||rooms.reconnecting?'<i class="spinner"></i>':''}${esc(play.reviewing?preparing||reviewing(play):lost||description)}</p>${active&&!play.browsing?presence(rooms):''}</div>`}
+    ${sync?`<div class="room-sync">${rooms.manual?`<small role="status">${manual}</small>`:''}${linkButton('roomsRefresh',refresh,'reset','plain',rooms.busy||rooms.reconnecting&&!room.clock)}</div>`:''}
+    ${active&&roomMode()==='sites'?`<div class="room-spectators"><button class="secondary" type="button" data-action="roomsSpectators">${tr('Invitar espectadores','Invite spectators')}</button><p role="status"></p><input hidden readonly aria-label="${tr('Enlace para espectadores','Spectator link')}"><small>${tr('Cualquier persona con el enlace puede ver la partida hasta que caduque. Cada jugador puede crear hasta 16 enlaces; después se retiran los más antiguos.','Anyone with the link can watch until the game expires. Each player can create up to 16 links; older links are then removed.')}</small></div>`:''}
     ${rooms.storageError&&!rooms.archived?`<div class="room-error"><span>${saveWarning}</span>${play.over&&!fault?linkButton('roomsRefresh',retry,'reset','inline',rooms.busy):''}</div>`:''}
     ${fault?`<div class="room-error"><span role="status">${esc(fault)}</span>${linkButton('roomsRefresh',retry,'reset','inline',rooms.busy)}</div>`:''}
     ${review?.html||''}
@@ -588,6 +679,35 @@ function refreshLobby(modal,rooms,helpers) {
 export function roomControls({modal,showDialog,read,send,esc,icon}) {
   let resignation=null, cancellation=null, opposite=null, edited=null, dismissed='', submitted=''
   let idleRequest=null, invite=null, recovery=null, inspection=0, qrRoom=null
+  let spectator=null,pace='',ticker=null
+  function animate() {
+    const {rooms}=read()
+    paintClocks(rooms)
+    const running=!rooms?.open && (!!rooms?.clock?.running && rooms.clock.wait!==null ||
+      rooms?.clock?.opening!==undefined && rooms.current?.state==='active' && !rooms.archived)
+    if(running && !ticker) {
+      ticker=setInterval(()=>paintClocks(read().rooms),100)
+      ticker.unref?.()
+    } else if(!running && ticker) {
+      clearInterval(ticker)
+      ticker=null
+    }
+  }
+  function renderSpectator(rooms) {
+    if(spectator && (rooms?.current?.code!==spectator.code ||
+       rooms.current.createdAt!==spectator.createdAt || rooms.current.state!=='active')) spectator=null
+    const box=globalThis.document?.querySelector?.('.room-spectators')
+    if(!box||!spectator)return
+    const field=box.querySelector('input'),note=box.querySelector('p'),button=box.querySelector('button')
+    button.disabled=!!spectator.pending
+    if(spectator.pending)note.textContent=tr('Creando enlace…','Creating link…')
+    else if(spectator.url) {
+      field.value=spectator.url
+      field.hidden=false
+      note.textContent=spectator.copied?tr('Enlace copiado. Compártelo con quien quieras que observe.',
+        'Link copied. Share it with your spectators.'):tr('Copia el enlace para compartirlo.','Copy the link to share it.')
+    } else if(spectator.error)note.textContent=tr('No se pudo crear el enlace. Inténtalo de nuevo.','Could not create the link. Try again.')
+  }
   const lobbyOpen=()=>modal.open&&modal.dataset.dialog==='rooms'
   function showRecovery(file) {
     const confirm=modal.querySelector('.room-replace')
@@ -733,6 +853,8 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
   })
   function render() {
     const {rooms}=read()
+    renderSpectator(rooms)
+    animate()
     if(qrRoom&&(rooms?.open||rooms?.current?.state!=='waiting'||rooms.current.code!==qrRoom.code||
        rooms.current.createdAt!==qrRoom.createdAt)) {
       closeInviteQR()
@@ -743,6 +865,8 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       if(modal.open&&modal.dataset.dialog==='room-archive-idle')modal.close()
     }
     if(modal.open&&modal.dataset.dialog==='room-resign'&&!canResign(rooms)) modal.close()
+    // The game ended under the question: show the result instead.
+    if(modal.open&&modal.dataset.dialog==='room-leave'&&!clocked(rooms)) modal.close()
     if(cancellation&&!canCancel(rooms)) {
       cancellation=null
       if(modal.open&&modal.dataset.dialog==='room-cancel')modal.close()
@@ -759,8 +883,9 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       inspection++
       invite=recovery=null
       const invited=validCode(rooms.invite)&&!opposite
-      showDialog('rooms',invited?tr('Invitación a partida','Game invitation'):opposite?rematch:openTitle,lobby(icon,opposite,invited))
+      showDialog('rooms',invited?tr('Invitación a partida','Game invitation'):opposite?rematch:openTitle,lobby(icon,opposite,invited,pace))
       opposite=null
+      pace=''
       const file=modal.querySelector('#room-recovery')
       file?.addEventListener('change',()=>checkRecovery(file))
       const backup=modal.querySelector('.room-access-file')
@@ -817,17 +942,68 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       :tr('Tu rival ganará la partida ','Your opponent will win game ')
     showDialog('room-resign',tr('¿Abandonar la partida?','Resign this game?'),
       `<p>${warning}<b>${esc(room.code)}</b>.
-        ${tr('Si piensas volver, elige «Contra la máquina» para salir sin abandonar.',
+        ${room.clock?tr('Con reloj, salir no detiene tu tiempo.','With a clock, leaving does not stop your time.'):
+          tr('Si piensas volver, elige «Contra la máquina» para salir sin abandonar.',
           'To leave without resigning, choose “Play computer” instead.')}</p>
         <div class="actions">
           <button type="button" class="secondary" data-ui="close" autofocus>${tr('Cancelar','Cancel')}</button>
           <button type="button" class="primary" data-action="roomsResign">${resign}</button>
         </div>`)
   }
+  // Leaving asks first only when time can be lost: a running clock, or White
+  // waiting for the reply that starts it.
+  const clocked=rooms=>!!rooms?.current?.clock && rooms.current.state==='active' &&
+    atStake(rooms.current) && !rooms.archived && !rooms.open
+  let leaving=null
+  function guardLeave(go) {
+    if(!clocked(read().rooms)) return go()
+    leaving=go
+    const running=read().rooms.current.moves.length>=2
+    showDialog('room-leave',running?tr('¿Salir con el reloj en marcha?','Leave with a clock running?'):
+        tr('¿Salir de la partida?','Leave the game?'),
+      `<p>${running?tr('El tiempo cuenta aunque salgas y puedes perder la partida. Volverás desde «Mis partidas».',
+        'Time counts while you are away and you can lose the game. Return via “My games”.'):
+        tr('Tu reloj arrancará poco después de que respondan las negras, estés o no. Volverás desde «Mis partidas».',
+          'Your clock starts shortly after Black replies, whether or not you are here. Return via “My games”.')}</p>
+      <div class="actions">
+        <button type="button" class="secondary" data-ui="close" autofocus>${tr('Seguir jugando','Keep playing')}</button>
+        <button type="button" class="primary" data-action="roomsLeaveConfirm">${tr('Salir','Leave')}</button>
+      </div>`)
+  }
   function click(button) {
     const s=read(), {rooms}=s
     const {ui,action,code}=button.dataset
     if(!rooms||button.getAttribute?.('aria-disabled')==='true') return
+    if(action==='roomsSpectators') {
+      if(rooms.current?.state!=='active'||rooms.open||rooms.offline)return
+      const box=button.closest('.room-spectators'),room=rooms.current
+      if(!box||button.disabled)return
+      if(!spectator || spectator.code!==room.code || spectator.createdAt!==room.createdAt)
+        spectator={code:room.code,createdAt:room.createdAt}
+      const current=spectator
+      current.pending=true
+      current.error=false
+      renderSpectator(rooms)
+      return Promise.resolve(current.url||spectatorInvitation(room.code)).then(async url=>{
+        if(spectator!==current)return
+        current.url=url
+        try {
+          await navigator.clipboard.writeText(url)
+          current.copied=true
+        } catch {current.copied=false}
+      }).catch(()=>{
+        current.error=true
+      }).finally(()=>{
+        if(spectator!==current)return
+        current.pending=false
+        renderSpectator(read().rooms)
+        if(current.url&&!current.copied) {
+          const field=globalThis.document?.querySelector?.('.room-spectators input')
+          field?.focus()
+          field?.select()
+        }
+      })
+    }
     if(ui==='roomCopy'&&rooms.current)return sendInvitation(button,rooms.current,ui)
     if(['roomsShare','roomsCopyLink','roomsQR'].includes(action)) {
       if(rooms.current?.state!=='waiting'||rooms.open||rooms.archived)return
@@ -840,6 +1016,7 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
     if(action==='roomsNameClose')return endEdit()
     if(action==='roomsRematch'&&canRematch(read())&&!rooms.open) {
       opposite=rooms.current.color==='w'?'b':'w'
+      pace=rooms.current.clock?.control??''
       return send('roomsOpen')
     }
     if(action==='roomsOpen') {
@@ -893,6 +1070,13 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
       resignation=null
       return send(action)
     }
+    if(action==='roomsLeave') return guardLeave(()=>send('roomsLeave'))
+    if(action==='roomsLeaveConfirm') {
+      const go=leaving
+      leaving=null
+      modal.close()
+      return go?.()
+    }
     if(action==='roomsLeave'||action==='roomsRefresh') return send(action)
     if(action==='roomsArchive') return send(action,code)
     if(action==='roomsResume'&&validCode(code)&&!rooms.offline)return send(action,code)
@@ -908,7 +1092,8 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
     if(!rooms?.open||rooms.busy||rooms.offline) return
     if(form.id==='room-create') {
       dismissed=submitted=''
-      return send('roomsCreate',new FormData(form).get('seat'))
+      const color=new FormData(form).get('seat'),clock=form.querySelector?.('input[name="clock"]:checked')?.value
+      return send('roomsCreate',timeControls.includes(clock)?{color,clock}:color)
     }
     if(form.id!=='room-join') return
     const field=form.elements.namedItem('code')
@@ -923,5 +1108,5 @@ export function roomControls({modal,showDialog,read,send,esc,icon}) {
     submitted=field.value
     send(mySeat(rooms,field.value)?'roomsResume':'roomsJoin',field.value)
   }
-  return {render,click,submit}
+  return {render,click,submit,guardLeave}
 }
