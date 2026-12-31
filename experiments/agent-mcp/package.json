@@ -1,0 +1,16 @@
+{
+  "name": "chess-academy-agent-mcp-experiment",
+  "private": true,
+  "type": "module",
+  "description": "Experimento local: dos agentes juegan por MCP. No forma parte del Site.",
+  "scripts": {
+    "start": "node launcher.mjs",
+    "test": "node --test --test-concurrency=1 --test-timeout=240000 test.mjs probe.test.mjs coordinator.test.mjs",
+    "measure": "node measure.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
+    "zod": "4.6.7"
+  }
+}
